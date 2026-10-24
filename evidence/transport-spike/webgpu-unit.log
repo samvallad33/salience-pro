@@ -1,0 +1,17 @@
+
+> @salience-pro/transport-spike@0.1.0 test:browser
+> vitest run --mode browser
+
+
+ RUN  v5.0.0 /Users/entity002/Documents/Vestige/salience-pro/app
+
+
+ Test Files  37 passed (37)
+      Tests  607 passed (607)
+   Start at  01:08:38
+   Duration  1.00s (transform 60%, import 20%, tests 17%, worker 3%)
+
+  Transform  transforming modules took 2.16s · 60% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+

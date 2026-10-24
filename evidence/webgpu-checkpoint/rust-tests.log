@@ -1,0 +1,43 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s
+     Running unittests src/lib.rs (target/debug/deps/salience_core-93d18c932ffeb724)
+
+running 7 tests
+test tests::reject_unknown_request_fields ... ok
+test tests::receipt_preserves_exact_integers_and_reason ... ok
+test tests::overview_preserves_unknown_retention ... ok
+test tests::memory_is_exact_recorded_reaction ... ok
+test tests::trace_never_fabricates_audit_events ... ok
+test tests::unknown_valid_ids_are_not_found ... ok
+test tests::reject_paths_urls_commands_unicode_and_oversized_ids ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/salience_transport_spike-2b09b08ff2c3d9e5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ipc.rs (target/debug/deps/ipc-5b8fa19d7151793f)
+
+running 5 tests
+test effective_acl_denies_remote_origins_even_in_main ... ok
+test registered_reads_cross_actual_tauri_dispatcher ... ok
+test no_permit_or_generic_bridge_can_be_invoked ... ok
+test dispatcher_validates_ids_and_rejects_smuggled_fields ... ok
+test effective_acl_denies_every_read_from_ungranted_windows ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests salience_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests salience_transport_spike
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

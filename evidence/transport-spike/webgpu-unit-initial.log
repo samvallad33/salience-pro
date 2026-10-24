@@ -1,0 +1,32 @@
+
+> @salience-pro/transport-spike@0.1.0 test:browser
+> vitest run --mode browser
+
+
+ RUN  v5.0.0 /Users/entity002/Documents/Vestige/salience-pro/app
+
+ ❯ ../packages/vestige-dashboard/src/lib/observatory/__tests__/msdf-layout.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../packages/vestige-dashboard/src/lib/observatory/__tests__/msdf-layout.test.ts [ ../packages/vestige-dashboard/src/lib/observatory/__tests__/msdf-layout.test.ts ]
+Error: Cannot find module '../../../../static/msdf/jetbrains-mono.json' imported from /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/__tests__/msdf-layout.test.ts
+ ❯ ../packages/vestige-dashboard/src/lib/observatory/__tests__/msdf-layout.test.ts:2:1
+      1| import { describe, expect, it } from 'vitest';
+      2| import atlas from '../../../../static/msdf/jetbrains-mono.json';
+       | ^
+      3| import { layoutText, type MsdfAtlasJson } from '../text/layout';
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 36 passed (37)
+      Tests  605 passed (605)
+   Start at  01:07:09
+   Duration  1.66s (transform 67%, import 17%, tests 15%, worker 2%)
+
+  Transform  transforming modules took 5.09s · 67% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+

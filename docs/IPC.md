@@ -37,3 +37,14 @@ this spike. Native navigation enforcement, app-bound domains, new-window denial,
 owner authentication/lease lifecycle, real store discovery, tray reads, native
 webview behavior and cross-platform packaging stay pending for the next shell
 slice. They must be tested before calling the desktop app ready.
+
+## Real WebGPU extension
+
+The 2026-10-24 extension changes no Rust handler, permission, capability or fixture
+contract. Original dashboard routes call a typed compatibility adapter. Every
+mutation and generic tool method rejects locally; positive data paths use the
+same four reads. `readonly-dashboard.test.ts` verifies denials before transport.
+Read-only `memoryChangelog` projects the recorded adjustment, while the event
+store remains disconnected and empty. WebGPU diagnostics and the independent
+Canvas2D fallback are presentation concerns only. See WEBGPU-CHECKPOINT.md for
+the non-green inherited-test gate and the fixture's normalized visual-weight limit.

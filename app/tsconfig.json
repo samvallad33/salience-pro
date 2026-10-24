@@ -1,14 +1,78 @@
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
-    "strict": true, "noEmit": true, "allowImportingTsExtensions": true,
-    "resolveJsonModule": true, "esModuleInterop": true,
-    "types": ["node", "svelte"], "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "types": [
+      "node",
+      "svelte",
+      "@webgpu/types",
+      "vite/client"
+    ],
+    "skipLibCheck": true,
     "paths": {
-      "$stores/api": ["./src/lib/dashboard-adapter.ts"],
-      "$stores/websocket": ["./src/lib/telemetry.ts"],
-      "$app/paths": ["./src/lib/paths.ts"]
+      "$stores/api": [
+        "./src/lib/dashboard-adapter.ts"
+      ],
+      "$stores/websocket": [
+        "./src/lib/telemetry.ts"
+      ],
+      "$app/paths": [
+        "./src/lib/paths.ts"
+      ],
+      "$lib/*": [
+        "../packages/vestige-dashboard/src/lib/*"
+      ],
+      "$lib/stores/api": [
+        "./src/lib/dashboard-adapter.ts"
+      ],
+      "$lib/stores/websocket": [
+        "./src/lib/telemetry.ts"
+      ],
+      "$types": [
+        "../packages/vestige-dashboard/src/lib/types"
+      ],
+      "$components/*": [
+        "../packages/vestige-dashboard/src/lib/components/*"
+      ],
+      "$stores/*": [
+        "../packages/vestige-dashboard/src/lib/stores/*"
+      ],
+      "$app/navigation": [
+        "./src/lib/navigation.ts"
+      ],
+      "$app/stores": [
+        "./src/lib/navigation.ts"
+      ],
+      "$app/environment": [
+        "./src/lib/environment.ts"
+      ],
+      "three": [
+        "./node_modules/@types/three/index.d.ts"
+      ],
+      "three/*": [
+        "./node_modules/@types/three/*"
+      ],
+      "mediabunny": [
+        "./node_modules/mediabunny/dist/modules/src/index.d.ts"
+      ],
+      "three/webgpu": [
+        "./node_modules/@types/three/build/three.webgpu.d.ts"
+      ],
+      "three/tsl": [
+        "./node_modules/@types/three/build/three.tsl.d.ts"
+      ]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts", "*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "tests/**/*.ts",
+    "*.ts"
+  ]
 }

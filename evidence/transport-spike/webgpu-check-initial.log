@@ -1,0 +1,131 @@
+
+> @salience-pro/transport-spike@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json && tsc --noEmit
+
+Loading svelte-check in workspace: /Users/entity002/Documents/Vestige/salience-pro/app
+Getting Svelte diagnostics...
+
+/Users/entity002/Documents/Vestige/salience-pro/app/src/lib/dashboard-adapter.ts:27:2
+Error: Type '() => Promise<{ total: number; events: { type: string; timestamp: string; data: { source: string; schema_version: 1; memory_id: string; trigger_id: string; receipt_id: string; old_score: number; new_score: number; ... 6 more ...; undo_of: string | null; }; }[]; }>' is not assignable to type '(limit?: number) => Promise<ChangelogResponse>'.
+  Type 'Promise<{ total: number; events: { type: string; timestamp: string; data: { source: string; schema_version: 1; memory_id: string; trigger_id: string; receipt_id: string; old_score: number; new_score: number; ... 6 more ...; undo_of: string | null; }; }[]; }>' is not assignable to type 'Promise<ChangelogResponse>'.
+    Property 'totalEvents' is missing in type '{ total: number; events: { type: string; timestamp: string; data: { source: string; schema_version: 1; memory_id: string; trigger_id: string; receipt_id: string; old_score: number; new_score: number; ... 6 more ...; undo_of: string | null; }; }[]; }' but required in type 'ChangelogResponse'. 
+ retentionDistribution:unavailable,
+ memoryChangelog:async()=>{const r=await reads.receipt(MAYA_RECEIPT);return {total:1,events:[{type:'SalienceBackfilled',timestamp:r.timestamp,data:{...r,source:'recorded_maya_fixture'}}]};},
+ duplicates:unavailable,duplicatesPlan:unavailable,duplicatesApply:unavailable,contradictions:unavailable,crossProjectPatterns:unavailable,
+
+/Users/entity002/Documents/Vestige/salience-pro/app/src/lib/environment.ts:2:30
+Error: Property 'env' does not exist on type 'ImportMeta'. 
+export const browser=typeof window!=='undefined';
+export const dev=import.meta.env.DEV;
+export const building=false;
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/graph/cinema/storm.ts:28:60
+Error: Cannot find module 'three/webgpu' or its corresponding type declarations. 
+// bundle.
+import { StorageBufferAttribute, SpriteNodeMaterial } from 'three/webgpu';
+import {
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/graph/cinema/storm.ts:55:8
+Error: Cannot find module 'three/tsl' or its corresponding type declarations. 
+	positionView,
+} from 'three/tsl';
+// note: .max()/.div()/.sub()/.cos()/.sin()/.log()/.lessThanEqual() etc. are
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/graph/cinema/sandbox.ts:41:21
+Error: Cannot find module 'three/tsl' or its corresponding type declarations. 
+	StormCtor: typeof SemanticComputeStorm;
+	tsl: typeof import('three/tsl');
+	bloomMod: { bloom: (node: unknown, strength?: number, radius?: number, threshold?: number) => unknown };
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/graph/cinema/sandbox.ts:88:32
+Error: Cannot find module 'three/webgpu' or its corresponding type declarations. 
+		// Dynamic imports keep three/webgpu out of the main bundle.
+		const webgpu = (await import('three/webgpu')) as unknown as {
+			WebGPURenderer: SandboxDeps['WebGPURenderer'];
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/graph/cinema/sandbox.ts:95:29
+Error: Cannot find module 'three/tsl' or its corresponding type declarations. 
+		};
+		const tsl = (await import('three/tsl')) as typeof import('three/tsl');
+		// bloom() lives in the TSL display helpers; import the node module.
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/graph/cinema/sandbox.ts:95:60
+Error: Cannot find module 'three/tsl' or its corresponding type declarations. 
+		};
+		const tsl = (await import('three/tsl')) as typeof import('three/tsl');
+		// bloom() lives in the TSL display helpers; import the node module.
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/observatory/RouteStage.svelte:132:19
+Error: Property 'env' does not exist on type 'ImportMeta'. (ts)
+		if (!engine) return;
+		if (import.meta.env.DEV) assertProvenance(sceneToUpload);
+		for (const pass of routePasses) pass.uploadScene?.(sceneToUpload);
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/observatory/RouteStage.svelte:175:19
+Error: Property 'env' does not exist on type 'ImportMeta'. (ts)
+		// buffer rebuild every frame.
+		if (import.meta.env.DEV && organ !== 'witness') {
+			frameCount = frame;
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/observatory/RouteStage.svelte:277:22
+Error: Property 'env' does not exist on type 'ImportMeta'. (ts)
+			: [
+					...(import.meta.env.DEV && organ !== 'witness'
+						? [
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/observatory/RouteStage.svelte:350:38
+Error: Property 'env' does not exist on type 'ImportMeta'. (ts)
+		if (!chromeText) return;
+		const showsTelemetry = import.meta.env.DEV && organ !== 'witness';
+		// Telemetry is diagnostic chrome, not simulation input. Sample it at 10 Hz
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/observatory/blackbox/blackbox-scene.ts:258:18
+Error: Property 'env' does not exist on type 'ImportMeta'. 
+
+	if (import.meta.env.DEV) assertProvenance(scene);
+	return scene;
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/observatory/witness/witness-scene.ts:226:18
+Error: Property 'env' does not exist on type 'ImportMeta'. 
+
+	if (import.meta.env.DEV) assertProvenance(scene);
+	return scene;
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/routes/(app)/blackbox/+page.svelte:235:24
+Error: Property 'data' does not exist on type 'never'. (ts)
+		if (!last) return;
+		const evRunId = last.data?.run_id as string | undefined;
+		if (evRunId && evRunId === selectedRunId) {
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/routes/(app)/blackbox/+page.svelte:380:67
+Error: Property 'data' does not exist on type 'never'. (ts)
+				{#if $lastTraceEvent}
+					<span class="ev-chip" style:--c={eventColor(($lastTraceEvent.data?.event as TraceEvent)?.type)}>
+						{eventLabel(($lastTraceEvent.data?.event as TraceEvent)?.type)}
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/routes/(app)/blackbox/+page.svelte:381:36
+Error: Property 'data' does not exist on type 'never'. (ts)
+					<span class="ev-chip" style:--c={eventColor(($lastTraceEvent.data?.event as TraceEvent)?.type)}>
+						{eventLabel(($lastTraceEvent.data?.event as TraceEvent)?.type)}
+					</span>
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/routes/(app)/blackbox/+page.svelte:659:34
+Error: Property 'data' does not exist on type 'never'. (ts)
+			{#if $lastTraceEvent}
+				{@const ev = $lastTraceEvent.data?.event as TraceEvent}
+				<div class="proof-event" style:--c={eventColor(ev?.type)}>
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/routes/(app)/patterns/+page.svelte:175:19
+Error: Property 'env' does not exist on type 'ImportMeta'. (ts)
+		};
+		if (import.meta.env.DEV) assertProvenance(scene);
+		return scene;
+
+/Users/entity002/Documents/Vestige/salience-pro/app/../packages/vestige-dashboard/src/lib/trace/TraceStage.svelte:238:19
+Error: Property 'env' does not exist on type 'ImportMeta'. (ts)
+		e.addPass(p);
+		if (import.meta.env.DEV) (window as unknown as { __trace?: TracePass }).__trace = p;
+		p.setAxis(axis);
+
+====================================
+svelte-check found 20 errors and 0 warnings in 10 files

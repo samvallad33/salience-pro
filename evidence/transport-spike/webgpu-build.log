@@ -1,0 +1,42 @@
+
+> @salience-pro/transport-spike@0.1.0 build:desktop
+> vite build --mode desktop
+
+vite v8.2.2 building client environment for desktop...
+transforming...
+✓ 331 modules transformed.
+[lightningcss minify] Unknown at rule: @source
+2363 |  	}
+2364 |  /*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
+2365 |  ...@keyframes ping{75%,to{opacity:0;transform:scale(2)}}@source '../../packages/vestige-dashboard/src';
+     |                                                                 ^
+2366 |  .salience-root{height:100dvh;width:100%;overflow:hidden;background:#05060a}
+2367 |  .salience-nav{position:fixed;z-index:100;top:0;left:0;right:0;display:flex;gap:18px;align-items:center;padding:16px 2...
+rendering chunks...
+computing gzip size...
+build/index.html                            0.46 kB │ gzip:   0.29 kB
+build/assets/PickReceipt-CkCOwds7.css       0.96 kB │ gzip:   0.48 kB
+build/assets/TransportProof-CfQj2zMB.css    1.11 kB │ gzip:   0.51 kB
+build/assets/style-DN2vqjTi.css             2.43 kB │ gzip:   1.04 kB
+build/assets/App-DXO1X9_E.css              58.13 kB │ gzip:  13.24 kB
+build/assets/preload-helper-Czpn1I53.js     1.19 kB │ gzip:   0.67 kB
+build/assets/index-CdfVnMsP.js              1.58 kB │ gzip:   0.81 kB
+build/assets/sandbox-iZ5HJW6g.js            4.00 kB │ gzip:   1.67 kB
+build/assets/PickReceipt-BzqSroHi.js        5.24 kB │ gzip:   2.46 kB
+build/assets/BloomNode-CLXXNzBd.js          5.28 kB │ gzip:   1.65 kB
+build/assets/three.tsl-D5gy6wdC.js          9.80 kB │ gzip:   3.33 kB
+build/assets/storm-B79jAIiT.js             12.94 kB │ gzip:   4.82 kB
+build/assets/three.tsl-CWu0p5E_.js         13.70 kB │ gzip:   5.40 kB
+build/assets/three.webgpu-WUkp5fBb.js      17.33 kB │ gzip:   6.63 kB
+build/assets/TransportProof-xGP15_I8.js    19.68 kB │ gzip:   6.95 kB
+build/assets/index-client-DGzEhS26.js      44.24 kB │ gzip:  17.20 kB
+build/assets/three.core-D9hx53VE.js       355.60 kB │ gzip:  95.86 kB
+build/assets/three.webgpu-Bt_hWP21.js     469.77 kB │ gzip: 132.65 kB
+build/assets/App-lBLYHjDl.js              540.61 kB │ gzip: 174.40 kB
+
+✓ built in 679ms
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

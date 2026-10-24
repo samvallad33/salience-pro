@@ -1,0 +1,8 @@
+
+> @salience-pro/transport-spike@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json && tsc --noEmit
+
+Loading svelte-check in workspace: /Users/entity002/Documents/Vestige/salience-pro/app
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings

@@ -1,14 +1,33 @@
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import { developmentAtlas } from './tests/dev-atlas.ts';
 import { fixtureRoutes } from './tests/fixture-routes.ts';
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig(({mode}) => ({
-  plugins: [svelte(), fixtureRoutes()],
+  plugins: [{name:'test-only-local-atlas',resolveId(id,importer){if(process.env.VITEST && id==='../../../../static/msdf/jetbrains-mono.json' && importer?.endsWith('/msdf-layout.test.ts'))return at('../../vestige-release-v5.0.1/apps/dashboard/static/msdf/jetbrains-mono.json');}},svelte(), tailwindcss(), fixtureRoutes(), developmentAtlas()],
   define: { __DESKTOP__: mode === 'desktop' },
   resolve: { dedupe: ['svelte'], alias: {
+    '$lib/stores/api': at('./src/lib/dashboard-adapter.ts'),
+    '$lib/stores/websocket': at('./src/lib/telemetry.ts'),
+    '$lib': at('../packages/vestige-dashboard/src/lib'),
+    '$types': at('../packages/vestige-dashboard/src/lib/types'),
+    '$components': at('../packages/vestige-dashboard/src/lib/components'),
+    '$app/navigation': at('./src/lib/navigation.ts'),
+    '$app/stores': at('./src/lib/navigation.ts'),
+    '$app/environment': at('./src/lib/environment.ts'),
+    'three/webgpu': at('./node_modules/three/build/three.webgpu.js'),
+    'three/tsl': at('./node_modules/three/build/three.tsl.js'),
+    'three/examples': at('./node_modules/three/examples'),
+    'three/addons': at('./node_modules/three/examples/jsm'),
+    'three': at('./node_modules/three/build/three.module.js'),
+    'mediabunny': at('./node_modules/mediabunny/dist/modules/src/index.js'),
+    'tailwindcss': at('./node_modules/tailwindcss'),
+    '@sveltejs/kit': at('./node_modules/@sveltejs/kit/src/exports/index.js'),
     '$stores/api': at('./src/lib/dashboard-adapter.ts'),
     '$stores/websocket': at('./src/lib/telemetry.ts'),
+    '$stores': at('../packages/vestige-dashboard/src/lib/stores'),
     '$app/paths': at('./src/lib/paths.ts'),
     'vitest': at('./node_modules/vitest/dist/index.js'),
   } },

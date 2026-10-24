@@ -1,0 +1,31 @@
+{
+  "errors": [],
+  "gpu": {
+    "adapters": [
+      {
+        "vendor": "apple",
+        "architecture": "metal-3",
+        "device": "",
+        "description": ""
+      },
+      {
+        "vendor": "apple",
+        "architecture": "metal-3",
+        "device": "",
+        "description": ""
+      }
+    ],
+    "devices": 2,
+    "submissions": 533,
+    "shaderErrors": [],
+    "uncaptured": [],
+    "losses": []
+  },
+  "body": "SALIENCE PRO\nOBSERVATORY\nFIELD\nCINEMA\nIMPORTANCE\nEXPLORE\nFEED\nBLACKBOX\nPATTERNS\nACTIVATION\n❚❚ PAUSE\n\nFIELD\n\nYour mind, live.\n\nEvery star is one of your memories, coloured by kind. Lit paths replay your agents' real recalls; whatever an agent does now plays here on the memories it touches.\n\n1 memories · 0 recorded links\n\nLIVE FROM YOUR AGENTS\n\nNothing yet while this page has been open. The next recall, write, dream or contradiction any agent makes appears here, and lights the memories it touched.\n\nHELD STRONGEST\n\n1 · 65% RETAINED\nMaya felt off after dinner at Bangkok Garden\n\nHover a star to read it; click it to go inside.\n\nMEMORY REPORT (PNG)\nWHAT SHAPED EACH DECISION →\n\nRECORDED MAYA FIXTURE · READ ONLY\n\nMaya felt off after dinner at Bangkok Garden\n1.25445646\n→\n1.88168469\n\nA new health fact about Maya makes the earlier bad reaction after Bangkok Garden relevant. The exact shared identity is person:Maya; this does not imply anything about ingredients at Bangkok Garden or prove what caused the reaction.\n\neff-0000000000000017\nEvidence limits\nWebGPU · original v5.0.1 renderer · browser adapter · ef95ca71 · local atlas: distribution gate open",
+  "canvas": [
+    {
+      "width": 1440,
+      "height": 1000
+    }
+  ]
+}

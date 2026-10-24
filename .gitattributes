@@ -3,3 +3,7 @@ docs/licenses/npm-notices.txt -whitespace
 docs/licenses/rust-notices.txt -whitespace
 # Test logs are captured verbatim, including tool-emitted blank lines at EOF.
 evidence/transport-spike/*.log -whitespace
+# Immutable supplier bytes retain upstream whitespace, verified by SHA-256.
+packages/vestige-dashboard/src/** -whitespace
+packages/vestige-dashboard/e2e/** -whitespace
+evidence/webgpu-checkpoint/*.log -whitespace

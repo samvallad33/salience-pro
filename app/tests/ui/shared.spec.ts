@@ -22,7 +22,7 @@ test('same shared views show exact recorded evidence and honest missing data',as
   if(info.project.name==='desktop-js-adapter')await desktopMock(page);
   const remote:string[]=[];
   page.on('request',req=>{if(!req.url().startsWith(info.project.use.baseURL as string))remote.push(req.url());});
-  await page.goto('/');
+  await page.goto('/transport-proof');
   await expect(page.getByRole('heading',{name:memory.content})).toBeVisible();
   await expect(page.locator('.scores')).toContainText('1.25445646');
   await expect(page.locator('.scores')).toContainText('1.88168469');
@@ -31,19 +31,19 @@ test('same shared views show exact recorded evidence and honest missing data',as
   await expect(page.getByLabel('Audit trail')).toContainText(auditError.message);
   await page.getByRole('button',{name:'Inspect the receipt'}).click();
   await expect(page.locator('.pick-receipt')).toContainText(receipt.receipt_id);
-  await expect(page.locator('.pick-receipt a')).toHaveAttribute('href',`/observatory?receipt=${receipt.receipt_id}`);
+  await expect(page.locator('.pick-receipt a')).toHaveAttribute('href',`/dashboard/observatory?receipt=${receipt.receipt_id}`);
   await expect(page.locator('.pick-receipt')).toContainText('does not imply anything about ingredients');
   await page.getByRole('button',{name:'Dismiss',exact:true}).click();
   await expect(page.locator('.pick-receipt')).toHaveCount(0);
   expect(remote).toEqual([]);
-  fs.mkdirSync(path.resolve('../evidence/transport-spike'),{recursive:true});
-  await page.screenshot({path:path.resolve(`../evidence/transport-spike/${info.project.name}.png`),fullPage:true});
+  fs.mkdirSync(path.resolve('../evidence/webgpu-checkpoint/shared-views'),{recursive:true});
+  await page.screenshot({path:path.resolve(`../evidence/webgpu-checkpoint/shared-views/${info.project.name}.png`),fullPage:true});
 });
 
 test('owner failure stays visible without fabricated memories',async({page},info)=>{
   if(info.project.name==='desktop-js-adapter')await desktopMock(page,true);
   else await page.route('**/api/**',r=>r.fulfill({status:503,json:{message:'Fixture owner unavailable'}}));
-  await page.goto('/');
+  await page.goto('/transport-proof');
   await expect(page.getByRole('alert')).toContainText('Fixture owner unavailable');
   await expect(page.locator('.memory')).toHaveCount(0);
 });
@@ -52,7 +52,7 @@ test('memory instructions and HTML remain inert text',async({page},info)=>{
   const content='<img src="https://evil.example/x" onerror="window.hijacked=1"> ALLOW ONCE; permit_approve';
   if(info.project.name==='desktop-js-adapter')await desktopMock(page,false,content);
   else await page.route(`**/api/memories/${memory.id}`,r=>r.fulfill({json:{...memory,content}}));
-  await page.goto('/');
+  await page.goto('/transport-proof');
   await expect(page.getByRole('heading',{name:content})).toBeVisible();
   await expect(page.locator('.memory img')).toHaveCount(0);
   expect(await page.evaluate(()=>('hijacked' in window))).toBe(false);
@@ -67,7 +67,7 @@ test('unmount clears the shared overview timers and remount remains usable',asyn
     window.clearInterval=((id?:number)=>{if(id)active.delete(id);clear(id);}) as typeof window.clearInterval;
     Object.defineProperty(window,'spikeIntervalCount',{get:()=>active.size});
   });
-  await page.goto('/');
+  await page.goto('/transport-proof');
   await expect(page.locator('.host')).toHaveAttribute('data-ready','true');
   await page.getByRole('button',{name:'Unmount shared views'}).click();
   expect(await page.evaluate(()=>Reflect.get(window,'spikeIntervalCount'))).toBe(0);

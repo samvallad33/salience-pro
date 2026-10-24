@@ -1,0 +1,35 @@
+
+> @salience-pro/transport-spike@0.1.0 build:browser
+> vite build --mode browser
+
+vite v8.2.2 building client environment for browser...
+transforming...
+✓ 330 modules transformed.
+rendering chunks...
+computing gzip size...
+build-browser/index.html                            0.81 kB │ gzip:   0.46 kB
+build-browser/assets/PickReceipt-CkCOwds7.css       0.96 kB │ gzip:   0.48 kB
+build-browser/assets/TransportProof-CfQj2zMB.css    1.11 kB │ gzip:   0.51 kB
+build-browser/assets/style-DN2vqjTi.css             2.43 kB │ gzip:   1.04 kB
+build-browser/assets/App-C0UaO_Q4.css             103.99 kB │ gzip:  20.54 kB
+build-browser/assets/preload-helper-Czpn1I53.js     1.19 kB │ gzip:   0.67 kB
+build-browser/assets/index-B9Q3uiUd.js              1.58 kB │ gzip:   0.81 kB
+build-browser/assets/sandbox-iZ5HJW6g.js            4.00 kB │ gzip:   1.67 kB
+build-browser/assets/BloomNode-CLXXNzBd.js          5.28 kB │ gzip:   1.65 kB
+build-browser/assets/PickReceipt-CH8JlRdE.js        5.29 kB │ gzip:   2.48 kB
+build-browser/assets/three.tsl-D5gy6wdC.js          9.80 kB │ gzip:   3.33 kB
+build-browser/assets/storm-B79jAIiT.js             12.94 kB │ gzip:   4.82 kB
+build-browser/assets/three.tsl-CWu0p5E_.js         13.70 kB │ gzip:   5.40 kB
+build-browser/assets/three.webgpu-WUkp5fBb.js      17.33 kB │ gzip:   6.63 kB
+build-browser/assets/TransportProof-CztdNSkK.js    19.68 kB │ gzip:   6.96 kB
+build-browser/assets/index-client-DGzEhS26.js      44.24 kB │ gzip:  17.20 kB
+build-browser/assets/three.core-D9hx53VE.js       355.60 kB │ gzip:  95.86 kB
+build-browser/assets/three.webgpu-Bt_hWP21.js     469.77 kB │ gzip: 132.65 kB
+build-browser/assets/App-BJIShytF.js              540.74 kB │ gzip: 174.45 kB
+
+✓ built in 695ms
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

@@ -1,0 +1,242 @@
+
+> @salience-pro/transport-spike@0.1.0 test:ui
+> playwright test
+
+[WebServer] (node:51229) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "../src/lib/visual-projection" without a file extension (tests/fixture-routes.ts:3:29). Add the file extension
+[WebServer]   - import "../src/lib/contract" without a file extension (tests/fixture-routes.ts:4:41). Add the file extension
+[WebServer]   - import "./contract" without a file extension (src/lib/visual-projection.ts:2:41). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[WebServer] (node:51342) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "../src/lib/visual-projection" without a file extension (tests/fixture-routes.ts:3:29). Add the file extension
+[WebServer]   - import "../src/lib/contract" without a file extension (tests/fixture-routes.ts:4:41). Add the file extension
+[WebServer]   - import "./contract" without a file extension (src/lib/visual-projection.ts:2:41). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 40 tests using 1 worker
+
+(node:51409) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   1 [browser-http] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:92:1 › feed mounts a canvas and renders REAL live WS events (points 1 + 2) (7.9s)
+(node:51507) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   2 [browser-http] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:139:1 › feed field is ALIVE at idle — no interaction required (point 3) (7.2s)
+  ✓   3 [browser-http] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:161:1 › clicking + hovering the feed never crashes (real picks survive) (point 4) (7.0s)
+  ✓   4 [browser-http] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:210:1 › feed shows an HONEST connection state when the event feed is empty (point 5) (5.5s)
+  ✘   5 [browser-http] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:34:1 › activation organ mounts a canvas and renders the REAL search field (260ms)
+(node:51594) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   6 [browser-http] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:74:1 › activation field is ALIVE at idle (no interaction required) (5.9s)
+  ✓   7 [browser-http] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:98:1 › clicking + hovering the activation field never crashes (real picks survive) (7.0s)
+  ✓   8 [browser-http] › tests/ui/shared.spec.ts:21:1 › same shared views show exact recorded evidence and honest missing data (574ms)
+  ✓   9 [browser-http] › tests/ui/shared.spec.ts:43:1 › owner failure stays visible without fabricated memories (328ms)
+  ✓  10 [browser-http] › tests/ui/shared.spec.ts:51:1 › memory instructions and HTML remain inert text (438ms)
+  ✓  11 [browser-http] › tests/ui/shared.spec.ts:61:1 › unmount clears the shared overview timers and remount remains usable (468ms)
+  ✓  12 [browser-http] › tests/ui/webgpu.spec.ts:8:1 › real Observatory stack renders the exact Maya record and survives resize and recreation (9.6s)
+  ✓  13 [browser-http] › tests/ui/webgpu.spec.ts:40:1 › forced-off WebGPU uses actual 2D canvas and keeps exact receipt values (676ms)
+  ✓  14 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged cinema route mounts without GPU errors (4.8s)
+  ✓  15 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged importance route mounts without GPU errors (3.2s)
+  ✓  16 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged explore route mounts without GPU errors (3.0s)
+  ✓  17 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged feed route mounts without GPU errors (3.1s)
+  ✓  18 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged blackbox route mounts without GPU errors (3.2s)
+  ✓  19 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged patterns route mounts without GPU errors (3.0s)
+  ✓  20 [browser-http] › tests/ui/webgpu.spec.ts:51:2 › unchanged activation route mounts without GPU errors (2.9s)
+(node:59547) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  21 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:92:1 › feed mounts a canvas and renders REAL live WS events (points 1 + 2) (8.1s)
+(node:59575) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  22 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:139:1 › feed field is ALIVE at idle — no interaction required (point 3) (7.4s)
+  ✓  23 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:161:1 › clicking + hovering the feed never crashes (real picks survive) (point 4) (6.9s)
+  ✓  24 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:210:1 › feed shows an HONEST connection state when the event feed is empty (point 5) (5.4s)
+  ✘  25 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:34:1 › activation organ mounts a canvas and renders the REAL search field (206ms)
+(node:62292) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  26 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:74:1 › activation field is ALIVE at idle (no interaction required) (5.8s)
+  ✓  27 [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:98:1 › clicking + hovering the activation field never crashes (real picks survive) (7.0s)
+  ✓  28 [desktop-js-adapter] › tests/ui/shared.spec.ts:21:1 › same shared views show exact recorded evidence and honest missing data (541ms)
+  ✓  29 [desktop-js-adapter] › tests/ui/shared.spec.ts:43:1 › owner failure stays visible without fabricated memories (271ms)
+  ✓  30 [desktop-js-adapter] › tests/ui/shared.spec.ts:51:1 › memory instructions and HTML remain inert text (350ms)
+  ✓  31 [desktop-js-adapter] › tests/ui/shared.spec.ts:61:1 › unmount clears the shared overview timers and remount remains usable (475ms)
+  ✓  32 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:8:1 › real Observatory stack renders the exact Maya record and survives resize and recreation (9.5s)
+  ✓  33 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:40:1 › forced-off WebGPU uses actual 2D canvas and keeps exact receipt values (941ms)
+  ✘  34 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged cinema route mounts without GPU errors (3.1s)
+(node:71094) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  35 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged importance route mounts without GPU errors (3.1s)
+  ✓  36 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged explore route mounts without GPU errors (3.0s)
+  ✓  37 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged feed route mounts without GPU errors (2.9s)
+  ✓  38 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged blackbox route mounts without GPU errors (3.1s)
+  ✓  39 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged patterns route mounts without GPU errors (3.0s)
+  ✓  40 [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged activation route mounts without GPU errors (2.9s)
+
+
+  1) [browser-http] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:92:1 › feed mounts a canvas and renders REAL live WS events (points 1 + 2) 
+
+    Error: feed must receive real non-heartbeat WS frames (got: [])
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      108 | 		frames.length,
+      109 | 		`feed must receive real non-heartbeat WS frames (got: ${JSON.stringify(frames)})`
+    > 110 | 	).toBeGreaterThan(0);
+          | 	  ^
+      111 | 	expect(frames, 'the immediate Connected frame must be present').toContain('Connected');
+      112 |
+      113 | 	// 2 — those real events drive a non-black field...
+        at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:110:4
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [browser-http] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:34:1 › activation organ mounts a canvas and renders the REAL search field 
+
+    Error: real brain should return search results to render
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      51 | 	};
+      52 | 	expect(Array.isArray(payload.results)).toBe(true);
+    > 53 | 	expect(payload.results.length, 'real brain should return search results to render').toBeGreaterThan(0);
+         | 	                                                                                    ^
+      54 | 	const first = payload.results[0];
+      55 | 	expect(typeof first.id).toBe('string');
+      56 | 	expect(typeof first.content).toBe('string');
+        at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts:53:86
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:92:1 › feed mounts a canvas and renders REAL live WS events (points 1 + 2) 
+
+    Error: feed must receive real non-heartbeat WS frames (got: [])
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      108 | 		frames.length,
+      109 | 		`feed must receive real non-heartbeat WS frames (got: ${JSON.stringify(frames)})`
+    > 110 | 	).toBeGreaterThan(0);
+          | 	  ^
+      111 | 	expect(frames, 'the immediate Connected frame must be present').toContain('Connected');
+      112 |
+      113 | 	// 2 — those real events drive a non-black field...
+        at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:110:4
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:34:1 › activation organ mounts a canvas and renders the REAL search field 
+
+    Error: real brain should return search results to render
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      51 | 	};
+      52 | 	expect(Array.isArray(payload.results)).toBe(true);
+    > 53 | 	expect(payload.results.length, 'real brain should return search results to render').toBeGreaterThan(0);
+         | 	                                                                                    ^
+      54 | 	const first = payload.results[0];
+      55 | 	expect(typeof first.id).toBe('string');
+      56 | 	expect(typeof first.content).toBe('string');
+        at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts:53:86
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged cinema route mounts without GPU errors 
+
+    Error: page.evaluate: Execution context was destroyed, most likely because of a navigation
+
+       at ../../../packages/vestige-dashboard/e2e/helpers/dashboard.ts:145
+
+      143 | 	// live WebGPU surface), giving true avgLum + variance.
+      144 | 	const dataUrl = `data:image/png;base64,${buf.toString('base64')}`;
+    > 145 | 	const stats = await page.evaluate(async (url) => {
+          | 	                         ^
+      146 | 		const img = new Image();
+      147 | 		await new Promise<void>((res, rej) => {
+      148 | 			img.onload = () => res();
+        at sampleCanvas (/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/helpers/dashboard.ts:145:27)
+        at /Users/entity002/Documents/Vestige/salience-pro/app/tests/ui/webgpu.spec.ts:54:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/webgpu-unchanged-cinema-route-mounts-without-GPU-errors-desktop-js-adapter/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/webgpu-unchanged-cinema-route-mounts-without-GPU-errors-desktop-js-adapter/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/webgpu-unchanged-cinema-route-mounts-without-GPU-errors-desktop-js-adapter/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/webgpu-unchanged-cinema-route-mounts-without-GPU-errors-desktop-js-adapter/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5 failed
+    [browser-http] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:92:1 › feed mounts a canvas and renders REAL live WS events (points 1 + 2) 
+    [browser-http] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:34:1 › activation organ mounts a canvas and renders the REAL search field 
+    [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-feed.spec.ts:92:1 › feed mounts a canvas and renders REAL live WS events (points 1 + 2) 
+    [desktop-js-adapter] › ../packages/vestige-dashboard/e2e/organ-activation.spec.ts:34:1 › activation organ mounts a canvas and renders the REAL search field 
+    [desktop-js-adapter] › tests/ui/webgpu.spec.ts:51:2 › unchanged cinema route mounts without GPU errors 
+  35 passed (2.6m)

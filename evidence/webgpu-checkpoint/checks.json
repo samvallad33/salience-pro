@@ -1,0 +1,174 @@
+{
+  "scope": "real immutable WebGPU fixture host; desktop JS adapter is mocked, Rust IPC tested separately; no native window",
+  "passed": false,
+  "checks": [
+    {
+      "name": "supplier",
+      "command": [
+        "python3",
+        "scripts/import_dashboard.py",
+        "../vestige-release-v5.0.1"
+      ],
+      "exit_code": 0,
+      "seconds": 5.158,
+      "log": "supplier.log"
+    },
+    {
+      "name": "supplier-tools",
+      "command": [
+        "node",
+        "scripts/link_supplier_tools.mjs"
+      ],
+      "exit_code": 0,
+      "seconds": 0.067,
+      "log": "supplier-tools.log"
+    },
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 0.066,
+      "log": "fmt.log"
+    },
+    {
+      "name": "rust-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--locked"
+      ],
+      "exit_code": 0,
+      "seconds": 0.527,
+      "log": "rust-tests.log"
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 0.74,
+      "log": "clippy.log"
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "npm",
+        "run",
+        "check"
+      ],
+      "exit_code": 0,
+      "seconds": 4.859,
+      "log": "typecheck.log"
+    },
+    {
+      "name": "browser-unit",
+      "command": [
+        "npm",
+        "run",
+        "test:browser"
+      ],
+      "exit_code": 0,
+      "seconds": 1.576,
+      "log": "browser-unit.log"
+    },
+    {
+      "name": "desktop-unit",
+      "command": [
+        "npm",
+        "run",
+        "test:desktop"
+      ],
+      "exit_code": 0,
+      "seconds": 1.647,
+      "log": "desktop-unit.log"
+    },
+    {
+      "name": "browser-build",
+      "command": [
+        "npm",
+        "run",
+        "build:browser"
+      ],
+      "exit_code": 0,
+      "seconds": 1.13,
+      "log": "browser-build.log"
+    },
+    {
+      "name": "desktop-build",
+      "command": [
+        "npm",
+        "run",
+        "build:desktop"
+      ],
+      "exit_code": 0,
+      "seconds": 1.117,
+      "log": "desktop-build.log"
+    },
+    {
+      "name": "python",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 2.305,
+      "log": "python.log"
+    },
+    {
+      "name": "launcher",
+      "command": [
+        "node",
+        "--test",
+        "tests/launcher.test.js"
+      ],
+      "exit_code": 0,
+      "seconds": 1.416,
+      "log": "launcher.log"
+    },
+    {
+      "name": "chrome",
+      "command": [
+        "npm",
+        "run",
+        "test:ui"
+      ],
+      "exit_code": 1,
+      "seconds": 155.544,
+      "log": "chrome.log"
+    }
+  ],
+  "complete": true,
+  "acceptance": "held: four inherited live-backend assertions fail",
+  "chrome": {
+    "passed": 36,
+    "failed": 4,
+    "private_webgpu": 18,
+    "existing_shared_views": 8,
+    "inherited_organ_passed": 10,
+    "inherited_organ_failed": 4
+  },
+  "native_window_launched": false,
+  "integrity": "integrity.json",
+  "lock_sha256": "23dbdc2d7f92793e2d27151ac610936a48a66f2ef0d1c45d904923f8de4141e1"
+}
