@@ -1,0 +1,27 @@
+test_allows_bounded_mtime_pax (test_build_mcpb.BuildTests.test_allows_bounded_mtime_pax) ... ok
+test_deterministic_package_and_exact_contents (test_build_mcpb.BuildTests.test_deterministic_package_and_exact_contents) ... ok
+test_rejects_corrupt_checksum (test_build_mcpb.BuildTests.test_rejects_corrupt_checksum) ... ok
+test_rejects_decompressed_tar_trailer_bomb (test_build_mcpb.BuildTests.test_rejects_decompressed_tar_trailer_bomb) ... ok
+test_rejects_duplicate_member (test_build_mcpb.BuildTests.test_rejects_duplicate_member) ... ok
+test_rejects_highly_compressible_oversize_pax_before_tarfile (test_build_mcpb.BuildTests.test_rejects_highly_compressible_oversize_pax_before_tarfile) ... ok
+test_rejects_mismatched_architecture (test_build_mcpb.BuildTests.test_rejects_mismatched_architecture) ... ok
+test_rejects_nonregular_tar_member (test_build_mcpb.BuildTests.test_rejects_nonregular_tar_member) ... ok
+test_rejects_output_collision (test_build_mcpb.BuildTests.test_rejects_output_collision) ... ok
+test_rejects_oversize_archive_member (test_build_mcpb.BuildTests.test_rejects_oversize_archive_member) ... ok
+test_rejects_pax_size_override (test_build_mcpb.BuildTests.test_rejects_pax_size_override) ... ok
+test_rejects_source_commit_and_version_drift (test_build_mcpb.BuildTests.test_rejects_source_commit_and_version_drift) ... ok
+test_rejects_tar_symlink (test_build_mcpb.BuildTests.test_rejects_tar_symlink) ... ok
+test_rejects_traversal_member (test_build_mcpb.BuildTests.test_rejects_traversal_member) ... ok
+test_rejects_zip_symlink (test_build_mcpb.BuildTests.test_rejects_zip_symlink) ... ok
+test_validator_accepts_complete_bundle_and_trusted_hash (test_build_mcpb.BuildTests.test_validator_accepts_complete_bundle_and_trusted_hash) ... ok
+test_validator_bounds_actual_streamed_manifest_bytes (test_build_mcpb.BuildTests.test_validator_bounds_actual_streamed_manifest_bytes) ... ok
+test_validator_rejects_compressed_oversize_manifest (test_build_mcpb.BuildTests.test_validator_rejects_compressed_oversize_manifest) ... ok
+test_validator_rejects_duplicate_manifest (test_build_mcpb.BuildTests.test_validator_rejects_duplicate_manifest) ... ok
+test_validator_rejects_manifest_only_bundle (test_build_mcpb.BuildTests.test_validator_rejects_manifest_only_bundle) ... ok
+test_validator_rejects_tampered_payload_and_provenance (test_build_mcpb.BuildTests.test_validator_rejects_tampered_payload_and_provenance) ... ok
+test_validator_rejects_wrong_trusted_hash (test_build_mcpb.BuildTests.test_validator_rejects_wrong_trusted_hash) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 2.292s
+
+OK

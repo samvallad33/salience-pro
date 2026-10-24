@@ -1,0 +1,13 @@
+
+> @salience-pro/transport-spike@0.1.0 test:browser
+> vitest run --mode browser
+
+
+ RUN  v5.0.0 /Users/entity002/Documents/Vestige/salience-pro/app
+
+
+ Test Files  4 passed (4)
+      Tests  119 passed (119)
+   Start at  20:07:20
+   Duration  196ms (transform 58%, tests 25%, import 14%, worker 3%)
+

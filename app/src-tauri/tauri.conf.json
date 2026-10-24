@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Salience transport spike",
+  "version": "0.1.0",
+  "identifier": "com.salience.pro.spike",
+  "build": { "frontendDist": "../build" },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": ["fixture-main"],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": { "active": false }
+}

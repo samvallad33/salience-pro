@@ -1,0 +1,14 @@
+
+> @salience-pro/transport-spike@0.1.0 build:browser
+> vite build --mode browser
+
+vite v8.2.2 building client environment for browser...
+transforming...
+✓ 128 modules transformed.
+rendering chunks...
+computing gzip size...
+build-browser/index.html                  0.37 kB │ gzip:  0.27 kB
+build-browser/assets/index-BfeZKMMK.css   4.50 kB │ gzip:  1.71 kB
+build-browser/assets/index-DWZUcQjq.js   60.93 kB │ gzip: 22.70 kB
+
+✓ built in 166ms

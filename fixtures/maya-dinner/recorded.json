@@ -1,0 +1,18 @@
+{
+  "memory_count": 5,
+  "memory_content": "Maya felt off after dinner at Bangkok Garden",
+  "backfill_receipt": {
+    "memory_id": "mem-0000000000000001",
+    "new_score": 1.881684690946713,
+    "new_stability_q": "8081774209",
+    "old_score": 1.2544564607087523,
+    "old_stability_q": "5387849473",
+    "reason": "A new health fact about Maya makes the earlier bad reaction after Bangkok Garden relevant. The exact shared identity is person:Maya; this does not imply anything about ingredients at Bangkok Garden or prove what caused the reaction.",
+    "receipt_id": "eff-0000000000000017",
+    "shared_entity": "person:Maya",
+    "timestamp": "2026-10-23T22:29:41.632+00:00",
+    "timestamp_ms": 1792794581632,
+    "trigger_id": "mem-0000000000000019",
+    "undo_of": null
+  }
+}

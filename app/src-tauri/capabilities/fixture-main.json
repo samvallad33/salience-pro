@@ -1,0 +1,7 @@
+{
+  "identifier": "fixture-main",
+  "description": "Only the main local window may read the recorded fixture.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-dashboard-overview", "allow-memory-get", "allow-memory-trace", "allow-receipt-get"]
+}

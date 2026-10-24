@@ -1,0 +1,150 @@
+{
+  "scope": "fixture-only shared package and transport spike",
+  "checks": [
+    {
+      "name": "fmt",
+      "cwd": ".",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 0.064,
+      "log": "fmt.log"
+    },
+    {
+      "name": "rust-tests",
+      "cwd": ".",
+      "command": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--locked"
+      ],
+      "exit_code": 0,
+      "seconds": 3.18,
+      "log": "rust-tests.log"
+    },
+    {
+      "name": "clippy",
+      "cwd": ".",
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 0.792,
+      "log": "clippy.log"
+    },
+    {
+      "name": "frontend-check",
+      "cwd": "app",
+      "command": [
+        "npm",
+        "run",
+        "check"
+      ],
+      "exit_code": 0,
+      "seconds": 2.331,
+      "log": "frontend-check.log"
+    },
+    {
+      "name": "browser-tests",
+      "cwd": "app",
+      "command": [
+        "npm",
+        "run",
+        "test:browser"
+      ],
+      "exit_code": 0,
+      "seconds": 0.794,
+      "log": "browser-tests.log"
+    },
+    {
+      "name": "desktop-tests",
+      "cwd": "app",
+      "command": [
+        "npm",
+        "run",
+        "test:desktop"
+      ],
+      "exit_code": 0,
+      "seconds": 0.705,
+      "log": "desktop-tests.log"
+    },
+    {
+      "name": "browser-build",
+      "cwd": "app",
+      "command": [
+        "npm",
+        "run",
+        "build:browser"
+      ],
+      "exit_code": 0,
+      "seconds": 0.722,
+      "log": "browser-build.log"
+    },
+    {
+      "name": "desktop-build",
+      "cwd": "app",
+      "command": [
+        "npm",
+        "run",
+        "build:desktop"
+      ],
+      "exit_code": 0,
+      "seconds": 0.554,
+      "log": "desktop-build.log"
+    },
+    {
+      "name": "python-regression",
+      "cwd": ".",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 2.365,
+      "log": "python-regression.log"
+    },
+    {
+      "name": "launcher-regression",
+      "cwd": ".",
+      "command": [
+        "node",
+        "--test",
+        "tests/launcher.test.js"
+      ],
+      "exit_code": 0,
+      "seconds": 1.133,
+      "log": "launcher-regression.log"
+    },
+    {
+      "name": "ui-tests",
+      "cwd": "app",
+      "command": [
+        "npm",
+        "run",
+        "test:ui"
+      ],
+      "exit_code": 0,
+      "seconds": 9.997,
+      "log": "ui-tests.log"
+    }
+  ]
+}

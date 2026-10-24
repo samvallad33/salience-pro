@@ -1,4 +1,24 @@
-# Claude Desktop MCPB staging
+# Salience Pro: local transport spike and MCPB staging
+
+The approved desktop plan is in `PLAN.md`. The first implementation checkpoint
+is complete: an immutable seven-file dashboard package from Vestige v5.0.1,
+a private fixture host, browser/desktop read adapters, and four least-privilege
+Tauri read commands. This is not yet a launched desktop shell or live-store client.
+See `docs/TRANSPORT-SPIKE.md` for results, limitations and the next gate.
+
+To reproduce the local checkpoint (Node 26, Rust 1.99, Python 3.11+, Chrome):
+
+```sh
+npm ci --prefix app --ignore-scripts --no-audit --no-fund --cache .npm-cache
+npm --prefix app run build:desktop
+python3 scripts/verify_spike.py
+```
+
+To inspect the recorded fixture in the browser: `npm --prefix app run dev -- --mode browser`.
+All test stores are synthetic; the transport spike does not discover or connect
+to your Vestige or Operator directories. The public dashboard source is unchanged.
+
+## Claude Desktop MCPB staging
 
 This repository builds a local, unsigned MCP bundle containing the existing Vestige `vestige-mcp` engine for macOS Apple Silicon, macOS Intel, and Windows x64. The bundle uses a small independently written Node launcher to choose the bundled binary. It does not include the CLI, restore, or upgrade executables.
 

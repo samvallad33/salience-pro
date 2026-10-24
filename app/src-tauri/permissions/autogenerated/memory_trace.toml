@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-memory-trace"
+description = "Enables the memory_trace command without any pre-configured scope."
+commands.allow = ["memory_trace"]
+
+[[permission]]
+identifier = "deny-memory-trace"
+description = "Denies the memory_trace command without any pre-configured scope."
+commands.deny = ["memory_trace"]

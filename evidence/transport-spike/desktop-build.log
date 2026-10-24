@@ -1,0 +1,14 @@
+
+> @salience-pro/transport-spike@0.1.0 build:desktop
+> vite build --mode desktop
+
+vite v8.2.2 building client environment for desktop...
+transforming...
+✓ 128 modules transformed.
+rendering chunks...
+computing gzip size...
+build/index.html                  0.37 kB │ gzip:  0.27 kB
+build/assets/index-BfeZKMMK.css   4.50 kB │ gzip:  1.71 kB
+build/assets/index-DMPsOj4b.js   60.92 kB │ gzip: 22.69 kB
+
+✓ built in 155ms

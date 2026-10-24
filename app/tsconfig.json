@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "strict": true, "noEmit": true, "allowImportingTsExtensions": true,
+    "resolveJsonModule": true, "esModuleInterop": true,
+    "types": ["node", "svelte"], "skipLibCheck": true,
+    "paths": {
+      "$stores/api": ["./src/lib/dashboard-adapter.ts"],
+      "$stores/websocket": ["./src/lib/telemetry.ts"],
+      "$app/paths": ["./src/lib/paths.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts", "*.ts"]
+}

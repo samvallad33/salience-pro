@@ -1,0 +1,7 @@
+declare const __DESKTOP__: boolean;
+declare module '*.css';
+declare module '*.svelte' {
+  import type { Component } from 'svelte';
+  const component: Component<any>;
+  export default component;
+}

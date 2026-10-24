@@ -1,0 +1,10 @@
+{
+  "source": "vestige-release-v5.0.1/dist/public-npm-proof-vdug6fk8/report.json",
+  "source_sha256": "9f9d987d4d77574fa41831fee86be1883128f951990b8c12c1cc07b19d7ddcfc",
+  "selected_fields": [
+    "harness.memory_count",
+    "harness.backfill_receipt"
+  ],
+  "memory_wording": "Sam approved Maya fixture wording in PLAN.md",
+  "fixture_sha256": "86bfee5c0de7836567e478fd17cfe23111b8afcf18b4968b0afe55104edbb485"
+}
