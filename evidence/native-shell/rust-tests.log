@@ -1,0 +1,84 @@
+   Compiling objc2-exception-helper v0.1.1
+   Compiling objc2 v0.6.5
+   Compiling salience-transport-spike v0.1.0 (/Users/entity002/Documents/Vestige/salience-pro/app/src-tauri)
+   Compiling objc2-foundation v0.3.2
+   Compiling wry v0.57.1
+   Compiling objc2-core-foundation v0.3.2
+   Compiling block2 v0.6.2
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-core-graphics v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling objc2-web-kit v0.3.2
+   Compiling muda v0.20.0
+   Compiling tao v0.37.2
+   Compiling window-vibrancy v0.8.1
+   Compiling tauri-runtime v2.12.2
+   Compiling tray-icon v0.25.1
+   Compiling tauri-runtime-wry v2.12.3
+   Compiling tauri v2.12.5
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.28s
+     Running unittests src/lib.rs (target/debug/deps/salience_core-93d18c932ffeb724)
+
+running 21 tests
+test discovery::tests::bad_explicit_binary_never_silently_falls_back ... ok
+test discovery::tests::explicit_store_then_environment_then_default ... ok
+test discovery::tests::path_precedes_known_install_and_sibling_cli_required ... ok
+test discovery::tests::linux_legacy_only_when_it_contains_store ... ok
+test discovery::tests::windows_exe_and_no_unproven_ready_status ... ok
+test discovery::tests::present_executables_are_not_a_store ... ok
+test discovery::tests::platform_defaults_and_missing_binary ... ok
+test operator_reader::tests::allow_once_text_is_only_data_and_input_is_unchanged ... ok
+test operator_reader::tests::exact_recorded_preview_and_unknown_authority ... ok
+test operator_reader::tests::partial_tail_is_never_a_stop ... ok
+test operator_reader::tests::rotation_duplicates_do_not_double_count ... ok
+test operator_reader::tests::malformed_empty_and_oversize_are_bounded ... ok
+test shell::tests::dev_origin_is_never_a_release_origin ... ok
+test shell::tests::no_remote_file_data_or_lookalike_origin ... ok
+test tests::memory_is_exact_recorded_reaction ... ok
+test tests::overview_preserves_unknown_retention ... ok
+test tests::receipt_preserves_exact_integers_and_reason ... ok
+test tests::reject_unknown_request_fields ... ok
+test tests::trace_never_fabricates_audit_events ... ok
+test tests::reject_paths_urls_commands_unicode_and_oversized_ids ... ok
+test tests::unknown_valid_ids_are_not_found ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/salience_transport_spike-fb5b85356c00b19d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/salience_pro-6922a4c3a05711f4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ipc.rs (target/debug/deps/ipc-57b2ff9581d5e95e)
+
+running 7 tests
+test disconnected_native_state_never_leaks_the_recorded_fixture_as_live_data ... ok
+test effective_acl_denies_remote_origins_even_in_main ... ok
+test native_fixture_stop_is_read_only_and_never_a_permit ... ok
+test registered_reads_cross_actual_tauri_dispatcher ... ok
+test no_permit_or_generic_bridge_can_be_invoked ... ok
+test dispatcher_validates_ids_and_rejects_smuggled_fields ... ok
+test effective_acl_denies_every_read_from_ungranted_windows ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests salience_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests salience_transport_spike
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

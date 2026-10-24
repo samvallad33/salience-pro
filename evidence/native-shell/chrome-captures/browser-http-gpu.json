@@ -1,0 +1,808 @@
+{
+  "pixels": {
+    "rendered": true,
+    "avgLum": 17,
+    "variance": 245,
+    "fillPct": 30.4,
+    "ok": true
+  },
+  "proof": {
+    "adapters": [
+      {
+        "vendor": "apple",
+        "architecture": "metal-3"
+      },
+      {
+        "vendor": "apple",
+        "architecture": "metal-3"
+      },
+      {
+        "vendor": "apple",
+        "architecture": "metal-3"
+      },
+      {
+        "vendor": "apple",
+        "architecture": "metal-3"
+      }
+    ],
+    "devices": 4,
+    "submissions": 534,
+    "shaderErrors": [],
+    "uncaptured": [],
+    "losses": []
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/dashboard/field"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@vite/client"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/main.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/svelte.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/vite/dist/client/env.mjs"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/runtime-CTtEJrZL.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/index-client-Bs3ly2wc.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/legacy-client-K-E0wsgG.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/warnings-eg1vThES.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/flags-qfBdqUK7.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/events-B9yOmNW-.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/svelte_n_clsx.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/shared-GeHnDiFM.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/create-subscriber-Ciz1WL9J.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/App.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/svelte_internal_disclose-version.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/svelte_internal_client.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/field/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/cinema/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/importance/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/explore/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/feed/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/blackbox/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/patterns/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/activation/+page.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/+layout.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/ObservatoryStage.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/HandoffVeil.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/Fallback.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/ShellScreen.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/navigation.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/transport.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/telemetry.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/host.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/MemoryCinema.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/dashboard-adapter.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/handoff.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/cinema/+page.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/trace-organ.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/alive.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/environment.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/paths.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/cognitive-palette.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/types.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/text/text-layer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/field/living-field-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/field/nebula-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/field/cell-layout.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/mind-graph.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/inside/enter.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/svelte_store.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/trace-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/trace-data.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/export/loop-export.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/brain-print.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/BrainPrintPanel.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/export/wrapped-card.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/field/+page.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/ObservatoryCanvas.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/PageHeader.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/AnimatedNumber.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/Icon.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/actions/reveal.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/Dropdown.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/RouteStage.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/route-scene.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/TraceStage.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/organ-stage.svelte.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/ReceiptCard.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/blackbox-helpers.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/blackbox/blackbox-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/blackbox/blackbox-scene.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/witness/witness-volume-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/witness/witness-scene.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/os-nav.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/route-event-pulse.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/routes/(app)/blackbox/+page.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/HandoffVeil.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/ShellScreen.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/feed-history.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/feed-jumps.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/receipt-replay.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/TelemetryStrip.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/TimelineSpine.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/RescueVerdict.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/node-renderer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/birth-renderer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/rescue-renderer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/rescue-plan.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/forgetting-renderer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/forgetting-plan.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/firewall-renderer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/firewall-plan.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/live-bridge.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/chrono/shuttle-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/chrono/radiance-cascade-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/camera-rig.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/PickReceipt.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/HoverCard.svelte"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/cursor.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/browser.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/desktop/runtime.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/three.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/graph/cinema/pathfinder.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/graph/cinema/director.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/graph/cinema/narrator.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/graph/cinema/topology.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/graph/cinema/auteur.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/MemoryCinema.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/visual-projection.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/stores/api.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/text/layout.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/text/msdf-atlas.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/text/shaders/msdf-text.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/field/living-field.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/inside/inside-pass.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/trace-wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/mediabunny.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/BrainPrintPanel.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/demo-clock.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/engine.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/ObservatoryCanvas.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/PageHeader.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/Icon.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/Dropdown.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/os-routes.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/nav/nav-layer.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/RouteStage.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/components/ReceiptCard.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/TraceStage.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/RescueVerdict.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/TimelineSpine.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/rescue.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/graph-upload.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/render-nodes.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/simulate.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/render-path.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/render-edges.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/path-builder.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/birth-plan.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/birth-particles.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/forgetting.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/shaders/firewall.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/camera.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/src/lib/contract.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/@tauri-apps_api_core.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/trace/HoverCard.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/fsrs.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/inside/inside-wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/overlays/PickReceipt.svelte?svelte&type=style&lang.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/node_modules/.vite/deps/three.core-C_1ZWnQD.js?v=d03f899e"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/post/post-chain.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/post/tone-reference.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/memory-state.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/post/mip-plan.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/observatory/post/shaders/post.wgsl.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/@fs/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/src/lib/types/index.ts"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/overview"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/overview"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/dashboard/msdf/jetbrains-mono.json"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/dashboard/msdf/jetbrains-mono.png"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/memories/mem-0000000000000001"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/api/spike/receipts/eff-0000000000000017"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/dashboard/msdf/jetbrains-mono.json"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:4173/dashboard/msdf/jetbrains-mono.png"
+    }
+  ]
+}

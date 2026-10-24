@@ -1,0 +1,460 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-10-24T16:31:41.995366+00:00",
+  "state": "BLOCKED",
+  "passed": false,
+  "ready_for_distribution": false,
+  "candidate_commit": "19b0e09404d798028ec411618afe44ebdbb1d7b9",
+  "branch": "feat/tauri-shell",
+  "source_commit": "ef95ca71da60fa8e9ddb93d6c580ade84d58274a",
+  "source_clean": true,
+  "plan_sha256": "37254576e097e4effe5c9b51d8b5c821f6e6a333a39b7d02d0babdd5db885fb0",
+  "supplier": {
+    "file_count": 193,
+    "byte_identical": true,
+    "package_digest": "c42c94a95a14e1c5b0e230fbdda30aa607da6c30d97628f1a42ab3380cf74911",
+    "excluded_root_layout": true,
+    "excluded_app_html": true
+  },
+  "tests": {
+    "rust_core": {
+      "passed": 21,
+      "failed": 0
+    },
+    "tauri_ipc_dispatcher": {
+      "passed": 7,
+      "failed": 0
+    },
+    "frontend_browser": {
+      "passed": 612,
+      "failed": 0
+    },
+    "frontend_desktop": {
+      "passed": 612,
+      "failed": 0,
+      "same_suite": true
+    },
+    "python_mcpb": {
+      "passed": 22,
+      "failed": 0
+    },
+    "node_launcher": {
+      "passed": 6,
+      "failed": 0
+    },
+    "typecheck": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "formatting": "passed",
+    "clippy": {
+      "result": "passed",
+      "warnings_denied": true,
+      "all_features": true,
+      "all_targets": true
+    },
+    "chrome": {
+      "startTime": "2026-10-24T16:11:56.160Z",
+      "duration": 164055.317,
+      "expected": 44,
+      "skipped": 0,
+      "unexpected": 4,
+      "flaky": 0
+    },
+    "importance_repeat": {
+      "startTime": "2026-10-24T16:04:11.457Z",
+      "duration": 24769.577,
+      "expected": 6,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "npm_audit": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    }
+  },
+  "test_evidence_scope": "Preserved candidate-run logs; independent reviewer reran existing compiled Rust binaries. No new full-suite rerun at evidence commit.",
+  "inherited_failures": [
+    {
+      "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+      "line": 92,
+      "title": "feed mounts a canvas and renders REAL live WS events (points 1 + 2)",
+      "project": "browser-http",
+      "status": "unexpected"
+    },
+    {
+      "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+      "line": 34,
+      "title": "activation organ mounts a canvas and renders the REAL search field",
+      "project": "browser-http",
+      "status": "unexpected"
+    },
+    {
+      "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+      "line": 92,
+      "title": "feed mounts a canvas and renders REAL live WS events (points 1 + 2)",
+      "project": "desktop-js-adapter",
+      "status": "unexpected"
+    },
+    {
+      "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+      "line": 34,
+      "title": "activation organ mounts a canvas and renders the REAL search field",
+      "project": "desktop-js-adapter",
+      "status": "unexpected"
+    }
+  ],
+  "gpu": {
+    "browser-http": {
+      "adapters": [
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        },
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        },
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        },
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        }
+      ],
+      "devices": 4,
+      "submissions": 534,
+      "shaderErrors": [],
+      "uncaptured": [],
+      "losses": []
+    },
+    "desktop-js-adapter": {
+      "adapters": [
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        },
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        },
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        },
+        {
+          "vendor": "apple",
+          "architecture": "metal-3"
+        }
+      ],
+      "devices": 4,
+      "submissions": 534,
+      "shaderErrors": [],
+      "uncaptured": [],
+      "losses": []
+    }
+  },
+  "maya": {
+    "source": "recorded_fixture",
+    "old_score": "1.25445646",
+    "new_score": "1.88168469",
+    "receipt_id": "eff-0000000000000017",
+    "fresh_backfill_run": false,
+    "undo_enabled": false
+  },
+  "native": {
+    "mac_arm_unsigned_debug_build": true,
+    "fixture_launch_exit_code": 0,
+    "real_ipc": true,
+    "webgpu": "Observed in native development using local-only original atlas",
+    "packaged_renderer": "Canvas2D",
+    "tray_screenshot": "blocked: SystemUIServer CUA timeout",
+    "memory_review_capture": "AX verified native heading, exact receipt and disabled Undo; miscapture preserved separately",
+    "windows_linux_intel": "not_run"
+  },
+  "authority": {
+    "custom_commands": [
+      "dashboard_overview",
+      "memory_get",
+      "memory_trace",
+      "receipt_get"
+    ],
+    "permit_mutations": false,
+    "strata_writes": false,
+    "real_store_access": false,
+    "updater_active": false
+  },
+  "independent_review": {
+    "agent": "native_checkpoint_review",
+    "verdict": "Local fixture preview only; veto full acceptance and distribution",
+    "core_reexecuted": 21,
+    "ipc_reexecuted": 7,
+    "no_permit_write_path_found_in_scope": true
+  },
+  "distribution": {
+    "font_files_in_build_or_bundle": [],
+    "font_clearance": "open",
+    "artifact_license_clearance": "open",
+    "platform_signing": "not_performed",
+    "production_deploy": "not_performed",
+    "live_billing": "not_enabled"
+  },
+  "blockers": [
+    "Unchanged Feed and Activation live-source assertions cannot pass on the disconnected exact-handle fixture",
+    "Authenticated owner transport, discovery wiring and lease lifecycle are incomplete",
+    "Real Operator file reads and pending reconciliation are incomplete",
+    "Font rights and artifact-specific notices unresolved",
+    "Tray visual acceptance and other native platforms not proven"
+  ],
+  "artifacts": [
+    {
+      "path": "target/debug/bundle/macos/Salience Pro Preview.app/Contents/Info.plist",
+      "bytes": 990,
+      "sha256": "764a002baeaef0cc7c7f303d39a49b208566a43a10d71ba198d8f7b2e57422ab"
+    },
+    {
+      "path": "target/debug/bundle/macos/Salience Pro Preview.app/Contents/MacOS/salience-pro",
+      "bytes": 34498576,
+      "sha256": "9e4ea412e702f6525582aabc7094f3d8405da10409a8b0263467e267fbda67af"
+    },
+    {
+      "path": "target/debug/bundle/macos/Salience Pro Preview.app/Contents/Resources/icon.icns",
+      "bytes": 108315,
+      "sha256": "cbe7b369c33ce85c168ce14bbd38c6d6dfd77b5fb573906077ccb22562abd710"
+    },
+    {
+      "path": "target/debug/bundle/dmg/Salience Pro Preview_0.1.0_aarch64.dmg",
+      "bytes": 7707132,
+      "sha256": "aa50b6ee0fd4b75cd5a3272991601478dbf0fff556ea0bcb6d3ded82fe9cb538"
+    }
+  ],
+  "evidence_files": [
+    {
+      "path": "evidence/native-shell/browser-unit.log",
+      "bytes": 499,
+      "sha256": "bdb8fa648493c0edc62cd394a7beb0a84ca74a4dcc9e65b57a514e2a01899286"
+    },
+    {
+      "path": "evidence/native-shell/chrome-captures/browser-http-fallback.png",
+      "bytes": 87073,
+      "sha256": "de7dde5dacb3f0ea268312e26b0b5022363837919c440be9b3fcd0593eb43ebc"
+    },
+    {
+      "path": "evidence/native-shell/chrome-captures/browser-http-gpu.json",
+      "bytes": 31797,
+      "sha256": "0529690a72c521581d0d5ce5f021fcd5fbec97f748857f91087d225e5efb0d50"
+    },
+    {
+      "path": "evidence/native-shell/chrome-captures/browser-http-webgpu.png",
+      "bytes": 1185854,
+      "sha256": "01d554c485188a601b0e546dbb9b41ecc2298ce49631c4e60ec2c8e80ed97bdf"
+    },
+    {
+      "path": "evidence/native-shell/chrome-captures/desktop-js-adapter-fallback.png",
+      "bytes": 87047,
+      "sha256": "df212bfd85acac7c06e8fe43deda55cc47ecea57720d770fcde7fc1bcb4728d7"
+    },
+    {
+      "path": "evidence/native-shell/chrome-captures/desktop-js-adapter-gpu.json",
+      "bytes": 28313,
+      "sha256": "168ae05a1bf27c1b0b37cfbfa5c2576dd78961c627ccbed5f530ad7278b7ba35"
+    },
+    {
+      "path": "evidence/native-shell/chrome-captures/desktop-js-adapter-webgpu.png",
+      "bytes": 1184495,
+      "sha256": "83bcca3fbfc1d5f6eef59e6617b03024f684121da2e8a06d7dfdb88cdd0eeb17"
+    },
+    {
+      "path": "evidence/native-shell/chrome-final.json",
+      "bytes": 70797,
+      "sha256": "a13c9862910070539ab0e69911865e0dabc2df12ae12be599ba929f9015426ab"
+    },
+    {
+      "path": "evidence/native-shell/chrome-final.log",
+      "bytes": 18449,
+      "sha256": "9216b817033227d44d789d5affcf8098a4705851377d0c05a56b2f25c934ab33"
+    },
+    {
+      "path": "evidence/native-shell/chrome-frozen.json",
+      "bytes": 74873,
+      "sha256": "6ccc603fc5f14c94fc4be8632b079c1f18b0e78df973420c41aa6df700743151"
+    },
+    {
+      "path": "evidence/native-shell/chrome-frozen.log",
+      "bytes": 21204,
+      "sha256": "81d1c26cda39e6a1b742fed23488eb0f4ddc84d72bb0778359b068fceaca599c"
+    },
+    {
+      "path": "evidence/native-shell/chrome-results.json",
+      "bytes": 74466,
+      "sha256": "24a33bdf4ad8f11d4aeeecbdfe9040e3f935b2753f660029f6d4cd248bf2af4b"
+    },
+    {
+      "path": "evidence/native-shell/chrome.log",
+      "bytes": 21111,
+      "sha256": "3c8b80e3b9b5f2fd18e5c79056bfd7ffee4f48038bfa28cb7064412e9d49c536"
+    },
+    {
+      "path": "evidence/native-shell/cinema-fallback-miscapture.png",
+      "bytes": 333667,
+      "sha256": "6e7cced1983f5a5b3f6d3fb66f21069a5f208077aceb6e6da35f816dd1f70cc9"
+    },
+    {
+      "path": "evidence/native-shell/clippy.log",
+      "bytes": 777,
+      "sha256": "dc1fedf0fc456c49a65af9382b60fc0ab7ffdc8b29a2d333ff664e7296a444b6"
+    },
+    {
+      "path": "evidence/native-shell/dashboard-packaged-2d.png",
+      "bytes": 333574,
+      "sha256": "41f02aba297b27dfd03a8376bbdab4148e9f69215c60267615d7b7e6c8727193"
+    },
+    {
+      "path": "evidence/native-shell/desktop-unit.log",
+      "bytes": 499,
+      "sha256": "0da61008c2bd53bedd23d1fe0b37c1dcd9d2c452b358679dc8e52f9a4d870652"
+    },
+    {
+      "path": "evidence/native-shell/first-run.png",
+      "bytes": 315689,
+      "sha256": "bab6b3b56961c5e969b1c262d3dcbede1bca84dcb1d0a9757b60d5eda0cf3188"
+    },
+    {
+      "path": "evidence/native-shell/fmt.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/native-shell/icon-generation.log",
+      "bytes": 2288,
+      "sha256": "25d128450b8724cabc55c86ff2a4f78341ac84d557bb994c67051571bcdf3c9d"
+    },
+    {
+      "path": "evidence/native-shell/importance-rerun.json",
+      "bytes": 8920,
+      "sha256": "dd57c66d1bcd0afca02c87aa327054c438b7aeeb106ee8d1c95ddaf0bab37e9d"
+    },
+    {
+      "path": "evidence/native-shell/importance-rerun.log",
+      "bytes": 2318,
+      "sha256": "e964a0d2115d7fa1801ecb0c23c21d86a768cfd0b638dbaa37330f4352cca732"
+    },
+    {
+      "path": "evidence/native-shell/launcher.log",
+      "bytes": 527,
+      "sha256": "39f57f446c6676affd9e1bca272b9f46a9764e8bc32970f807606aa7952d01f1"
+    },
+    {
+      "path": "evidence/native-shell/memory-review-ax.txt",
+      "bytes": 2775,
+      "sha256": "c00d2f52f61cb25497c18f4d59c575637218763579f41fd4a1743419b9fe26fc"
+    },
+    {
+      "path": "evidence/native-shell/memory-review.png",
+      "bytes": 286703,
+      "sha256": "46cb2818599cb881f2d33d472c80f09d1652fe2895df3f6a050e9ed0a161e578"
+    },
+    {
+      "path": "evidence/native-shell/native-dev-bundle.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/native-shell/native-dev-server.log",
+      "bytes": 2258,
+      "sha256": "7f1f2122ad33219afc8a832a58366879035bec166a6b30bfb363d25dcd08c34d"
+    },
+    {
+      "path": "evidence/native-shell/native-dev.log",
+      "bytes": 3231,
+      "sha256": "b677a4b99b15008190caecfaf6038d45da295db52e150b19ce0b755925195c57"
+    },
+    {
+      "path": "evidence/native-shell/native-fixture-launch.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/native-shell/native-launch.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/native-shell/native-observatory-ax.txt",
+      "bytes": 2869,
+      "sha256": "e68d265106b76ae1f0fe1bc90ad69715e31fd0c11ade84da2a31897926146dda"
+    },
+    {
+      "path": "evidence/native-shell/native-recapture.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/native-shell/native-webgpu-field.png",
+      "bytes": 349984,
+      "sha256": "3059eb94b9d30a2bd1c4f29c7448c782c2dca94c2b19d394cd363ab9c8f0a5d2"
+    },
+    {
+      "path": "evidence/native-shell/native-webgpu-observatory.png",
+      "bytes": 285874,
+      "sha256": "44e2d310627f7057b5e3b95421d7c83c7d2f403ab176b0e740b8a0c29fa2c39a"
+    },
+    {
+      "path": "evidence/native-shell/npm-audit.json",
+      "bytes": 364,
+      "sha256": "2eb87563f753561149189a91a59a6e690eec4c29bb6afe9dc8662ede63c90cae"
+    },
+    {
+      "path": "evidence/native-shell/npm-notices.log",
+      "bytes": 73,
+      "sha256": "be998ed7327b41b504f0e70dd327bc1e3809b5edcb5e0d9a35103b62a036ce84"
+    },
+    {
+      "path": "evidence/native-shell/package.log",
+      "bytes": 3118,
+      "sha256": "8a6dcf072aa4e98b9d0df061babe2f605810a2f27ea595a2c8f4a298af448418"
+    },
+    {
+      "path": "evidence/native-shell/permit-review.png",
+      "bytes": 365725,
+      "sha256": "448cec25846cb2e77f1f9172671046d528040f3059f5476be0153459e63a4c01"
+    },
+    {
+      "path": "evidence/native-shell/python.log",
+      "bytes": 2649,
+      "sha256": "6abf15f42da77792fc73a82c859dc6e64f1969faf74c5b2b6b5f71edd62122fd"
+    },
+    {
+      "path": "evidence/native-shell/rust-notices.log",
+      "bytes": 100,
+      "sha256": "c033c35f18643786e4b87adf46d176c351155b3c9a53292aa3e5e3a772a7ad8e"
+    },
+    {
+      "path": "evidence/native-shell/rust-tests.log",
+      "bytes": 3735,
+      "sha256": "49514944114aaa0e4d2e6aa11232929a256eb0e357f47ec0d2a2a40912ef622b"
+    },
+    {
+      "path": "evidence/native-shell/supplier-idempotency.json",
+      "bytes": 47,
+      "sha256": "e8c1d89a166ff71af15208b44996d31df7f2130cf784bdf571411927669d6cf3"
+    },
+    {
+      "path": "evidence/native-shell/supplier.log",
+      "bytes": 115,
+      "sha256": "83d93f98e16000c85ec835dce0310e52bbbfffa79808d697a5922e2ea09763fb"
+    },
+    {
+      "path": "evidence/native-shell/typecheck.log",
+      "bytes": 265,
+      "sha256": "d57d04bdf332d2b7abed8506c518d70a1d8ccde46a00a415436c498a6daad03b"
+    }
+  ]
+}

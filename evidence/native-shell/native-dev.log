@@ -1,0 +1,28 @@
+     Running BeforeDevCommand (`npm run dev -- --mode desktop --port 4174`)
+
+> @salience-pro/transport-spike@0.1.0 dev
+> vite --host 127.0.0.1 --mode desktop --port 4174
+
+
+  VITE v8.3.5   desktop   ready in 277 ms
+
+  ➜  Local:   http://127.0.0.1:4174/
+     Running DevCommand (`cargo  run --no-default-features --features native --color always -- --fixture`)
+[1m[92m   Compiling[0m salience-transport-spike v0.1.0 (/Users/entity002/Documents/Vestige/salience-pro/app/src-tauri)
+[1m[92m   Compiling[0m tauri v2.12.5
+[1m[96m    Building[0m [=======================> ] 345/349: tauri, salience-transport-s…[1m[96m    Building[0m [=======================> ] 346/349: tauri                       [1m[96m    Building[0m [=======================> ] 346/349: tauri, salience-transport-s…[1m[96m    Building[0m [=======================> ] 347/349: tauri                       [1m[96m    Building[0m [=======================> ] 348/349: salience-pro(bin)           [K[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 6.53s
+[1m[92m     Running[0m `/Users/entity002/Documents/Vestige/salience-pro/target/debug/salience-pro --fixture`
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed
+9:15:05 AM [vite] (client) [console.warn] IPC custom protocol failed, Tauri will now use the postMessage interface instead TypeError: Load failed

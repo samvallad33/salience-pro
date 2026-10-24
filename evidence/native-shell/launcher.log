@@ -1,0 +1,14 @@
+✔ fixed platform and architecture mapping rejects other targets (0.648292ms)
+✔ missing binary fails on stderr without protocol stdout (75.7565ms)
+✔ symlink binary and symlink directory are rejected (2.682959ms)
+✔ child owns stdout and inherits env, arguments and package cwd (361.807833ms)
+✔ child exit status is forwarded (364.60625ms)
+✔ termination signal is forwarded to the child (373.700875ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1271.752333

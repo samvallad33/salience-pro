@@ -1,0 +1,1954 @@
+{
+  "config": {
+    "argv": [
+      "/opt/homebrew/Cellar/node/26.10.0_1/bin/node",
+      "/Users/entity002/Documents/Vestige/salience-pro/app/node_modules/.bin/playwright",
+      "test",
+      "--reporter=list,json"
+    ],
+    "configFile": "/Users/entity002/Documents/Vestige/salience-pro/app/playwright.config.ts",
+    "rootDir": "/Users/entity002/Documents/Vestige/salience-pro/app/tests/ui",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "browser-http",
+        "name": "browser-http",
+        "testDir": "/Users/entity002/Documents/Vestige/salience-pro/app/tests/ui",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop-js-adapter",
+        "name": "desktop-js-adapter",
+        "testDir": "/Users/entity002/Documents/Vestige/salience-pro/app/tests/ui",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "inherited.spec.ts",
+      "file": "inherited.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "feed mounts a canvas and renders REAL live WS events (points 1 + 2)",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 8095,
+                  "error": {
+                    "message": "Error: feed must receive real non-heartbeat WS frames (got: [])\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m",
+                    "stack": "Error: feed must receive real non-heartbeat WS frames (got: [])\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:110:4",
+                    "location": {
+                      "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                      "column": 4,
+                      "line": 110
+                    },
+                    "snippet": "  108 | \t\tframes.length,\n  109 | \t\t`feed must receive real non-heartbeat WS frames (got: ${JSON.stringify(frames)})`\n> 110 | \t).toBeGreaterThan(0);\n      | \t  ^\n  111 | \texpect(frames, 'the immediate Connected frame must be present').toContain('Connected');\n  112 |\n  113 | \t// 2 — those real events drive a non-black field..."
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                        "column": 4,
+                        "line": 110
+                      },
+                      "message": "Error: feed must receive real non-heartbeat WS frames (got: [])\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  108 | \t\tframes.length,\n  109 | \t\t`feed must receive real non-heartbeat WS frames (got: ${JSON.stringify(frames)})`\n> 110 | \t).toBeGreaterThan(0);\n      | \t  ^\n  111 | \texpect(frames, 'the immediate Connected frame must be present').toContain('Connected');\n  112 |\n  113 | \t// 2 — those real events drive a non-black field...\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:110:4"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:20.938Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--browser-http/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                    "column": 4,
+                    "line": 110
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "347a30c5d262db096296-c31ca5dc2f8131acf354",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 92,
+          "column": 1
+        },
+        {
+          "title": "feed field is ALIVE at idle — no interaction required (point 3)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7348,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:29.954Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-56af121ebac8c97d7b2b",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 139,
+          "column": 1
+        },
+        {
+          "title": "clicking + hovering the feed never crashes (real picks survive) (point 4)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6999,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:37.557Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-b2bfb01d4dc5cd9846b1",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 161,
+          "column": 1
+        },
+        {
+          "title": "feed shows an HONEST connection state when the event feed is empty (point 5)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5579,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:44.564Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-cb2daf480c126bcafca6",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 210,
+          "column": 1
+        },
+        {
+          "title": "activation organ mounts a canvas and renders the REAL search field",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 303,
+                  "error": {
+                    "message": "Error: real brain should return search results to render\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m",
+                    "stack": "Error: real brain should return search results to render\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts:53:86",
+                    "location": {
+                      "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+                      "column": 86,
+                      "line": 53
+                    },
+                    "snippet": "  51 | \t};\n  52 | \texpect(Array.isArray(payload.results)).toBe(true);\n> 53 | \texpect(payload.results.length, 'real brain should return search results to render').toBeGreaterThan(0);\n     | \t                                                                                    ^\n  54 | \tconst first = payload.results[0];\n  55 | \texpect(typeof first.id).toBe('string');\n  56 | \texpect(typeof first.content).toBe('string');"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+                        "column": 86,
+                        "line": 53
+                      },
+                      "message": "Error: real brain should return search results to render\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  51 | \t};\n  52 | \texpect(Array.isArray(payload.results)).toBe(true);\n> 53 | \texpect(payload.results.length, 'real brain should return search results to render').toBeGreaterThan(0);\n     | \t                                                                                    ^\n  54 | \tconst first = payload.results[0];\n  55 | \texpect(typeof first.id).toBe('string');\n  56 | \texpect(typeof first.content).toBe('string');\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts:53:86"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:50.152Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-browser-http/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+                    "column": 86,
+                    "line": 53
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "347a30c5d262db096296-004c581285c1307f5e96",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "activation field is ALIVE at idle (no interaction required)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6111,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:50.877Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-136c51d53c62458fe071",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+          "line": 74,
+          "column": 1
+        },
+        {
+          "title": "clicking + hovering the activation field never crashes (real picks survive)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7052,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:08:57.320Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-aa27f470cbd8a3ff5340",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+          "line": 98,
+          "column": 1
+        },
+        {
+          "title": "feed mounts a canvas and renders REAL live WS events (points 1 + 2)",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 8082,
+                  "error": {
+                    "message": "Error: feed must receive real non-heartbeat WS frames (got: [])\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m",
+                    "stack": "Error: feed must receive real non-heartbeat WS frames (got: [])\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:110:4",
+                    "location": {
+                      "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                      "column": 4,
+                      "line": 110
+                    },
+                    "snippet": "  108 | \t\tframes.length,\n  109 | \t\t`feed must receive real non-heartbeat WS frames (got: ${JSON.stringify(frames)})`\n> 110 | \t).toBeGreaterThan(0);\n      | \t  ^\n  111 | \texpect(frames, 'the immediate Connected frame must be present').toContain('Connected');\n  112 |\n  113 | \t// 2 — those real events drive a non-black field..."
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                        "column": 4,
+                        "line": 110
+                      },
+                      "message": "Error: feed must receive real non-heartbeat WS frames (got: [])\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  108 | \t\tframes.length,\n  109 | \t\t`feed must receive real non-heartbeat WS frames (got: ${JSON.stringify(frames)})`\n> 110 | \t).toBeGreaterThan(0);\n      | \t  ^\n  111 | \texpect(frames, 'the immediate Connected frame must be present').toContain('Connected');\n  112 |\n  113 | \t// 2 — those real events drive a non-black field...\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:110:4"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:43.989Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-feed-mounts-a-ca-3cb88--live-WS-events-points-1-2--desktop-js-adapter/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                    "column": 4,
+                    "line": 110
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "347a30c5d262db096296-d60d93c5b9f8a03e4e66",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 92,
+          "column": 1
+        },
+        {
+          "title": "feed field is ALIVE at idle — no interaction required (point 3)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7342,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:52.935Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-6c7ed985e5740d65775d",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 139,
+          "column": 1
+        },
+        {
+          "title": "clicking + hovering the feed never crashes (real picks survive) (point 4)",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 8329,
+                  "error": {
+                    "message": "Error: feed canvas must still be sampleable after picks\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m",
+                    "stack": "Error: feed canvas must still be sampleable after picks\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:204:71",
+                    "location": {
+                      "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                      "column": 71,
+                      "line": 204
+                    },
+                    "snippet": "  202 | \t// Field still renders after all the picks (no crash, no black-out).\n  203 | \tconst after = await sampleCanvas(page);\n> 204 | \texpect(after.ok, 'feed canvas must still be sampleable after picks').toBe(true);\n      | \t                                                                     ^\n  205 | \texpect(after.rendered, 'feed field still renders after clicks + hover').toBe(true);\n  206 |\n  207 | \texpectNoErrors(errors);"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                        "column": 71,
+                        "line": 204
+                      },
+                      "message": "Error: feed canvas must still be sampleable after picks\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  202 | \t// Field still renders after all the picks (no crash, no black-out).\n  203 | \tconst after = await sampleCanvas(page);\n> 204 | \texpect(after.ok, 'feed canvas must still be sampleable after picks').toBe(true);\n      | \t                                                                     ^\n  205 | \texpect(after.rendered, 'feed field still renders after clicks + hover').toBe(true);\n  206 |\n  207 | \texpectNoErrors(errors);\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts:204:71"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:00.500Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-clicking-hoverin-222aa-real-picks-survive-point-4--desktop-js-adapter/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-clicking-hoverin-222aa-real-picks-survive-point-4--desktop-js-adapter/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-clicking-hoverin-222aa-real-picks-survive-point-4--desktop-js-adapter/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+                    "column": 71,
+                    "line": 204
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "347a30c5d262db096296-6971e4d25997757e484b",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 161,
+          "column": 1
+        },
+        {
+          "title": "feed shows an HONEST connection state when the event feed is empty (point 5)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5640,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:10.234Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-0595658f22e21a01d211",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-feed.spec.ts",
+          "line": 210,
+          "column": 1
+        },
+        {
+          "title": "activation organ mounts a canvas and renders the REAL search field",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 228,
+                  "error": {
+                    "message": "Error: real brain should return search results to render\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m",
+                    "stack": "Error: real brain should return search results to render\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts:53:86",
+                    "location": {
+                      "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+                      "column": 86,
+                      "line": 53
+                    },
+                    "snippet": "  51 | \t};\n  52 | \texpect(Array.isArray(payload.results)).toBe(true);\n> 53 | \texpect(payload.results.length, 'real brain should return search results to render').toBeGreaterThan(0);\n     | \t                                                                                    ^\n  54 | \tconst first = payload.results[0];\n  55 | \texpect(typeof first.id).toBe('string');\n  56 | \texpect(typeof first.content).toBe('string');"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+                        "column": 86,
+                        "line": 53
+                      },
+                      "message": "Error: real brain should return search results to render\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  51 | \t};\n  52 | \texpect(Array.isArray(payload.results)).toBe(true);\n> 53 | \texpect(payload.results.length, 'real brain should return search results to render').toBeGreaterThan(0);\n     | \t                                                                                    ^\n  54 | \tconst first = payload.results[0];\n  55 | \texpect(typeof first.id).toBe('string');\n  56 | \texpect(typeof first.content).toBe('string');\n    at /Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts:53:86"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:16.214Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/entity002/Documents/Vestige/salience-pro/app/test-results/inherited-activation-organ-5e70b-nders-the-REAL-search-field-desktop-js-adapter/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/entity002/Documents/Vestige/salience-pro/packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+                    "column": 86,
+                    "line": 53
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "347a30c5d262db096296-087adc8da22ace47eff7",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "activation field is ALIVE at idle (no interaction required)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6028,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:17.359Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-a5df7a10128e1cf4a619",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+          "line": 74,
+          "column": 1
+        },
+        {
+          "title": "clicking + hovering the activation field never crashes (real picks survive)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7007,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:23.637Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "347a30c5d262db096296-7a95b63cb3d1d2d83436",
+          "file": "../../../packages/vestige-dashboard/e2e/organ-activation.spec.ts",
+          "line": 98,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "shared.spec.ts",
+      "file": "shared.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "same shared views show exact recorded evidence and honest missing data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 710,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:04.391Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-7b67cd4c5043e56518c4",
+          "file": "shared.spec.ts",
+          "line": 21,
+          "column": 1
+        },
+        {
+          "title": "owner failure stays visible without fabricated memories",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 463,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:05.107Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-b3b14de308d2de635126",
+          "file": "shared.spec.ts",
+          "line": 43,
+          "column": 1
+        },
+        {
+          "title": "memory instructions and HTML remain inert text",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 470,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:05.579Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-d26b60864f987c84b0db",
+          "file": "shared.spec.ts",
+          "line": 51,
+          "column": 1
+        },
+        {
+          "title": "unmount clears the shared overview timers and remount remains usable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 514,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:06.057Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-2e1487df8e90fa48194b",
+          "file": "shared.spec.ts",
+          "line": 61,
+          "column": 1
+        },
+        {
+          "title": "same shared views show exact recorded evidence and honest missing data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 570,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:30.660Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-7d3b5241820eb690906a",
+          "file": "shared.spec.ts",
+          "line": 21,
+          "column": 1
+        },
+        {
+          "title": "owner failure stays visible without fabricated memories",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 334,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:31.237Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-91a4539217d135344fb8",
+          "file": "shared.spec.ts",
+          "line": 43,
+          "column": 1
+        },
+        {
+          "title": "memory instructions and HTML remain inert text",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 400,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:31.579Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-a23baced1fa8106be12a",
+          "file": "shared.spec.ts",
+          "line": 51,
+          "column": 1
+        },
+        {
+          "title": "unmount clears the shared overview timers and remount remains usable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 508,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:31.989Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d40cd94164d55aab7294-872160c94319f2006193",
+          "file": "shared.spec.ts",
+          "line": 61,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "shell.spec.ts",
+      "file": "shell.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "onboarding clearly names the missing connection without installing anything",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 635,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:06.581Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-aa778e630eb5b0ef75a2",
+          "file": "shell.spec.ts",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "title": "Memory Review shows the exact recorded change and cannot undo",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 603,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:07.222Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-64d3e18b085446d3017e",
+          "file": "shell.spec.ts",
+          "line": 12,
+          "column": 1
+        },
+        {
+          "title": "unconnected Operator never claims there are zero pending permits",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 631,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:07.831Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-7c7ac8b961e686bc69e6",
+          "file": "shell.spec.ts",
+          "line": 19,
+          "column": 1
+        },
+        {
+          "title": "fixture feed has no fabricated live stream and still renders",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2825,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:08.470Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-1ff9ce6016afe3c50c21",
+          "file": "shell.spec.ts",
+          "line": 23,
+          "column": 1
+        },
+        {
+          "title": "onboarding clearly names the missing connection without installing anything",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 813,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:32.509Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-51774b0ef9f78a73c06a",
+          "file": "shell.spec.ts",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "title": "Memory Review shows the exact recorded change and cannot undo",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 916,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:33.330Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-d649b2b6c8db3c492982",
+          "file": "shell.spec.ts",
+          "line": 12,
+          "column": 1
+        },
+        {
+          "title": "unconnected Operator never claims there are zero pending permits",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1015,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:34.260Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-04c135d89b4e9905b179",
+          "file": "shell.spec.ts",
+          "line": 19,
+          "column": 1
+        },
+        {
+          "title": "fixture feed has no fabricated live stream and still renders",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2921,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:35.283Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3420664513cb0bae123e-00fe06bb50f650953038",
+          "file": "shell.spec.ts",
+          "line": 23,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "webgpu.spec.ts",
+      "file": "webgpu.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "real Observatory stack renders the exact Maya record and survives resize and recreation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 9693,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:11.306Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-11dc41f2531fa878c045",
+          "file": "webgpu.spec.ts",
+          "line": 8,
+          "column": 1
+        },
+        {
+          "title": "forced-off WebGPU uses actual 2D canvas and keeps exact receipt values",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 718,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:21.006Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-e4bc5b3fecfdaf011ea4",
+          "file": "webgpu.spec.ts",
+          "line": 40,
+          "column": 1
+        },
+        {
+          "title": "unchanged cinema route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2951,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:21.730Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-0d28e721fc74205fcb05",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged importance route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3153,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:24.694Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-7e560e1d387547910656",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged explore route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3030,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:27.855Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-b62bb853788856c0307f",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged feed route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2926,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:30.897Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-a68fd8005b75fdf8eded",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged blackbox route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3360,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:33.830Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-87a614525ac980881357",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged patterns route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3232,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:37.198Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-35abf8e7093dff81152b",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged activation route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser-http",
+              "projectName": "browser-http",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3051,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:09:40.438Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-741b9b673b3fa1a72c30",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "real Observatory stack renders the exact Maya record and survives resize and recreation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 9639,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:38.219Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-9949652ba0b7c41f2500",
+          "file": "webgpu.spec.ts",
+          "line": 8,
+          "column": 1
+        },
+        {
+          "title": "forced-off WebGPU uses actual 2D canvas and keeps exact receipt values",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 689,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:47.863Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-009e5b2356f9504c019f",
+          "file": "webgpu.spec.ts",
+          "line": 40,
+          "column": 1
+        },
+        {
+          "title": "unchanged cinema route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2829,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:48.559Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-198bcec89b10ca1b610b",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged importance route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3056,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:51.394Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-29971203758a80a83f7b",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged explore route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3029,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:54.459Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-5e948074b41a0f79f45a",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged feed route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2904,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:10:57.499Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-ab0d74db447f9e596fea",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged blackbox route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3134,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:11:00.412Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-fd0e6248f917c44d1066",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged patterns route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3236,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:11:03.552Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-0c531054f0a20848ada4",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        },
+        {
+          "title": "unchanged activation route mounts without GPU errors",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-js-adapter",
+              "projectName": "desktop-js-adapter",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2969,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-10-24T16:11:06.795Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "e5d967578d2ea5003269-49ff9565c4557ad3e74c",
+          "file": "webgpu.spec.ts",
+          "line": 51,
+          "column": 2
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-10-24T16:08:18.878Z",
+    "duration": 171076.949,
+    "expected": 43,
+    "skipped": 0,
+    "unexpected": 5,
+    "flaky": 0
+  }
+}

@@ -1,0 +1,49 @@
+        Warn --no-sign flag detected: Signing will be skipped.
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build:desktop`
+
+> @salience-pro/transport-spike@0.1.0 build:desktop
+> vite build --mode desktop
+
+vite v8.3.5 building client environment for desktop...
+transforming...
+✓ 332 modules transformed.
+rendering chunks...
+computing gzip size...
+build/index.html                            0.81 kB │ gzip:   0.46 kB
+build/assets/PickReceipt-CkCOwds7.css       0.96 kB │ gzip:   0.48 kB
+build/assets/TransportProof-CfQj2zMB.css    1.11 kB │ gzip:   0.51 kB
+build/assets/style-DN2vqjTi.css             2.43 kB │ gzip:   1.04 kB
+build/assets/App-UVZzovyf.css             105.41 kB │ gzip:  20.99 kB
+build/assets/preload-helper-BLdHbfdN.js     1.51 kB │ gzip:   0.79 kB
+build/assets/index-BSTzmmq3.js              1.58 kB │ gzip:   0.80 kB
+build/assets/sandbox-C8JXSi3_.js            4.00 kB │ gzip:   1.67 kB
+build/assets/BloomNode-CLXXNzBd.js          5.28 kB │ gzip:   1.65 kB
+build/assets/PickReceipt-CQ6agiQ2.js        5.28 kB │ gzip:   2.47 kB
+build/assets/three.tsl-D5gy6wdC.js          9.80 kB │ gzip:   3.33 kB
+build/assets/storm-B79jAIiT.js             12.94 kB │ gzip:   4.82 kB
+build/assets/three.tsl-CWu0p5E_.js         13.70 kB │ gzip:   5.40 kB
+build/assets/three.webgpu-WUkp5fBb.js      17.33 kB │ gzip:   6.63 kB
+build/assets/TransportProof-duf54RtI.js    19.68 kB │ gzip:   6.96 kB
+build/assets/index-client-BV3p8HkN.js      44.27 kB │ gzip:  17.20 kB
+build/assets/three.core-D9hx53VE.js       355.60 kB │ gzip:  95.86 kB
+build/assets/three.webgpu-Bt_hWP21.js     469.77 kB │ gzip: 132.65 kB
+build/assets/App-DkvLPFHe.js              545.13 kB │ gzip: 175.69 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 787ms
+   Compiling salience-transport-spike v0.1.0 (/Users/entity002/Documents/Vestige/salience-pro/app/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.09s
+       Built application at: /Users/entity002/Documents/Vestige/salience-pro/target/debug/salience-pro
+    Bundling Salience Pro Preview.app (/Users/entity002/Documents/Vestige/salience-pro/target/debug/bundle/macos/Salience Pro Preview.app)
+        Warn Skipping signing due to --no-sign flag.
+    Bundling Salience Pro Preview_0.1.0_aarch64.dmg (/Users/entity002/Documents/Vestige/salience-pro/target/debug/bundle/dmg/Salience Pro Preview_0.1.0_aarch64.dmg)
+     Running bundle_dmg.sh
+    Finished 2 bundles at:
+        /Users/entity002/Documents/Vestige/salience-pro/target/debug/bundle/macos/Salience Pro Preview.app (33.01 MiB)
+        /Users/entity002/Documents/Vestige/salience-pro/target/debug/bundle/dmg/Salience Pro Preview_0.1.0_aarch64.dmg (7.35 MiB)
+

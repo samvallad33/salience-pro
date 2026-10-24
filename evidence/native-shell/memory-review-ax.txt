@@ -1,0 +1,54 @@
+Window: "Salience Pro · Local preview", App: Salience Pro Preview.
+0 standard window Salience Pro · Local preview, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Salience Pro · Vestige Observatory, URL: tauri://localhost/dashboard/memory-review
+			3 container
+				4 container Salience views
+					5 link SALIENCE PRO, Value: tauri://localhost/dashboard/field
+					6 link OBSERVATORY, Value: tauri://localhost/dashboard/observatory
+					7 link FIELD, Value: tauri://localhost/dashboard/field
+					8 link CINEMA, Value: tauri://localhost/dashboard/cinema
+					9 link IMPORTANCE, Value: tauri://localhost/dashboard/importance
+					10 link EXPLORE, Value: tauri://localhost/dashboard/explore
+					11 link FEED, Value: tauri://localhost/dashboard/feed
+					12 link BLACKBOX, Value: tauri://localhost/dashboard/blackbox
+					13 link PATTERNS, Value: tauri://localhost/dashboard/patterns
+					14 link ACTIVATION, Value: tauri://localhost/dashboard/activation
+					15 link MEMORY-REVIEW, Value: tauri://localhost/dashboard/memory-review
+					16 link PERMITS, Value: tauri://localhost/dashboard/permits
+				17 text MEMORY REVIEW · RECORDED MAYA FIXTURE
+				18 heading See what became important., Value: 1
+					19 text See what became important.
+				20 text A new fact can change how an older memory matters. Every change has a reason.
+				21 container Memory Review adjustment
+					22 text RAISED · READ ONLY
+					23 heading Maya felt off after dinner at Bangkok Garden, Value: 2
+						24 text Maya felt off after dinner at Bangkok Garden
+					25 text 1.25445646 →
+					26 text 1.88168469
+					27 text A new health fact about Maya makes the earlier bad reaction after Bangkok Garden relevant. The exact shared identity is person:Maya; this does not imply anything about ingredients at Bangkok Garden or prove what caused the reaction.
+					28 description list
+						29 text Shared entity
+						30 text person:Maya
+						31 text Trigger
+						32 text mem-0000000000000019
+						33 text Receipt
+						34 text eff-0000000000000017
+						35 text Recorded at
+						36 text 2026-10-23T22:29:41.632+00:00
+					37 button (disabled) Undo · next milestone
+					38 text Undo will append a reversing receipt. This preview cannot write to Strata.
+				39 text 2D fallback · desktop read adapter · ef95ca71 · Recorded fixture · distribution gates open
+	40 close button
+	41 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	42 minimize button
+	43 text Salience Pro · Local preview
+44 menu bar
+	45 Salience Pro Preview
+	46 File
+	47 Edit
+	48 View
+	49 Window
+	50 Help
+
+The focused UI element is 2 HTML content Description: Salience Pro · Vestige Observatory, URL: tauri://localhost/dashboard/memory-review

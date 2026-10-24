@@ -1,0 +1,53 @@
+Window: "Salience Pro · Local preview", App: Salience Pro Dev.
+0 standard window Salience Pro · Local preview, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Observatory · Vestige, URL: 127.0.0.1:4174/dashboard/observatory
+			3 container Salience views
+				4 link SALIENCE PRO, Value: 127.0.0.1:4174/dashboard/field
+				5 link OBSERVATORY, Value: 127.0.0.1:4174/dashboard/observatory
+				6 link FIELD, Value: 127.0.0.1:4174/dashboard/field
+				7 link CINEMA, Value: 127.0.0.1:4174/dashboard/cinema
+				8 link IMPORTANCE, Value: 127.0.0.1:4174/dashboard/importance
+				9 link EXPLORE, Value: 127.0.0.1:4174/dashboard/explore
+				10 link FEED, Value: 127.0.0.1:4174/dashboard/feed
+				11 link BLACKBOX, Value: 127.0.0.1:4174/dashboard/blackbox
+				12 link PATTERNS, Value: 127.0.0.1:4174/dashboard/patterns
+				13 link ACTIVATION, Value: 127.0.0.1:4174/dashboard/activation
+				14 link MEMORY-REVIEW, Value: 127.0.0.1:4174/dashboard/memory-review
+				15 link PERMITS, Value: 127.0.0.1:4174/dashboard/permits
+			16 container
+				17 container Interactive 3D memory field
+					18 image Vestige 3D memory field
+				19 toggle button Pause 3D memory field motion, Help: Pause field motion, Value: off
+				20 text RECALL-PATH seed=maya-dinner 1 nodes · 0 edges frame:  30 59fps
+				21 button [url], Help: Copy shareable demo URL
+				22 button RECALL, Help: Play the RECALL moment
+				23 button BIRTH, Help: Play the BIRTH moment
+				24 button RESCUE, Help: Play the RESCUE moment
+				25 button HORIZON, Help: Play the HORIZON moment
+				26 button FIREWALL, Help: Play the FIREWALL moment
+			27 container Recorded Maya Backfill
+				28 text RECORDED MAYA FIXTURE · READ ONLY
+				29 heading Maya felt off after dinner at Bangkok Garden, Value: 1
+					30 text Maya felt off after dinner at Bangkok Garden
+				31 text 1.25445646 →
+				32 text 1.88168469
+				33 text A new health fact about Maya makes the earlier bad reaction after Bangkok Garden relevant. The exact shared identity is person:Maya; this does not imply anything about ingredients at Bangkok Garden or prove what caused the reaction.
+				34 text eff-0000000000000017
+				35 text Fixture display: the original field's “retained” label shows normalized salience here, not measured retention.
+				36 summary Evidence limits, Value: off
+					37 text Evidence limits
+			38 text WebGPU · original v5.0.1 renderer · desktop read adapter · ef95ca71 · Recorded fixture · distribution gates open
+	39 close button
+	40 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	41 minimize button
+	42 text Salience Pro · Local preview
+43 menu bar
+	44 Salience Pro Dev
+	45 File
+	46 Edit
+	47 View
+	48 Window
+	49 Help
+
+The focused UI element is 2 HTML content Description: Observatory · Vestige, URL: 127.0.0.1:4174/dashboard/observatory

@@ -1,0 +1,16 @@
+
+> @salience-pro/transport-spike@0.1.0 test:browser
+> vitest run --mode browser
+
+
+ RUN  v5.0.5 /Users/entity002/Documents/Vestige/salience-pro/app
+
+
+ Test Files  38 passed (38)
+      Tests  612 passed (612)
+   Start at  01:54:23
+   Duration  1.76s (transform 70%, import 15%, tests 13%, worker 2%)
+
+    Isolate  38 workers spawned · ~159ms startup each (spawn + environment, per file)
+             at least ~513ms faster with isolate: false — reuses workers across files instead of one per file
+
