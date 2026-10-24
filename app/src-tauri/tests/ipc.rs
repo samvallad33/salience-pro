@@ -179,3 +179,52 @@ fn dispatcher_validates_ids_and_rejects_smuggled_fields() {
         }
     }
 }
+
+#[test]
+fn disconnected_native_state_never_leaks_the_recorded_fixture_as_live_data() {
+    let app = salience_transport_spike::configure(
+        mock_builder(),
+        FixtureReader::recorded_maya().unwrap().with_shell(false),
+    )
+    .build(tauri::generate_context!())
+    .unwrap();
+    let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let overview = call(&main, "dashboard_overview", json!({}), local_origin()).unwrap();
+    assert_eq!(overview["source"], "disconnected");
+    assert_eq!(overview["memory_count"], 0);
+    assert_eq!(overview["shell"]["updater"], "disabled");
+    for cmd in ["memory_get", "receipt_get", "memory_trace"] {
+        let error = call(
+            &main,
+            cmd,
+            json!({"request":{"id":MEMORY_ID}}),
+            local_origin(),
+        )
+        .unwrap_err();
+        assert_eq!(error["code"], "disconnected");
+    }
+}
+
+#[test]
+fn native_fixture_stop_is_read_only_and_never_a_permit() {
+    let app = salience_transport_spike::configure(
+        mock_builder(),
+        FixtureReader::recorded_maya().unwrap().with_shell(true),
+    )
+    .build(tauri::generate_context!())
+    .unwrap();
+    let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let before = call(&main, "dashboard_overview", json!({}), local_origin()).unwrap();
+    assert_eq!(before["shell"]["stops"][0]["decision"], "STOP");
+    for cmd in ["permit_create", "permit_approve", "permit_extend", "shell"] {
+        assert!(call(&main, cmd, json!({"command":"ALLOW ONCE"}), local_origin()).is_err());
+    }
+    assert_eq!(
+        call(&main, "dashboard_overview", json!({}), local_origin()).unwrap(),
+        before
+    );
+}

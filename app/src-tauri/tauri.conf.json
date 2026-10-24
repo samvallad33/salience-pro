@@ -1,15 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Salience transport spike",
+  "productName": "Salience Pro Preview",
   "version": "0.1.0",
-  "identifier": "com.salience.pro.spike",
-  "build": { "frontendDist": "../build" },
+  "identifier": "com.salience.pro",
+  "build": { "frontendDist": "../build", "devUrl": "http://127.0.0.1:4174", "beforeDevCommand": "npm run dev -- --mode desktop --port 4174", "beforeBuildCommand": "npm run build:desktop" },
   "app": {
     "windows": [],
+    "appDirectoriesOverride": "$LOCALDATA/com.salience.pro",
     "security": {
       "capabilities": ["fixture-main"],
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
-  "bundle": { "active": false }
+  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"], "createUpdaterArtifacts": false }
 }

@@ -1,4 +1,6 @@
-//! Library-only Tauri transport spike. No application shell or permit authority.
+//! Four-command read-only Tauri host. No permit authority.
+#[cfg(feature = "native")]
+pub mod runtime;
 use salience_core::{FixtureReader, IdRequest, MemoryDetail, Overview, ReadError, ReceiptView};
 
 #[tauri::command]

@@ -70,13 +70,19 @@ def main():
         staged.append((target, data))
     for target, data in staged:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        # Existing bytes were checked above. Preserve mtimes so verification
+        # cannot restart an open development webview or interrupt a GPU test.
+        if not target.exists():
+            target.write_bytes(data)
     manifest = {'schema_version': 1, 'contract_version': 1, 'upstream_commit': PIN,
                 'grant': 'Sam expressly authorized reuse of his own code in the approved PLAN.md; attribution is not a legal ownership opinion.',
                 'excluded': EXCLUDED, 'files': records,
                 'distribution_gates': ['MSDF font atlas: local development from pinned checkout only; never packaged'],
                 'package_digest': hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()}
-    (package / 'provenance.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    manifest_path = package / 'provenance.json'
+    manifest_text = json.dumps(manifest, indent=2) + '\n'
+    if not manifest_path.exists() or manifest_path.read_text() != manifest_text:
+        manifest_path.write_text(manifest_text)
     print(f'Imported {len(records)} byte-identical files; package digest {manifest["package_digest"]}')
 
 

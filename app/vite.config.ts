@@ -5,9 +5,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { developmentAtlas } from './tests/dev-atlas.ts';
 import { fixtureRoutes } from './tests/fixture-routes.ts';
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-export default defineConfig(({mode}) => ({
+export default defineConfig(({mode,command}) => ({
   plugins: [{name:'test-only-local-atlas',resolveId(id,importer){if(process.env.VITEST && id==='../../../../static/msdf/jetbrains-mono.json' && importer?.endsWith('/msdf-layout.test.ts'))return at('../../vestige-release-v5.0.1/apps/dashboard/static/msdf/jetbrains-mono.json');}},svelte(), tailwindcss(), fixtureRoutes(), developmentAtlas()],
-  define: { __DESKTOP__: mode === 'desktop' },
+  define: { __DESKTOP__: mode === 'desktop', __LOCAL_ATLAS__: command === 'serve' },
   resolve: { dedupe: ['svelte'], alias: {
     '$lib/stores/api': at('./src/lib/dashboard-adapter.ts'),
     '$lib/stores/websocket': at('./src/lib/telemetry.ts'),

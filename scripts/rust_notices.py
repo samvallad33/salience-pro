@@ -6,7 +6,7 @@ import subprocess
 import tomllib
 
 root = Path(__file__).resolve().parents[1]
-metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--locked', '--format-version', '1'], cwd=root))
+metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--locked', '--all-features', '--format-version', '1'], cwd=root))
 lock = tomllib.loads((root / 'Cargo.lock').read_text())
 checksums = {(p['name'], p['version']): p.get('checksum') for p in lock['package']}
 packages, notices = [], []

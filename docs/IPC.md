@@ -1,6 +1,6 @@
-# Transport spike: effective authority
+# Desktop preview: effective authority
 
-This is a library-only Tauri 2.12.5 fixture integration. `configure` registers
+This is a Tauri 2.12.5 fixture integration with an optional native shell. `configure` registers
 exactly four commands. `build.rs` generates explicit application permissions;
 `fixture-main.json` grants them only to the local `main` window. No remote
 capability, wildcard window, core-default, filesystem, shell, HTTP or opener
@@ -8,7 +8,7 @@ plugin permission is granted. The Tauri `test` feature supplies MockRuntime.
 
 | Command | Input | Result |
 |---|---|---|
-| `dashboard_overview` | none | schema 1, recorded source, count 5, unknown retention |
+| `dashboard_overview` | none | schema 1; recorded fixture or disconnected source; optional native shell status and synthetic STOP views |
 | `memory_get` | exact `mem-` plus 16 lowercase hex digits | recorded Maya detail, or invalid/not found |
 | `memory_trace` | same bounded memory ID | explicit unavailable error; no invented audit events |
 | `receipt_get` | exact `eff-` plus 16 lowercase hex digits | schema 1 recorded Backfill receipt; Q32.32 integers as decimal strings |
@@ -32,16 +32,29 @@ Chrome: browser HTTP versus a **mock of the JS invoke bridge**. They are not a
 native-webview integration claim. Rust and JS contract tests cover the two ends
 separately. Both render the recorded source; neither reruns Backfill.
 
-CSP is declared for future bundled assets, but no native window is launched in
-this spike. Native navigation enforcement, app-bound domains, new-window denial,
-owner authentication/lease lifecycle, real store discovery, tray reads, native
-webview behavior and cross-platform packaging stay pending for the next shell
-slice. They must be tested before calling the desktop app ready.
+The native feature uses Wry and a native tray. One `main` window receives the four
+read capabilities. Native menu actions can show/focus this window or select a fixed
+local route; no renderer-triggered navigation or menu command was added. New windows
+are denied, and native navigation accepts only the application origin (plus the
+fixed development origin in a dev build). CSP excludes remote resources and frames.
+Packaged previews use Canvas2D because the font atlas is not cleared for distribution.
+
+Disconnected startup returns no fixture memories. The native `--fixture` switch is
+the only way to enable recorded data in the native host. It is a process-launch
+choice, not an IPC command. Native IPC tests cover both modes. The native tray's
+stop is explicitly synthetic and permit status is unknown. Its menu and review do
+not execute receipt text or an approval command.
+
+The pure path resolver tests precedence and platform defaults without opening a
+store. Authenticated owner transport/lifecycle, actual Operator file reads and
+native Windows/Linux runs remain incomplete. The preview is not a live-store app.
 
 ## Real WebGPU extension
 
-The 2026-10-24 extension changes no Rust handler, permission, capability or fixture
-contract. Original dashboard routes call a typed compatibility adapter. Every
+The WebGPU extension changes no handler name, permission or capability. The later
+native shell adds an optional `shell` field to overview, including disconnected
+status, disabled-updater status and synthetic STOP rows. Original dashboard routes
+call a typed compatibility adapter. Every
 mutation and generic tool method rejects locally; positive data paths use the
 same four reads. `readonly-dashboard.test.ts` verifies denials before transport.
 Read-only `memoryChangelog` projects the recorded adjustment, while the event

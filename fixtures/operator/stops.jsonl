@@ -1,0 +1,1 @@
+{"digest":"0000000000000000000000000000000000000000000000000000000000000001","action_digest":"000000000000000000000001","decision":"STOP","ts":"2026-10-24T08:00:00Z","action_preview":"git reset --hard HEAD~1","cwd":"/synthetic/maya-project","rule":"synthetic-destructive-command"}

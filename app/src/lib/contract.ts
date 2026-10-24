@@ -1,4 +1,6 @@
-export interface Overview {schema_version:1; source:'recorded_maya_fixture'; memory_count:number; average_retention:number|null}
+export interface StopReview {digest:string; action_digest:string; decision:string; ts:string; action_preview:string; cwd:string; rule:string}
+export interface ShellStatus {mode:'disconnected'|'recorded_fixture'; updater:'disabled'; operator:string; stops:StopReview[]}
+export interface Overview {schema_version:1; source:'recorded_maya_fixture'|'disconnected'; memory_count:number; average_retention:number|null; shell?:ShellStatus}
 export interface MemoryDetail {schema_version:1; source:'recorded_maya_fixture'; id:string; content:string; salience:number}
 export interface Receipt {
   schema_version:1; source:'recorded_maya_fixture';

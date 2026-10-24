@@ -1,5 +1,8 @@
 //! Read-only fixture contract. No process, filesystem, network or Strata writer.
 use serde::{Deserialize, Serialize};
+pub mod discovery;
+pub mod operator_reader;
+pub mod shell;
 
 pub const MEMORY_ID: &str = "mem-0000000000000001";
 pub const RECEIPT_ID: &str = "eff-0000000000000017";
@@ -43,6 +46,8 @@ pub struct Overview {
     pub source: String,
     pub memory_count: u64,
     pub average_retention: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shell: Option<shell::ShellStatus>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -89,24 +94,58 @@ struct Fixture {
 #[derive(Debug)]
 pub struct FixtureReader {
     data: Fixture,
+    shell: Option<shell::ShellStatus>,
 }
 
 impl FixtureReader {
     pub fn recorded_maya() -> Result<Self, serde_json::Error> {
         serde_json::from_str(include_str!("../../../fixtures/maya-dinner/recorded.json"))
-            .map(|data| Self { data })
+            .map(|data| Self { data, shell: None })
+    }
+
+    pub fn with_shell(mut self, fixture: bool) -> Self {
+        self.shell = Some(if fixture {
+            shell::ShellStatus::fixture()
+        } else {
+            shell::ShellStatus::disconnected()
+        });
+        self
+    }
+    fn require_fixture(&self) -> Result<(), ReadError> {
+        if self
+            .shell
+            .as_ref()
+            .is_some_and(|s| s.mode == "disconnected")
+        {
+            return Err(ReadError {
+                code: "disconnected",
+                message: "No verified local owner is connected",
+            });
+        }
+        Ok(())
     }
 
     pub fn overview(&self) -> Overview {
         Overview {
             schema_version: 1,
-            source: "recorded_maya_fixture".into(),
-            memory_count: self.data.memory_count,
+            source: if self.require_fixture().is_ok() {
+                "recorded_maya_fixture"
+            } else {
+                "disconnected"
+            }
+            .into(),
+            memory_count: if self.require_fixture().is_ok() {
+                self.data.memory_count
+            } else {
+                0
+            },
             average_retention: None,
+            shell: self.shell.clone(),
         }
     }
 
     pub fn memory(&self, request: IdRequest) -> Result<MemoryDetail, ReadError> {
+        self.require_fixture()?;
         validate_id(&request.id, "mem-")?;
         if request.id != self.data.backfill_receipt.memory_id {
             return Err(not_found());
@@ -121,6 +160,7 @@ impl FixtureReader {
     }
 
     pub fn receipt(&self, request: IdRequest) -> Result<&BackfillReceipt, ReadError> {
+        self.require_fixture()?;
         validate_id(&request.id, "eff-")?;
         if request.id != self.data.backfill_receipt.receipt_id {
             return Err(not_found());
@@ -129,6 +169,7 @@ impl FixtureReader {
     }
 
     pub fn trace(&self, request: IdRequest) -> Result<(), ReadError> {
+        self.require_fixture()?;
         validate_id(&request.id, "mem-")?;
         Err(ReadError {
             code: "unavailable",
