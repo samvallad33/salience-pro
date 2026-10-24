@@ -1,0 +1,12 @@
+{
+  "name": "@salience-pro/vestige-dashboard",
+  "version": "5.0.1-salience.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./overview": "./src/lib/components/AmbientAwarenessStrip.svelte",
+    "./memory-audit": "./src/lib/components/MemoryAuditTrail.svelte",
+    "./receipt": "./src/lib/observatory/overlays/PickReceipt.svelte"
+  },
+  "peerDependencies": { "svelte": "5.57.0" }
+}

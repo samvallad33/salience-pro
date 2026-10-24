@@ -3,3 +3,10 @@ node_modules/
 dist/
 __pycache__/
 *.pyc
+target/
+app/build/
+app/build-browser/
+app/test-results/
+app/playwright-report/
+app/src-tauri/gen/
+.test-tmp/

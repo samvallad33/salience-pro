@@ -1,0 +1,3 @@
+# Preserve upstream legal notice text, including its original whitespace.
+docs/licenses/npm-notices.txt -whitespace
+docs/licenses/rust-notices.txt -whitespace

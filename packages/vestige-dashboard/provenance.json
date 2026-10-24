@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "contract_version": 1,
+  "upstream_commit": "ef95ca71da60fa8e9ddb93d6c580ade84d58274a",
+  "grant": "Sam expressly authorized reuse of his own code in the approved PLAN.md; attribution is not a legal ownership opinion.",
+  "excluded": [
+    "src/app.html",
+    "src/routes/+layout.svelte",
+    "build/**",
+    "static/msdf/**"
+  ],
+  "files": [
+    {
+      "path": "src/lib/components/AmbientAwarenessStrip.svelte",
+      "upstream": "apps/dashboard/src/lib/components/AmbientAwarenessStrip.svelte",
+      "sha256": "50c2bb33a10ebbadbb04856bfc5ac4ae229e4593fc868a7cdfa6d6efd8752381",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/awareness-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/awareness-helpers.ts",
+      "sha256": "a196f3c3dd75365294269152bc3b529507c4346afcd781da46c340edf51ed326",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/__tests__/AmbientAwarenessStrip.test.ts",
+      "upstream": "apps/dashboard/src/lib/components/__tests__/AmbientAwarenessStrip.test.ts",
+      "sha256": "77fb70e7e106059c7ec60305bc7a6a6d25fa3eae4938ba2ca6c2965b3e5b32c0",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/MemoryAuditTrail.svelte",
+      "upstream": "apps/dashboard/src/lib/components/MemoryAuditTrail.svelte",
+      "sha256": "22f96bc9afff1c9a13da59e175b8aa79dc6d4b520b731b84fdb967a7e14c9cc6",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/audit-trail-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/audit-trail-helpers.ts",
+      "sha256": "72249413f56b670f44d0b16cdd605f7260ecc39ba7463eaee4f5c8972e876a65",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/__tests__/MemoryAuditTrail.test.ts",
+      "upstream": "apps/dashboard/src/lib/components/__tests__/MemoryAuditTrail.test.ts",
+      "sha256": "306a799d643351dc7067db6d71858712dae4ea8524546065ed43964378c3ef31",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>"
+      ]
+    },
+    {
+      "path": "src/lib/observatory/overlays/PickReceipt.svelte",
+      "upstream": "apps/dashboard/src/lib/observatory/overlays/PickReceipt.svelte",
+      "sha256": "5b96e5afc253ee9037824a22f5350519042751539d92b256b9b7b793c611ee32",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    }
+  ],
+  "package_digest": "8d0680e9a65adfb3e13da82dae61c133bbb8fa3da43a880608fea7f413ac553c"
+}
