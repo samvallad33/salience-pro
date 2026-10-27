@@ -9,6 +9,10 @@ export function identities(tags: readonly string[]): string[] {
   return tags.filter(t => IDENTITY_PREFIXES.some(p => t.startsWith(p) && t.trim().length > p.length));
 }
 
+/** The one handle every Companion save carries (companion.rs HANDLE_PREFIX): it joins a raise Stara picked, and it names nobody. */
+export const HANDLE_PREFIX = 'symbol:rsb-';
+export const isHandle = (tag: string) => tag.startsWith(HANDLE_PREFIX);
+
 export type Change = {
   receiptId: string | null;
   memoryId: string;

@@ -114,8 +114,12 @@ export const universeMemo: { view: string; entity: string | null; picked: string
 /** Memory content by id, filled from the field list and lookups, for peeks, dots and cards. Reactive, so a late lookup fills in what is already on screen. */
 export const memories = new SvelteMap<string, OwnerMemory>();
 export function cache(list: OwnerMemory[]) { for (const m of list) memories.set(m.id, m); }
-/** Saves made by Talk carry the exact tag `companion` (companion.rs); they are never "another AI". */
-export function isTalkSave(id: string) { return mind.isOwn(id) || !!memories.get(id)?.tags.includes('companion'); }
+/**
+ * Saves made by Talk carry the exact tag `companion`, and Stara's own writes carry `companion-link`
+ * (the trigger of a raise she picked) or `companion-filing` (companion.rs); none is "another AI".
+ */
+const TALK_TAGS = ['companion', 'companion-link', 'companion-filing'];
+export function isTalkSave(id: string) { return mind.isOwn(id) || !!memories.get(id)?.tags.some(t => TALK_TAGS.includes(t)); }
 
 /** Receipts the person has seen on What came back, kept per viewer. */
 const SEEN = 'vestige.came.seen.v1';

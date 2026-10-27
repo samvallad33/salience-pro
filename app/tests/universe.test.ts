@@ -61,6 +61,10 @@ describe('updates',()=>{
   expect(sentence(events([chg('a','t','person:Maya',{direction:'lower',before:4,after:2})])[0])).toBe('Your new note about Maya eased an older memory back.');
   expect(sentence(events([chg('a','t','person:Maya',{direction:'undo'})])[0])).toBe('A change from your note about Maya was undone.');
  });
+ it('never names Stara’s join handle as if it were someone',()=>{
+  expect(sentence(events([chg('a','t','symbol:rsb-492c743a9bdf0b6f')])[0])).toBe('Your new note brought an earlier memory back into focus.');
+  expect(sentence(events([chg('a','t','symbol:rsb-492c743a9bdf0b6f',{direction:'undo'})])[0])).toBe('A change from your note was undone.');
+ });
 });
 
 describe('replay',()=>{
@@ -97,6 +101,8 @@ describe('the timeline as the replay control',()=>{
   const {learned,events}=await import('../src/lib/universe');
   expect(learned(events([chg('a','t','person:Tessa'),chg('b','t','person:Tessa'),chg('c','t','person:Tessa')])[0])).toBe('Something you learned about Tessa brought 3 earlier memories back into focus.');
   expect(learned(events([chg('a','t','person:Maya',{direction:'lower',before:4,after:2})])[0])).toBe('Something you learned about Maya eased an earlier memory back.');
+  expect(learned(events([chg('a','t','symbol:rsb-492c743a9bdf0b6f')])[0])).toBe('Something you said brought an earlier memory back into focus.');
+  expect(learned(events([chg('a','t','symbol:rsb-492c743a9bdf0b6f',{direction:'undo'})])[0])).toBe('A change from something you said was undone.');
  });
  it('walks the handle along the timeline by length and finds where a drag lands',async()=>{
   const {along,nearest}=await import('../src/lib/universe');

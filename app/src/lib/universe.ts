@@ -4,7 +4,7 @@
 // name. Everything here is a pure projection of what the owner returned:
 // no counts, names or dates are made up, and nothing is written.
 import type { OwnerMemory } from './desktop/runtime';
-import { identities, type Change } from './rsb';
+import { identities, isHandle, type Change } from './rsb';
 
 export type Kind = 'person' | 'place' | 'thing' | 'topic';
 export type Anchor = { tag: string; name: string; kind: Kind; count: number; x: number; y: number };
@@ -124,13 +124,14 @@ export function events(changes: readonly Change[]): SalienceEvent[] {
 
 /** The plain sentence for an event, from its data alone. */
 export function sentence(e: SalienceEvent): string {
-  const about = `about ${nameOf(e.entity)}`;
+  // A raise Stara picked joins on her handle, which names nobody, so the note is not "about" it.
+  const about = isHandle(e.entity) ? '' : ` about ${nameOf(e.entity)}`;
   const n = e.raised.length;
   const parts: string[] = [];
   if (n) parts.push(`brought ${n === 1 ? 'an earlier memory' : `${n} earlier memories`} back into focus`);
   if (e.lowered.length) parts.push(`eased ${e.lowered.length === 1 ? 'an older memory' : `${e.lowered.length} older memories`} back`);
-  if (!parts.length && e.undone.length) return `A change from your note ${about} was undone.`;
-  return `Your new note ${about} ${parts.join(' and ')}.`;
+  if (!parts.length && e.undone.length) return `A change from your note${about} was undone.`;
+  return `Your new note${about} ${parts.join(' and ')}.`;
 }
 
 /** A display value between the recorded before and after; never written anywhere. */
@@ -174,12 +175,13 @@ export function month(ms: number | null): string {
 
 /** The words that float above the trigger in the scene, from the event's data alone. */
 export function learned(e: SalienceEvent): string {
-  const who = nameOf(e.entity);
+  const what = isHandle(e.entity) ? 'something you said' : `something you learned about ${nameOf(e.entity)}`;
+  const What = what[0].toUpperCase() + what.slice(1);
   const n = e.raised.length, m = e.lowered.length;
-  if (n && m) return `Something you learned about ${who} brought ${n === 1 ? 'an earlier memory' : `${n} earlier memories`} back into focus and eased ${m === 1 ? 'another' : `${m} others`} back.`;
-  if (n) return `Something you learned about ${who} brought ${n === 1 ? 'an earlier memory' : `${n} earlier memories`} back into focus.`;
-  if (m) return `Something you learned about ${who} eased ${m === 1 ? 'an earlier memory' : `${m} earlier memories`} back.`;
-  return `A change from something you learned about ${who} was undone.`;
+  if (n && m) return `${What} brought ${n === 1 ? 'an earlier memory' : `${n} earlier memories`} back into focus and eased ${m === 1 ? 'another' : `${m} others`} back.`;
+  if (n) return `${What} brought ${n === 1 ? 'an earlier memory' : `${n} earlier memories`} back into focus.`;
+  if (m) return `${What} eased ${m === 1 ? 'an earlier memory' : `${m} earlier memories`} back.`;
+  return `A change from ${what} was undone.`;
 }
 
 export type Xy = { x: number; y: number };

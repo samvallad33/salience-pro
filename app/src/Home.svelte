@@ -16,7 +16,7 @@
  import {persona,savePersona} from './lib/persona.svelte';
  import {voice} from './lib/voice';
  import {owner,type OwnerMemory} from './lib/desktop/runtime';
- import {changes,score,type Change} from './lib/rsb';
+ import {changes,score,isHandle,type Change} from './lib/rsb';
  import {machine} from './lib/universe';
  import {MindEngine} from './lib/mind/engine';
  import {fly} from './lib/mind/flight';
@@ -55,6 +55,8 @@
  const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  const keyOf=(c:{receiptId:string|null;memoryId:string;triggerId:string})=>c.receiptId??`${c.memoryId}:${c.triggerId}`;
  const pretty=(tag:string)=>tag.includes(':')?tag.slice(tag.indexOf(':')+1):tag;
+ // Stara's handle joins a raise she picked and names nobody, so her moments say "A memory came back".
+ const came=(tag:string)=>isHandle(tag)?'A memory':pretty(tag);
 
  function goto(next:Room){
   room=next;
@@ -79,7 +81,7 @@
   const ids=[...new Set(cs.map(c=>c.memoryId))];
   const trigger=await lookup(cs[0].triggerId);
   const who=trigger?.source||'Another AI';
-  let text=`${who}'s save brought back ${ids.length} memories about ${pretty(cs[0].entity)}`;
+  let text=`${who}'s save brought back ${ids.length} memories${isHandle(cs[0].entity)?'':` about ${pretty(cs[0].entity)}`}`;
   if(ids.length===1){const what=(await lookup(ids[0]))?.content??ids[0];text=`${who}'s save brought back "${what.length>60?what.slice(0,59)+'…':what}"`;}
   emit('event',{kind:'raised',text,memoryId:ids[0],receiptId:cs[0].receiptId??undefined});
  }
@@ -102,7 +104,7 @@
    e?.settle(m.memoryId);
    // Moment words belong on the sky beside the chat, never over Talk's header (Sam, 2026-10-24).
    const left=panelLeft();
-   if(talk&&left>0){tag={key,m,text:`✦ ${pretty(m.entity)} came back`,x:left/2,y:Math.round(innerHeight*0.22)};setTimeout(()=>{if(tag?.key===key)tag=null;},3000);}
+   if(talk&&left>0){tag={key,m,text:`✦ ${came(m.entity)} came back`,x:left/2,y:Math.round(innerHeight*0.22)};setTimeout(()=>{if(tag?.key===key)tag=null;},3000);}
    dock(m);
    return;
   }
@@ -120,7 +122,7 @@
    dock(m);
    return;
   }
-  const words=`✦ ${pretty(m.entity)} came back`;
+  const words=`✦ ${came(m.entity)} came back`;
   const spot=e.where(m.memoryId);
   if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-30};
   // Talk's own card for this exact receipt, when it shows one, is joined to the orb in gold.
