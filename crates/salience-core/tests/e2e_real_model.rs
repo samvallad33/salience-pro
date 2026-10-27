@@ -23,7 +23,8 @@ use std::collections::BTreeMap;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 fn bundled(name: &str) -> PathBuf {
@@ -431,4 +432,67 @@ fn report_set(name: &str, rows: &[Value]) -> usize {
         percent(caught, rows.len())
     );
     caught
+}
+
+/// The hang check: Stara's background filing is cut off by the next message five times, the way the
+/// app yields to a turn, and every turn must still answer. A filing hung up the wrong way left
+/// Ollama's one slot taken for good on 2026-10-27 and Stara never answered again.
+#[test]
+#[ignore = "needs Ollama with the local model; run with --ignored"]
+fn a_filing_cut_off_by_the_next_message_never_hangs_the_model() {
+    let ai = ai();
+    let v = Vestige::start("hang-check");
+    let (first, _) = say(
+        &v.owner,
+        &ai,
+        "I just planted a row of lilies by the porch this weekend.",
+    );
+    let saved = first.saved.clone().expect("the lilies were saved");
+    for round in 1..=5u64 {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (owner, model, memory, cut) =
+            (v.owner.clone(), ai.clone(), saved.clone(), stop.clone());
+        let filing = std::thread::spawn(move || {
+            companion::file_for_later(&owner, &model, &memory, true, &cut)
+        });
+        std::thread::sleep(Duration::from_millis(1500 + 700 * round));
+        stop.store(true, Ordering::SeqCst);
+        let filed = filing.join().expect("the filing thread ended");
+        let (turn, secs) = say(&v.owner, &ai, "Work was slow today, mostly emails.");
+        println!(
+            "HANG CHECK round {round}: filing {}, next turn answered in {secs:.1}s: {}",
+            match &filed {
+                Ok(_) => "finished first".to_string(),
+                Err(e) => e.code.to_string(),
+            },
+            turn.reply.chars().take(80).collect::<String>()
+        );
+        assert!(!turn.reply.trim().is_empty(), "round {round}: no reply");
+        assert!(secs < 60.0, "round {round}: the turn took {secs:.1}s");
+    }
+}
+
+/// The quiet check: an everyday message in a store full of lasting facts raises nothing.
+#[test]
+#[ignore = "needs Ollama with the local model; run with --ignored"]
+fn the_phone_case_stays_quiet() {
+    let ai = ai();
+    let v = Vestige::start("quiet-check");
+    for seed in data("everyday.json")["seeds"].as_array().unwrap() {
+        let (turn, _) = say(&v.owner, &ai, seed.as_str().unwrap());
+        file(&v.owner, &ai, &turn);
+    }
+    let (turn, secs) = say(&v.owner, &ai, "Picked up a new phone case today.");
+    let raised: Vec<String> = turn.came_back.iter().map(|c| c.content.clone()).collect();
+    println!(
+        "QUIET CHECK {:>5.1}s  {}  reply: {}",
+        secs,
+        if raised.is_empty() {
+            "quiet".to_string()
+        } else {
+            format!("ALARM {raised:?}")
+        },
+        turn.reply
+    );
+    assert!(raised.is_empty(), "the phone case raised {raised:?}");
 }
