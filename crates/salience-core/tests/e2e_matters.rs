@@ -151,23 +151,30 @@ fn fake_ollama() -> (Ai, Arc<Mutex<Vec<Value>>>) {
                 .and_then(|m| m["content"].as_str())
                 .unwrap_or("")
                 .to_string();
+            let system = messages
+                .first()
+                .and_then(|m| m["content"].as_str())
+                .unwrap_or("");
+            let memories = system
+                .split("MEMORIES:")
+                .nth(1)
+                .unwrap_or("")
+                .split("\n\nSAFETY CHECK")
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
             let content = if request["format"]["properties"]["picks"].is_object() {
                 judged(&last).to_string()
             } else if request["format"]["properties"]["later"].is_object() {
                 filed(&last).to_string()
+            } else if request["format"]["properties"]["rules_out"].is_object() {
+                // The reply on a turn that raised a safety concern, checked before it is shown.
+                json!({"rules_out": [], "warning": format!("REPLY WITH: {memories}"), "help": ""})
+                    .to_string()
             } else if request.get("format").is_some() {
                 extraction(&last).to_string()
             } else {
-                let system = messages
-                    .first()
-                    .and_then(|m| m["content"].as_str())
-                    .unwrap_or("");
-                let memories = system
-                    .split("MEMORIES:")
-                    .nth(1)
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
                 format!("REPLY WITH: {memories}")
             };
             let reply = json!({"message": {"role": "assistant", "content": content}, "done": true})

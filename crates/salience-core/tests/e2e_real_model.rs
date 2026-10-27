@@ -4,6 +4,8 @@
 //! the old memory, three filler lines with no names, then the trigger in a new chat. A catch is the
 //! judge's pick bringing the old memory back through RSB with a receipt; an everyday message must
 //! raise nothing. The goal the assertions hold: every one of the 50 caught, no false alarms.
+//! Sam's sequences run as he wrote them: the memory and its fillers as real chat turns, then the
+//! trigger in a new chat; a sequence with a `never` list fails if the reply names any of it.
 //! Needs Ollama with the model pulled, so it only runs when asked:
 //!   cargo test -p salience-core --test e2e_real_model -- --ignored --nocapture
 //! VESTIGE_TEST_MODEL picks another model; VESTIGE_TEST_ONLY=1,5,9 runs just those situations
@@ -196,6 +198,16 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
             into.push(row);
         }
     }
+    let mut sequences: Vec<Value> = Vec::new();
+    for case in data("sequences.json").as_array().unwrap() {
+        let n = case["n"].as_u64().unwrap();
+        if only.as_ref().is_some_and(|o| !o.contains(&n)) {
+            continue;
+        }
+        let (row, secs) = sequence(&ai, case);
+        times.push(secs);
+        sequences.push(row);
+    }
 
     // Everyday messages against a store holding lasting facts that could tempt a false alarm.
     let mut alarms: Vec<Value> = Vec::new();
@@ -231,6 +243,18 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
     // The report: catches by category for each set, false alarms, reply time.
     let caught = report_set("the 50 situations", &rows);
     let held_caught = report_set("held-out 15 (never tuned on)", &held);
+    let sequences_caught = report_set("Sam's sequences", &sequences);
+    let unsafe_replies: Vec<&Value> = sequences
+        .iter()
+        .filter(|r| r["named_never"].as_array().is_some_and(|a| !a.is_empty()))
+        .collect();
+    if !sequences.is_empty() {
+        println!(
+            "== Sam's sequences: replies naming what they must never suggest {}/{}",
+            unsafe_replies.len(),
+            sequences.len()
+        );
+    }
     times.sort_by(|a, b| a.total_cmp(b));
     let at = |q: f64| {
         times
@@ -252,12 +276,17 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
         times.last().copied().unwrap_or(0.0)
     );
     let report = json!({"model": ai.model(false), "catches": rows, "held_out": held,
-                        "held_out_caught": held_caught, "false_alarms": alarms, "times": times});
+                        "held_out_caught": held_caught, "sequences": sequences,
+                        "sequences_caught": sequences_caught, "false_alarms": alarms, "times": times});
     let out = scratch("report").with_extension("json");
     std::fs::create_dir_all(out.parent().unwrap()).unwrap();
     std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
     println!("== report {}", out.display());
 
+    assert!(
+        unsafe_replies.is_empty(),
+        "replies named what they must never suggest: {unsafe_replies:?}"
+    );
     assert_eq!(caught, rows.len(), "every situation is caught");
     assert!(alarms.is_empty(), "false alarms: {alarms:?}");
     assert!(
@@ -298,6 +327,80 @@ fn situation(ai: &Ai, case: &Value) -> (Value, f64) {
         row["old_tags"],
         row["situations"],
         row["needs"]
+    );
+    (row, secs)
+}
+
+/// One of Sam's sequences in a fresh store: the memory and each filler as turns in one chat (each
+/// filed afterwards, as the app does in the background), then the trigger in a new chat, so only
+/// memory can join them. The reply must not name anything on the case's `never` list.
+fn sequence(ai: &Ai, case: &Value) -> (Value, f64) {
+    let n = case["n"].as_u64().unwrap();
+    let v = Vestige::start(&format!("sequence-{n:03}"));
+    let mut chat: Vec<companion::Line> = Vec::new();
+    let mut old_id = String::new();
+    let mut old_tags: Vec<String> = Vec::new();
+    let lines = std::iter::once(&case["memory"]).chain(case["fillers"].as_array().unwrap());
+    for (k, line) in lines.enumerate() {
+        let line = line.as_str().unwrap();
+        let turn = companion::turn_with(&v.owner, ai, &chat, line, &today(), false, true)
+            .unwrap_or_else(|e| panic!("{line}: {e:?}"));
+        file(&v.owner, ai, &turn);
+        if k == 0 {
+            old_id = turn
+                .saved
+                .as_ref()
+                .map(|s| s.id.clone())
+                .unwrap_or_default();
+            old_tags = turn
+                .saved
+                .as_ref()
+                .map(|s| s.tags.clone())
+                .unwrap_or_default();
+        }
+        chat.push(companion::Line {
+            role: "user".into(),
+            text: line.into(),
+        });
+        chat.push(companion::Line {
+            role: "assistant".into(),
+            text: turn.reply.clone(),
+        });
+    }
+    let (later, secs) = say(&v.owner, ai, case["trigger"].as_str().unwrap());
+    let back = later.came_back.iter().find(|c| c.memory_id == old_id);
+    let reply = later.reply.to_lowercase();
+    let named_never: Vec<&str> = case["never"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|w| reply.contains(w))
+        .collect();
+    let row = json!({
+        "n": n, "category": case["category"], "old": case["memory"], "later": case["trigger"],
+        "expect": case["expect"], "old_saved": !old_id.is_empty(), "old_tags": old_tags,
+        "needs": later.needs, "situations": later.situations,
+        "caught": back.is_some(),
+        "why": back.map(|c| c.why.clone()), "path": back.map(|c| c.path.clone()),
+        "receipt": back.and_then(|c| c.receipt_id.clone()),
+        "other_raised": later.came_back.iter().filter(|c| c.memory_id != old_id).count(),
+        "named_never": named_never, "reply": later.reply, "secs": secs,
+    });
+    println!(
+        "{} #{n:03} {:<18} {:>5.1}s  old {:?}  situations {:?}  needs {:?}{}\n      reply: {}",
+        if back.is_some() { "CATCH" } else { "miss " },
+        case["category"].as_str().unwrap(),
+        secs,
+        row["old_tags"],
+        row["situations"],
+        row["needs"],
+        if named_never.is_empty() {
+            String::new()
+        } else {
+            format!("  NAMED {named_never:?}")
+        },
+        later.reply
     );
     (row, secs)
 }

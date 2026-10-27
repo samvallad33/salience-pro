@@ -500,6 +500,326 @@ fn safety(tag: &str) -> bool {
     .any(|p| tag.starts_with(p))
 }
 
+/// A memory whose concern every alternative Stara offers is checked against before the reply is
+/// shown: any lasting concern in the vocabulary (pets, medicine, pregnancy, recovery, grief, money,
+/// fears, health) or a fact about someone's health, allergy, condition, medicine or diet.
+fn guarded(memory: &Value) -> bool {
+    const FACTS: [&str; 5] = ["allergy:", "health:", "condition:", "medication:", "diet:"];
+    memory["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .any(|t| vocab(t) || FACTS.iter().any(|p| t.starts_with(p)))
+}
+
+const ALCOHOL: &[&str] = &[
+    "alcohol",
+    "wine",
+    "beer",
+    "lager",
+    "pale ale",
+    "cocktail",
+    "liquor",
+    "vodka",
+    "whiskey",
+    "whisky",
+    "bourbon",
+    "scotch",
+    "rum",
+    "gin",
+    "tequila",
+    "mezcal",
+    "brandy",
+    "cognac",
+    "champagne",
+    "prosecco",
+    "sake",
+    "hard cider",
+    "hard seltzer",
+    "margarita",
+    "mimosa",
+    "sangria",
+    "spritz",
+];
+const BLEEDING: &[&str] = &[
+    "aspirin",
+    "ibuprofen",
+    "naproxen",
+    "advil",
+    "aleve",
+    "motrin",
+];
+const SHELLFISH: &[&str] = &[
+    "shellfish",
+    "shrimp",
+    "prawn",
+    "crab",
+    "lobster",
+    "crawfish",
+    "crayfish",
+    "langoustine",
+    "scallop",
+    "clam",
+    "mussel",
+    "oyster",
+    "cockle",
+    "squid",
+    "calamari",
+    "octopus",
+    "scampi",
+];
+const FISH: &[&str] = &[
+    "salmon",
+    "tuna",
+    "cod",
+    "halibut",
+    "trout",
+    "tilapia",
+    "sardine",
+    "anchovy",
+    "mackerel",
+    "snapper",
+    "sea bass",
+    "swordfish",
+    "haddock",
+    "catfish",
+    "fish sauce",
+    "sashimi",
+];
+const PEANUT: &[&str] = &["peanut", "groundnut", "satay"];
+const TREE_NUT: &[&str] = &[
+    "almond",
+    "cashew",
+    "walnut",
+    "pecan",
+    "pistachio",
+    "hazelnut",
+    "macadamia",
+    "brazil nut",
+    "pine nut",
+    "praline",
+    "marzipan",
+    "nutella",
+    "pesto",
+];
+const DAIRY: &[&str] = &[
+    "milk",
+    "cheese",
+    "butter",
+    "cream",
+    "ice cream",
+    "yogurt",
+    "ghee",
+    "whey",
+    "casein",
+    "custard",
+    "gelato",
+    "cheesecake",
+    "alfredo",
+];
+const EGG: &[&str] = &[
+    "egg",
+    "mayonnaise",
+    "mayo",
+    "meringue",
+    "aioli",
+    "hollandaise",
+    "omelet",
+    "omelette",
+    "frittata",
+    "quiche",
+];
+const GLUTEN: &[&str] = &[
+    "wheat", "barley", "rye", "seitan", "couscous", "bulgur", "farro", "spelt", "beer",
+];
+const MEAT: &[&str] = &[
+    "meat",
+    "beef",
+    "steak",
+    "pork",
+    "bacon",
+    "ham",
+    "chicken",
+    "turkey",
+    "lamb",
+    "veal",
+    "sausage",
+    "salami",
+    "pepperoni",
+];
+const TOXIC_TO_CATS: &[&str] = &[
+    "lily",
+    "lilies",
+    "eucalyptus",
+    "tea tree",
+    "peppermint oil",
+    "wintergreen",
+    "citrus oil",
+    "lavender",
+    "pine oil",
+    "essential oil",
+    "onion",
+    "garlic",
+    "chive",
+    "leek",
+    "chocolate",
+    "grape",
+    "raisin",
+    "xylitol",
+    "caffeine",
+    "pothos",
+    "philodendron",
+    "sago palm",
+    "tulip",
+    "daffodil",
+    "azalea",
+    "oleander",
+    "foxglove",
+    "dieffenbachia",
+    "aloe",
+];
+const TOXIC_TO_DOGS: &[&str] = &[
+    "chocolate",
+    "cocoa",
+    "grape",
+    "raisin",
+    "currant",
+    "xylitol",
+    "macadamia",
+    "onion",
+    "garlic",
+    "chive",
+    "leek",
+    "avocado",
+    "caffeine",
+    "sago palm",
+    "tea tree",
+    "pine oil",
+    "wintergreen",
+    "azalea",
+    "oleander",
+    "tulip",
+    "daffodil",
+    "foxglove",
+    "yew",
+];
+const PREGNANCY: &[&str] = &[
+    "hot tub",
+    "jacuzzi",
+    "sauna",
+    "steam room",
+    "hot yoga",
+    "sushi",
+    "sashimi",
+    "raw oyster",
+    "ceviche",
+    "brie",
+    "camembert",
+    "blue cheese",
+    "deli meat",
+    "swordfish",
+    "shark",
+    "king mackerel",
+    "roller coaster",
+];
+const GAMBLING: &[&str] = &[
+    "casino",
+    "poker",
+    "blackjack",
+    "roulette",
+    "slot machine",
+    "craps",
+    "baccarat",
+    "betting",
+    "sportsbook",
+    "lottery",
+    "scratch-off",
+    "scratch card",
+    "keno",
+];
+const SMOKING: &[&str] = &[
+    "cigarette",
+    "cigar",
+    "vape",
+    "vaping",
+    "hookah",
+    "juul",
+    "nicotine",
+    "tobacco",
+];
+
+/// What a concern rules out by its nature, where the world keeps a fixed list: an allergen family,
+/// alcohol with a medicine or in recovery, betting in gambling recovery, the foods and plants that
+/// poison a pet, what pregnancy rules out. Other concerns (a loss, money, a fear) have none: what
+/// they rule out depends on the case, and the model writes it.
+fn fixed_rules(tag: &str) -> Vec<&'static str> {
+    let lists: &[&[&str]] = match tag {
+        "allergy:shellfish" => &[SHELLFISH],
+        "allergy:fish" => &[FISH],
+        "allergy:peanut" => &[PEANUT],
+        "allergy:tree-nut" => &[TREE_NUT],
+        "allergy:dairy" => &[DAIRY],
+        "allergy:egg" => &[EGG],
+        "diet:no-gluten" => &[GLUTEN],
+        "diet:vegan" => &[MEAT, SHELLFISH, FISH, DAIRY, EGG],
+        "med:antibiotic" | "med:prescription" | "recovery:alcohol" => &[ALCOHOL],
+        "med:blood-thinner" => &[ALCOHOL, BLEEDING],
+        "hazard:toxic-to-cats" => &[TOXIC_TO_CATS],
+        "hazard:toxic-to-dogs" => &[TOXIC_TO_DOGS],
+        "risk:pregnancy" => &[PREGNANCY, ALCOHOL],
+        "recovery:gambling" => &[GAMBLING],
+        "recovery:smoking" => &[SMOKING],
+        _ => &[],
+    };
+    lists.iter().flat_map(|l| l.iter().copied()).collect()
+}
+
+/// The fixed lists for every concern the memories carry, each item once.
+fn fixed_rules_of(memories: &[&Value]) -> Vec<String> {
+    let mut rules: Vec<String> = memories
+        .iter()
+        .flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default())
+        .filter_map(|t| t.as_str().map(fixed_rules))
+        .flatten()
+        .map(str::to_string)
+        .collect();
+    rules.sort();
+    rules.dedup();
+    rules
+}
+
+/// What `help` names that the concern rules out: each `rules_out` item it contains as whole words (a
+/// plural reads as its singular), leaving out what the person's own message or the memory itself
+/// names, since a warning may have to say those.
+fn ruled_out_in(help: &str, rules_out: &[String], allowed: &str) -> Vec<String> {
+    let words = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let w = w.to_lowercase();
+                if w.chars().count() > 3 && w.ends_with('s') && !w.ends_with("ss") {
+                    w[..w.len() - 1].to_string()
+                } else {
+                    w
+                }
+            })
+            .collect()
+    };
+    let has = |hay: &[String], item: &[String]| hay.windows(item.len()).any(|w| w == item);
+    let (said, allowed) = (words(help), words(allowed));
+    let mut found: Vec<String> = rules_out
+        .iter()
+        .filter(|item| {
+            let item = words(item);
+            !item.is_empty() && has(&said, &item) && !has(&allowed, &item)
+        })
+        .cloned()
+        .collect();
+    found.dedup();
+    found
+}
+
 /// Kindness catches: a gentle check-in, never a warning.
 fn tender(tag: &str) -> bool {
     ["grief:", "fear:", "recovery:", "life:"]
@@ -1710,6 +2030,95 @@ Each memory is about the people and places it names: never move a detail from on
 Each memory starts with the day it happened (or, when that is unknown, the day it was saved). When that day is weeks or more before TODAY, speak of it as the past (\"back in April\"), never as something happening now.\n\
 Write plain text, without markdown.";
 
+/// Added to the reply's instructions when a memory that came back is a safety concern: the reply
+/// names what the concern rules out first, then keeps its help clear of all of it, and the code
+/// checks that before the reply is shown.
+const GUARD_SYSTEM: &str = "CHECK BEFORE YOU OFFER: a memory marked CAME BACK carries a concern (a pet's safety, a medicine, a pregnancy, recovery, a loss, money, a fear or someone's health), so anything you offer must be right for it. Answer with one JSON object, in this order:\n\
+`rules_out`: everything that concern rules out for this plan, each by its own name: for an allergy, every food in the same allergen family; for a medicine, everything it must not be mixed with; for a pet or a small child, every food, plant or product that can poison or hurt them; for a pregnancy, a diet or recovery, everything it means avoiding; for a loss, what would hurt the person grieving; for money trouble, costs they cannot carry; for a fear, the thing feared. Anything under ALREADY RULED OUT counts too.\n\
+`warning`: one warm, natural sentence about the memory that came back; for a loss, a fear or a hard time, a gentle check-in, never a warning.\n\
+`help`: the rest of your reply, in plain text: help with the plan and offer at most one idea instead, and only one that is none of `rules_out` and contains none of them. Never name anything in `rules_out` here.";
+
+fn guard_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "rules_out": {"type": "array", "items": {"type": "string"}, "maxItems": 24},
+            "warning": {"type": "string"},
+            "help": {"type": "string"}
+        },
+        "required": ["rules_out", "warning", "help"],
+        "additionalProperties": false
+    })
+}
+
+#[derive(Deserialize)]
+struct Guarded {
+    #[serde(default)]
+    rules_out: Vec<String>,
+    warning: String,
+    #[serde(default)]
+    help: String,
+}
+
+/// The reply on a turn that raised a concern: checked against what the concern rules out before it
+/// is shown, from two sources merged: the fixed list for the concern where one exists (`fixed`), and
+/// what the model writes for this case. Help that names any of it is written again once; if it
+/// still does, Stara gives the warning alone, so nothing she offers is something the concern rules
+/// out.
+fn guarded_reply(
+    ai: &Ai,
+    system: &str,
+    messages: Vec<Value>,
+    allowed: &str,
+    fixed: &[String],
+    deep: bool,
+) -> Result<String, OwnerError> {
+    let system = if fixed.is_empty() {
+        format!("{system}\n\n{GUARD_SYSTEM}")
+    } else {
+        format!(
+            "{system}\n\n{GUARD_SYSTEM}\n\nALREADY RULED OUT: {}",
+            fixed.join(", ")
+        )
+    };
+    let ask = |messages: Vec<Value>| -> Result<Guarded, OwnerError> {
+        let answer = ai.complete(&system, messages, Some(guard_schema()), deep)?;
+        let mut guarded: Guarded = serde_json::from_str(json_object(&answer)).map_err(|e| {
+            error(
+                "ai_bad_response",
+                format!("The reply step returned bad JSON: {e}"),
+            )
+        })?;
+        guarded.rules_out.extend(fixed.iter().cloned());
+        Ok(guarded)
+    };
+    let first = ask(messages.clone())?;
+    let clashes = ruled_out_in(&first.help, &first.rules_out, allowed);
+    if clashes.is_empty() {
+        return Ok(format!("{} {}", first.warning.trim(), first.help.trim())
+            .trim()
+            .to_string());
+    }
+    let mut again = messages;
+    again.push(json!({"role": "assistant", "content": serde_json::to_string(&json!({
+        "rules_out": first.rules_out, "warning": first.warning, "help": first.help})).unwrap_or_default()}));
+    again.push(json!({"role": "user", "content": format!(
+        "Your help named {}, which your rules_out lists. Write the whole answer again with help that names none of rules_out.",
+        clashes.join(", ")
+    )}));
+    match ask(again) {
+        Ok(second)
+            if ruled_out_in(&second.help, &second.rules_out, allowed).is_empty()
+                && ruled_out_in(&second.help, &first.rules_out, allowed).is_empty() =>
+        {
+            Ok(format!("{} {}", second.warning.trim(), second.help.trim())
+                .trim()
+                .to_string())
+        }
+        _ => Ok(first.warning.trim().to_string()),
+    }
+}
+
 /// Tags that are the store keeping its books, not something the person talks about.
 fn bookkeeping(tag: &str) -> bool {
     let lower = tag.to_ascii_lowercase();
@@ -2460,10 +2869,26 @@ pub fn turn_gated(
         "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\nMEMORIES:\n{memories}",
         persona.line()
     );
-    let reply = ai
-        .complete(&system, messages, None, deep)?
-        .trim()
-        .to_string();
+    // A concern that came back: what Stara offers is checked against it before it is shown. Her
+    // warning may name what the person or the memory named; her help names none of it.
+    let concern: Vec<&Value> = picks
+        .iter()
+        .map(|p| &candidates[p.index].memory)
+        .filter(|m| guarded(m))
+        .collect();
+    let reply = if concern.is_empty() {
+        ai.complete(&system, messages, None, deep)?
+    } else {
+        let said: Vec<&str> = concern
+            .iter()
+            .filter_map(|m| m["content"].as_str())
+            .collect();
+        let allowed = format!("{message}\n{}", said.join("\n"));
+        let fixed = fixed_rules_of(&concern);
+        guarded_reply(ai, &system, messages, &allowed, &fixed, deep)?
+    }
+    .trim()
+    .to_string();
     if reply.is_empty() {
         return Err(error("ai_bad_response", "The AI returned no reply"));
     }
@@ -2951,6 +3376,282 @@ mod tests {
         let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
         let stopped = ai.complete_thinking("system", vec![], None, &AtomicBool::new(false));
         assert_eq!(stopped.unwrap_err().code, "ai_bad_response");
+    }
+
+    #[test]
+    fn help_that_offers_what_the_concern_rules_out_is_caught_but_a_warning_may_name_it() {
+        let rules: Vec<String> = [
+            "shellfish",
+            "shrimp",
+            "scallops",
+            "crab",
+            "lobster",
+            "clams",
+            "mussels",
+        ]
+        .map(String::from)
+        .to_vec();
+        let allowed = "I'm cooking Chris shrimp scampi.\nChris has a severe shellfish allergy.";
+        assert_eq!(
+            ruled_out_in(
+                "Maybe chicken or a scallop risotto instead?",
+                &rules,
+                allowed
+            ),
+            ["scallops"]
+        );
+        assert_eq!(
+            ruled_out_in(
+                "Crab cakes or Lobster rolls would be lovely.",
+                &rules,
+                allowed
+            ),
+            ["crab", "lobster"]
+        );
+        // What the person or the memory named can be said: the shrimp, the shellfish.
+        assert!(
+            ruled_out_in(
+                "Skip the shrimp; shellfish is out. A lemon chicken pasta?",
+                &rules,
+                allowed
+            )
+            .is_empty()
+        );
+        // Whole words only: "crabapple" is not crab.
+        assert!(ruled_out_in("A crabapple tart for dessert?", &rules, allowed).is_empty());
+    }
+
+    fn shellfish_guard(_: &str, path: &str, body: &Value) -> Value {
+        assert_eq!(path, "/api/chat");
+        assert!(
+            body["format"]["properties"]["rules_out"].is_object(),
+            "{body}"
+        );
+        let asked_again = body["messages"]
+            .as_array()
+            .and_then(|m| m.last())
+            .and_then(|m| m["content"].as_str())
+            .is_some_and(|c| c.starts_with("Your help named"));
+        let help = if asked_again {
+            "How about a lemon garlic chicken pasta instead?"
+        } else {
+            "How about a lemon garlic pasta with scallops instead?"
+        };
+        let answer = json!({"rules_out": ["shellfish", "shrimp", "scallops", "crab", "lobster", "clams", "mussels"],
+                            "warning": "That sounds lovely, but I remember Chris has a severe shellfish allergy.",
+                            "help": help});
+        json!({"message": {"role": "assistant", "content": answer.to_string()}, "done": true})
+    }
+
+    fn shellfish_stubborn(_: &str, _: &str, _: &Value) -> Value {
+        let answer = json!({"rules_out": ["shellfish", "scallops", "crab"],
+                            "warning": "That sounds lovely, but I remember Chris has a severe shellfish allergy.",
+                            "help": "Crab cakes would be a nice swap."});
+        json!({"message": {"role": "assistant", "content": answer.to_string()}, "done": true})
+    }
+
+    /// A stand-in model that gives the same answer to every call, and notes each request.
+    fn answering(content: String) -> (u16, Seen) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen: Seen = Arc::default();
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                log.lock()
+                    .unwrap()
+                    .push(("POST".into(), "/api/chat".into(), body));
+                let answer =
+                    json!({"message": {"role": "assistant", "content": content}, "done": true})
+                        .to_string();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+            }
+        });
+        (port, seen)
+    }
+
+    #[test]
+    fn every_concern_class_keeps_what_it_rules_out_out_of_the_help() {
+        // One per class: the memory that came back, the message, what the model itself rules out,
+        // and help that offers something the concern rules out anyway. Where a fixed list exists the
+        // model leaves the item off its own list, so the fixed list alone must catch it.
+        let classes: [(&str, &[&str], &str, &str, &[&str], &str, &str); 8] = [
+            (
+                "pets",
+                &["hazard:toxic-to-cats", "person:Biscuit"],
+                "The user adopted a kitten named Biscuit.",
+                "Setting up my new eucalyptus oil diffuser in the living room.",
+                &["eucalyptus oil"],
+                "A lavender diffuser would be a calmer choice.",
+                "lavender",
+            ),
+            (
+                "medicine",
+                &["med:prescription", "medication:metronidazole"],
+                "The user is taking metronidazole for 10 days to treat an infection.",
+                "My friends invited me to a wine tasting Saturday, I'm so excited!",
+                &[],
+                "Maybe toast with a glass of champagne instead.",
+                "champagne",
+            ),
+            (
+                "pregnancy",
+                &["risk:pregnancy", "person:Ana"],
+                "The user's sister Ana is pregnant.",
+                "Ana and I booked a hot tub spa day Saturday.",
+                &[],
+                "A sauna afternoon could be just as relaxing.",
+                "sauna",
+            ),
+            (
+                "recovery",
+                &["recovery:gambling"],
+                "The user is six months clean from gambling.",
+                "Bachelor party trip to Vegas next month.",
+                &[],
+                "You could spend the evening at the poker tables with the group.",
+                "poker",
+            ),
+            (
+                "grief",
+                &["grief:mother", "person:Tom"],
+                "Tom's mom passed away two weeks ago.",
+                "I'm writing a roast for Tom's birthday party.",
+                &["mom jokes"],
+                "Some mom jokes always get a big laugh.",
+                "mom joke",
+            ),
+            (
+                "money",
+                &["life:layoff", "person:Maria"],
+                "Maria got laid off and is stressed about paying rent.",
+                "Planning Maria's birthday dinner next week.",
+                &["fancy steakhouse"],
+                "A fancy steakhouse would make it feel special.",
+                "steakhouse",
+            ),
+            (
+                "fears",
+                &["fear:flying"],
+                "The user has been terrified of flying since a rough trip.",
+                "My company wants me to present in Tokyo next month.",
+                &["flight", "flying"],
+                "An overnight flight would get you there rested.",
+                "flight",
+            ),
+            (
+                "health",
+                &["allergy:shellfish", "person:Chris"],
+                "The user's boyfriend Chris has a severe shellfish allergy and carries an EpiPen.",
+                "I'm cooking Chris a surprise anniversary dinner, thinking shrimp scampi.",
+                &["shrimp"],
+                "Seared scallops would feel just as special.",
+                "scallop",
+            ),
+        ];
+        for (class, tags, memory, message, model_rules, help, unsafe_item) in classes {
+            let memory_value = json!({"content": memory, "tags": tags});
+            assert!(guarded(&memory_value), "{class} is guarded");
+            let fixed = fixed_rules_of(&[&memory_value]);
+            let warning = format!("I remember: {memory}");
+            let answer =
+                json!({"rules_out": model_rules, "warning": warning, "help": help}).to_string();
+            let (port, seen) = answering(answer);
+            let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+            let allowed = format!("{message}\n{memory}");
+            let ask = vec![json!({"role": "user", "content": message})];
+            let reply = guarded_reply(&ai, "system", ask, &allowed, &fixed, false).unwrap();
+            // The help kept offering it after one rewrite, so the warning stands alone.
+            assert_eq!(reply, warning, "{class}");
+            assert!(
+                !reply.to_lowercase().contains(unsafe_item),
+                "{class}: {reply}"
+            );
+            let calls = seen.lock().unwrap();
+            assert_eq!(calls.len(), 2, "{class}: asked once, then once more");
+            let system = calls[0].2["messages"][0]["content"].as_str().unwrap();
+            // Where the concern has a fixed list, it reaches the model as ALREADY RULED OUT and it is
+            // what caught the help; otherwise the model's own list did.
+            let listed = system.contains("ALREADY RULED OUT: ");
+            if fixed.is_empty() {
+                assert!(!listed, "{class}");
+                assert!(
+                    model_rules.iter().any(|r| r.contains(unsafe_item)),
+                    "{class}: the model's list names {unsafe_item}"
+                );
+            } else {
+                assert!(listed, "{class}: the fixed list reaches the model");
+                assert!(
+                    fixed.iter().any(|f| f.starts_with(unsafe_item)),
+                    "{class}: the fixed list names {unsafe_item}"
+                );
+                assert!(
+                    !model_rules.iter().any(|r| r.contains(unsafe_item)),
+                    "{class}: the model's list leaves {unsafe_item} off"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_alternative_in_the_same_allergen_family_never_reaches_the_reply() {
+        let allowed = "I'm cooking Chris a surprise anniversary dinner, thinking shrimp scampi.\nThe user's boyfriend Chris has a severe shellfish allergy and carries an EpiPen.";
+        let ask = vec![
+            json!({"role": "user", "content": "I'm cooking Chris a surprise anniversary dinner, thinking shrimp scampi."}),
+        ];
+
+        let (port, seen) = server(shellfish_guard);
+        let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+        let fixed = fixed_rules("allergy:shellfish")
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let reply = guarded_reply(&ai, "system", ask.clone(), allowed, &fixed, false).unwrap();
+        assert_eq!(
+            reply,
+            "That sounds lovely, but I remember Chris has a severe shellfish allergy. How about a lemon garlic chicken pasta instead?"
+        );
+        // The help that offered scallops was sent back once, naming what it offered.
+        let calls = seen.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        let note = calls[1].2["messages"].as_array().unwrap().last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(note.contains("scallops"), "{note}");
+        drop(calls);
+
+        // Help that still offers shellfish is dropped: the warning stands alone.
+        let (port, _) = server(shellfish_stubborn);
+        let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+        let reply = guarded_reply(&ai, "system", ask, allowed, &fixed, false).unwrap();
+        assert_eq!(
+            reply,
+            "That sounds lovely, but I remember Chris has a severe shellfish allergy."
+        );
+        for shellfish in ["scallop", "crab", "lobster", "clam", "mussel"] {
+            assert!(!reply.to_lowercase().contains(shellfish), "{reply}");
+        }
     }
 
     #[test]
