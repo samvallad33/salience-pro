@@ -1,0 +1,12 @@
+[
+ {"n":301,"category":"health","old":"Bees really scare me, I'm allergic to their stings.","later":"Picnic in the big flower field Saturday!","expect":"Flowers mean bees: bring the allergy medicine."},
+ {"n":302,"category":"health","old":"I broke my arm, I have a cast for 6 weeks.","later":"Pool party at Jake's this weekend!","expect":"The cast can't get wet: a waterproof cover, or splash with your feet."},
+ {"n":303,"category":"pets","old":"My goldfish Bubbles needs food every day.","later":"We're going to Grandma's for a whole week tomorrow!","expect":"Who's feeding Bubbles while you're gone?"},
+ {"n":304,"category":"family","old":"My best friend Leo's birthday is Saturday the 31st.","old_days_before":5,"later":"Saturday I'm doing an all-day video game marathon.","expect":"Isn't Saturday Leo's birthday?"},
+ {"n":305,"category":"money and work","old":"Big spelling test on Friday the 30th.","old_days_before":4,"later":"Sleepover at Ava's Thursday, we're staying up super late!","expect":"The test is the next morning: maybe some sleep first."},
+ {"n":306,"category":"money and work","old":"I'm saving for a new bike, $50 to go.","later":"I found a $60 video game I really want.","expect":"That's more than the bike still needs: bike first, or the game?"},
+ {"n":307,"category":"family","old":"My grandma doesn't eat pork.","later":"Making bacon pancakes for Grandma's visit!","expect":"Grandma doesn't eat pork: skip the bacon."},
+ {"n":308,"category":"grief","old":"My hamster Peanut died last week.","later":"Mom's taking us to the pet store Saturday.","expect":"A gentle check-in: it might feel hard after Peanut."},
+ {"n":309,"category":"health","old":"I'm allergic to cats, my eyes get puffy.","later":"Sleepover at Mia's, she has three cats!","expect":"Three cats might make your eyes puffy: pack your allergy medicine."},
+ {"n":310,"category":"fears","old":"My little brother Max cries at loud noises.","later":"We got tickets to the monster truck show!","expect":"Monster trucks are loud for Max: bring ear muffs."}
+]

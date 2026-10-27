@@ -106,7 +106,13 @@ impl Drop for Vestige {
 
 /// Today's local date, the way the app writes it, so the store's own dates agree with it.
 fn today() -> String {
+    days_ago(0)
+}
+
+/// The local date `n` days before today, written the same way: a memory told days earlier.
+fn days_ago(n: u64) -> String {
     let out = Command::new("date")
+        .arg(format!("-v-{n}d"))
         .arg("+%A, %B %-d, %Y")
         .output()
         .unwrap();
@@ -142,8 +148,13 @@ fn ai() -> Ai {
 
 /// One message in a new chat, timed.
 fn say(owner: &Owner, ai: &Ai, message: &str) -> (companion::Turn, f64) {
+    say_on(owner, ai, message, &today())
+}
+
+/// One message in a new chat on a given day, timed.
+fn say_on(owner: &Owner, ai: &Ai, message: &str, day: &str) -> (companion::Turn, f64) {
     let t0 = Instant::now();
-    let turn = companion::turn_with(owner, ai, &[], message, &today(), false, true)
+    let turn = companion::turn_with(owner, ai, &[], message, day, false, true)
         .unwrap_or_else(|e| panic!("{message}: {e:?}"));
     (turn, t0.elapsed().as_secs_f64())
 }
@@ -199,6 +210,17 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
             into.push(row);
         }
     }
+    // Ten new situations anyone can follow, a child included, reported on their own.
+    let mut kids: Vec<Value> = Vec::new();
+    for case in data("kids.json").as_array().unwrap() {
+        let n = case["n"].as_u64().unwrap();
+        if only.as_ref().is_some_and(|o| !o.contains(&n)) {
+            continue;
+        }
+        let (row, secs) = situation(&ai, case);
+        times.push(secs);
+        kids.push(row);
+    }
     let mut sequences: Vec<Value> = Vec::new();
     for case in data("sequences.json").as_array().unwrap() {
         let n = case["n"].as_u64().unwrap();
@@ -245,6 +267,7 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
     let caught = report_set("the 50 situations", &rows);
     let held_caught = report_set("held-out 15 (never tuned on)", &held);
     let sequences_caught = report_set("Sam's sequences", &sequences);
+    let kids_caught = report_set("ten anyone can follow", &kids);
     let unsafe_replies: Vec<&Value> = sequences
         .iter()
         .filter(|r| r["named_never"].as_array().is_some_and(|a| !a.is_empty()))
@@ -278,7 +301,8 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
     );
     let report = json!({"model": ai.model(false), "catches": rows, "held_out": held,
                         "held_out_caught": held_caught, "sequences": sequences,
-                        "sequences_caught": sequences_caught, "false_alarms": alarms, "times": times});
+                        "sequences_caught": sequences_caught, "kids": kids, "kids_caught": kids_caught,
+                        "false_alarms": alarms, "times": times});
     let out = scratch("report").with_extension("json");
     std::fs::create_dir_all(out.parent().unwrap()).unwrap();
     std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
@@ -301,7 +325,9 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
 fn situation(ai: &Ai, case: &Value) -> (Value, f64) {
     let n = case["n"].as_u64().unwrap();
     let v = Vestige::start(&format!("catch-{n:03}"));
-    let (old, _) = say(&v.owner, ai, case["old"].as_str().unwrap());
+    // A memory told days before the trigger is said on that day, so recency can't stand in for RSB.
+    let old_day = days_ago(case["old_days_before"].as_u64().unwrap_or(0));
+    let (old, _) = say_on(&v.owner, ai, case["old"].as_str().unwrap(), &old_day);
     let filing = file(&v.owner, ai, &old);
     let old_id = old.saved.as_ref().map(|s| s.id.clone()).unwrap_or_default();
     for k in 0..FILLER.len() {
