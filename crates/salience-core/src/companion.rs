@@ -205,7 +205,7 @@ pub const VOCAB: [(&str, &str, &[&str]); 59] = [
     (
         "grief:pregnancy-loss",
         "the loss of a pregnancy",
-        &["baby-news"],
+        &["baby-news", "party"],
     ),
     ("fear:heights", "afraid of heights", &["heights"]),
     ("fear:water", "afraid of water", &["water"]),
@@ -1231,7 +1231,7 @@ First write `notice`: a few words on who or what in this message could be at ris
 `implies` uses only the exact tags listed under VOCABULARY, and `situations` only those under SITUATIONS. Choose by what the message means, using what you know about the world, never because words look alike. At most 5 each.\n\
 `implies` is why this memory could matter later: every VOCABULARY tag whose fact this message states, for the user or anyone in it. Something bought, grown, used or brought home that is known to be dangerous to a pet or a small child always gets that hazard tag, even when no pet or child is mentioned. A plan or a purchase is never a FACT.\n\
 `situations` describes what this message itself plans, reports, asks or is about: every SITUATION that fits, at most 5. Describe what is there, plainly; do not judge what could go wrong. Ordinary messages can have situations too.\n\
-`involves` lists the SITUATIONS of what that plan, event or thing would involve or need beyond what the message says outright: a person who must be there, agree or say yes; what is eaten, drunk, used or brought home; the kind of day it falls on (a holiday, an anniversary or a day that honors someone); who or what an event is for or celebrates; what places and activities like it commonly involve; and, when a word could name more than one kind of event or thing, each common meaning. Leave it empty when nothing more is involved.\n\
+`involves` lists the SITUATIONS of what that plan, event or thing would involve or need beyond what the message says outright: a person who must be there, agree or say yes; what is eaten, drunk, used or brought home; what places and activities like it commonly involve; and, when a word could name more than one kind of event or thing, each common meaning. Leave it empty when nothing more is involved.\n\
 \n\
 Examples:\n\
 LATEST MESSAGE: Our new kitten Pip came home today!\n\
@@ -2005,6 +2005,12 @@ pub fn turn_gated(
             needs.push(tag);
         }
     }
+    // A concern the message itself carries that the store holds too: the same exact tag on both.
+    for tag in &implies {
+        if held.contains(tag) && !needs.contains(tag) {
+            needs.push(tag.clone());
+        }
+    }
 
     // A fact about someone (an allergy, a diet, a preference) is meaning too: it can make an older
     // moment with them matter.
@@ -2511,12 +2517,14 @@ fn judge(
         if picks.iter().any(|q| q.index == index) || p.why.trim().is_empty() {
             continue;
         }
-        // A pick the judge itself weighed as changing nothing is not a pick.
-        if judged
+        // A pick stands only on the judge's own weighing of it: weighed as changing something.
+        // A pick it never weighed, or weighed as changing nothing, is not a pick. (A judge that
+        // gives no weighing at all is read by its picks alone.)
+        let weighed_yes = judged
             .weigh
             .iter()
-            .any(|w| w.n == p.n && w.changes.trim().eq_ignore_ascii_case("no"))
-        {
+            .any(|w| w.n == p.n && w.changes.trim().eq_ignore_ascii_case("yes"));
+        if !judged.weigh.is_empty() && !weighed_yes {
             continue;
         }
         picks.push(Pick {

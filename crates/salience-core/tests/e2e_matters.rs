@@ -243,6 +243,11 @@ fn extraction(prompt: &str) -> Value {
                "memory": "The user's cat Mochi is throwing up and won't eat.",
                "kind": "event", "tags": ["person:Mochi", "health:vomiting"],
                "implies": ["hazard:toxic-to-cats"], "needs": ["hazard:toxic-to-cats"]})
+    } else if message.contains("poster") {
+        json!({"remember": true,
+               "memory": "The user saw a poster for a grandparents' day picnic at the library.",
+               "kind": "event", "tags": ["place:Library"], "implies": ["grief:grandparent"],
+               "situations": []})
     } else if message.contains("grapes") {
         json!({"remember": true,
                "memory": "The user left a bowl of grapes on the coffee table.",
@@ -462,4 +467,28 @@ fn a_memory_stara_filed_when_it_was_saved_comes_back_with_no_shared_word() {
         "{}",
         turn.reply
     );
+}
+
+#[test]
+fn a_concern_the_message_carries_joins_the_memory_that_holds_it() {
+    let v = Vestige::start("matters-implied");
+    let grandma = remember(
+        &v.owner,
+        "The user's grandma passed away last spring.",
+        &["condition:passed away", "grief:grandparent"],
+    );
+    remember(&v.owner, "The user had three meetings in a row today.", &[]);
+    let (ai, _) = fake_ollama();
+
+    // No situation touches the loss; the message itself carries the same exact concern.
+    let turn = turn(&v.owner, &ai, "Walked past a poster at the library today.");
+
+    assert_eq!(turn.needs, ["grief:grandparent"]);
+    let back = turn
+        .came_back
+        .iter()
+        .find(|c| c.memory_id == grandma)
+        .unwrap_or_else(|| panic!("the loss did not come back: {:?}", turn.came_back));
+    assert_eq!(back.path, ["grief:grandparent"]);
+    assert!(back.receipt_id.is_some(), "{back:?}");
 }
