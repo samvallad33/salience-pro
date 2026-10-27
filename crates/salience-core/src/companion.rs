@@ -9,7 +9,8 @@ use crate::plan::{HeldSave, Save};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
+use std::io::{ErrorKind, Read, Write};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -610,6 +611,65 @@ fn unanswered(e: ureq::Error) -> OwnerError {
     }
 }
 
+/// A whole HTTP/1.1 response read to its end: the status, and the JSON body, which may come in
+/// chunks. One that was cut off is never read as an answer.
+fn http_json(raw: &[u8]) -> Result<(u16, Value), OwnerError> {
+    let cut = || {
+        error(
+            "ai_bad_response",
+            "The AI stopped before it finished answering.",
+        )
+    };
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(cut)?;
+    let head = String::from_utf8_lossy(&raw[..split]).to_ascii_lowercase();
+    let status: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(cut)?;
+    let mut body = raw[split + 4..].to_vec();
+    if head
+        .lines()
+        .any(|l| l.starts_with("transfer-encoding:") && l.contains("chunked"))
+    {
+        body = dechunk(&body).ok_or_else(cut)?;
+    } else if let Some(length) = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse::<usize>().ok())
+    {
+        if body.len() < length {
+            return Err(cut());
+        }
+        body.truncate(length);
+    }
+    let value = serde_json::from_slice(&body)
+        .map_err(|e| error("ai_bad_response", format!("The AI answered {status}: {e}")))?;
+    Ok((status, value))
+}
+
+/// The bytes of a chunked body, or None when it ends before its last, empty chunk.
+fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    loop {
+        let line = rest.windows(2).position(|w| w == b"\r\n")?;
+        let size = std::str::from_utf8(&rest[..line]).ok()?.split(';').next()?;
+        let size = usize::from_str_radix(size.trim(), 16).ok()?;
+        rest = &rest[line + 2..];
+        if size == 0 {
+            return Some(out);
+        }
+        if rest.len() < size + 2 {
+            return None;
+        }
+        out.extend_from_slice(&rest[..size]);
+        rest = &rest[size + 2..];
+    }
+}
+
 fn error(code: &'static str, message: impl Into<String>) -> OwnerError {
     OwnerError {
         code,
@@ -874,8 +934,8 @@ impl Ai {
 
     /// The same call with the model thinking first. Only for work off the reply path, such as
     /// filing a memory after Stara has answered, where taking its time costs the person nothing.
-    /// A model on this Mac answers one call at a time, so its answer streams in and stops the
-    /// moment `stop` is set: a turn the person is waiting on always goes first.
+    /// A model on this Mac answers one call at a time, so the call is cut off the moment `stop`
+    /// is set: a turn the person is waiting on always goes first.
     pub(crate) fn complete_thinking(
         &self,
         system: &str,
@@ -960,7 +1020,7 @@ impl Ai {
                     body["format"] = schema;
                 }
                 let value = match stop {
-                    Some(stop) => self.stream_ollama(&body, stop),
+                    Some(stop) => self.cancellable_ollama(&body, stop),
                     None => self.post("/api/chat", &body, None),
                 }
                 .map_err(|e| {
@@ -1059,51 +1119,82 @@ impl Ai {
         Ok(clip(reply.trim(), 80).to_string())
     }
 
-    /// An Ollama chat call read as it streams, so it can stop part way: once `stop` is set, dropping
-    /// the stream tells Ollama to stop at once and the call returns `filing_yielded`.
-    fn stream_ollama(&self, body: &Value, stop: &AtomicBool) -> Result<Value, OwnerError> {
+    /// An Ollama chat call that can be cut off part way: once `stop` is set, its connection is shut
+    /// down and the call returns `filing_yielded`. The answer is asked for whole, never streamed.
+    /// Ollama keeps reading its own work until a whole answer is done, so a dropped connection only
+    /// cancels the call. A dropped stream can instead leave Ollama's one slot taken for good
+    /// (0.33.0, server/routes.go: a chunk sent to a client that has left blocks forever), and then
+    /// every later call waits, so Stara never answers.
+    fn cancellable_ollama(&self, body: &Value, stop: &AtomicBool) -> Result<Value, OwnerError> {
         let yielded = || error(YIELDED, "A turn came first; this waits for it.");
         if stop.load(Ordering::SeqCst) {
             return Err(yielded());
         }
-        let mut body = body.clone();
-        body["stream"] = json!(true);
-        let response = self
-            .agent()
-            .post(format!("{}/api/chat", self.url))
-            .send_json(&body)
-            .map_err(unanswered)?;
-        let status = response.status().as_u16();
-        let mut content = String::new();
-        let mut finished = false;
-        for line in BufReader::new(response.into_body().into_reader()).lines() {
-            if stop.load(Ordering::SeqCst) {
-                return Err(yielded());
-            }
-            let line =
-                line.map_err(|e| error("ai_bad_response", format!("The AI stopped: {e}")))?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let chunk: Value = serde_json::from_str(&line)
-                .map_err(|e| error("ai_bad_response", format!("The AI answered {status}: {e}")))?;
-            if let Some(refused) = chunk.get("error") {
-                let message = refused.as_str().unwrap_or("request refused").to_string();
-                return Err(error("ai_refused", message));
-            }
-            content.push_str(chunk["message"]["content"].as_str().unwrap_or_default());
-            if chunk["done"] == true {
-                finished = true;
-                break;
-            }
+        let Some(rest) = self.url.strip_prefix("http://") else {
+            // An https address can't be cut off from here; the filing runs to its end.
+            return self.post("/api/chat", body, None);
+        };
+        let (host, prefix) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        let address = if host.contains(':') {
+            host.to_string()
+        } else {
+            format!("{host}:80")
+        };
+        let offline =
+            |e: std::io::Error| error("ai_offline", format!("Could not reach the AI: {e}"));
+        let target = address
+            .to_socket_addrs()
+            .map_err(offline)?
+            .next()
+            .ok_or_else(|| error("ai_offline", "Could not reach the AI: no address"))?;
+        let mut stream =
+            TcpStream::connect_timeout(&target, Duration::from_secs(5)).map_err(offline)?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(300)))
+            .map_err(offline)?;
+        let payload = body.to_string();
+        write!(
+            stream,
+            "POST {prefix}/api/chat HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+            payload.len()
+        )
+        .map_err(offline)?;
+        let watch = stream.try_clone().map_err(offline)?;
+        let finished = AtomicBool::new(false);
+        let mut raw = Vec::new();
+        let read = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !finished.load(Ordering::SeqCst) {
+                    if stop.load(Ordering::SeqCst) {
+                        let _ = watch.shutdown(Shutdown::Both);
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            });
+            let read = stream.read_to_end(&mut raw);
+            finished.store(true, Ordering::SeqCst);
+            read
+        });
+        let answer = read
+            .map_err(|e| match e.kind() {
+                ErrorKind::WouldBlock | ErrorKind::TimedOut => error(
+                    "ai_slow",
+                    "The AI took too long to answer. Try again: the first reply after it starts can be slow.",
+                ),
+                _ => error("ai_bad_response", format!("The AI stopped: {e}")),
+            })
+            .and_then(|_| http_json(&raw));
+        let (status, value) = match answer {
+            Ok(answer) => answer,
+            Err(_) if stop.load(Ordering::SeqCst) => return Err(yielded()),
+            Err(e) => return Err(e),
+        };
+        if !(200..300).contains(&status) {
+            let message = value["error"].as_str().unwrap_or("request refused");
+            return Err(error("ai_refused", message.to_string()));
         }
-        if !finished {
-            return Err(error(
-                "ai_bad_response",
-                "The AI stopped before it finished answering.",
-            ));
-        }
-        Ok(json!({"message": {"content": content}}))
+        Ok(value)
     }
 
     /// POST JSON to an Ollama or OpenAI-compatible endpoint; a non-2xx answer is named.
@@ -2761,13 +2852,14 @@ mod tests {
         (port, seen)
     }
 
-    /// A stand-in Ollama that streams `lines` one at a time, `gap` apart, and notes when the
-    /// caller hangs up part way.
-    fn streaming(lines: fn() -> Vec<Value>, gap: Duration) -> (u16, Arc<AtomicBool>) {
+    /// A stand-in Ollama still thinking: it reads the request, keeps the call open for `hold`, then
+    /// writes `reply` as raw HTTP. It notes the request it got, and when the caller hangs up first.
+    fn holding(hold: Duration, reply: &'static str) -> (u16, Arc<AtomicBool>, Arc<Mutex<Value>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let cut = Arc::new(AtomicBool::new(false));
-        let saw = cut.clone();
+        let asked = Arc::new(Mutex::new(Value::Null));
+        let (saw, got) = (cut.clone(), asked.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
@@ -2785,23 +2877,24 @@ mod tests {
                 }
                 let mut body = vec![0; length];
                 reader.read_exact(&mut body).unwrap();
-                let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n";
-                if write!(stream, "{head}").is_err() {
-                    continue;
-                }
-                for line in lines() {
-                    if writeln!(stream, "{line}")
-                        .and_then(|_| stream.flush())
-                        .is_err()
-                    {
+                *got.lock().unwrap() = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(10)))
+                    .unwrap();
+                let started = std::time::Instant::now();
+                let mut byte = [0u8; 1];
+                while started.elapsed() < hold {
+                    if matches!(stream.read(&mut byte), Ok(0)) {
                         saw.store(true, Ordering::SeqCst);
                         break;
                     }
-                    std::thread::sleep(gap);
+                }
+                if !saw.load(Ordering::SeqCst) {
+                    let _ = stream.write_all(reply.as_bytes());
                 }
             }
         });
-        (port, cut)
+        (port, cut, asked)
     }
 
     fn grapes() -> Saved {
@@ -2814,12 +2907,7 @@ mod tests {
 
     #[test]
     fn a_filing_stops_at_once_when_the_person_writes_again() {
-        fn thinking() -> Vec<Value> {
-            (0..300)
-                .map(|_| json!({"message": {"role": "assistant", "content": "", "thinking": "hm "}, "done": false}))
-                .collect()
-        }
-        let (port, cut) = streaming(thinking, Duration::from_millis(20));
+        let (port, cut, asked) = holding(Duration::from_secs(6), "");
         let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
         let (owner_port, owner_seen) = server(owner_route);
         let owner = Owner::new(owner_port, Some("tok".into()));
@@ -2839,46 +2927,58 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
-        // The stream was dropped, so Ollama stops thinking instead of holding up the turn.
+        // The call was hung up, so Ollama cancels it instead of holding up the turn. It was asked
+        // for a whole answer: a stream dropped part way can leave Ollama's one slot taken for good.
         let t0 = std::time::Instant::now();
         while !cut.load(Ordering::SeqCst) {
             assert!(
                 t0.elapsed() < Duration::from_secs(2),
-                "the stream was never dropped"
+                "the call was never hung up"
             );
             std::thread::sleep(Duration::from_millis(10));
         }
+        assert_eq!(asked.lock().unwrap()["stream"], false);
+        assert_eq!(asked.lock().unwrap()["think"], true);
         assert!(owner_seen.lock().unwrap().is_empty(), "nothing was filed");
     }
 
     #[test]
-    fn a_stream_that_ends_early_is_never_read_as_an_answer() {
-        fn cut_short() -> Vec<Value> {
-            vec![
-                json!({"message": {"role": "assistant", "content": "{\"harm\": \"gra"}, "done": false}),
-            ]
-        }
-        let (port, _) = streaming(cut_short, Duration::from_millis(1));
+    fn an_answer_cut_off_part_way_is_never_read_as_an_answer() {
+        let (port, _, _) = holding(
+            Duration::ZERO,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 200\r\nConnection: close\r\n\r\n{\"message\": {\"content\": \"{\\\"harm\\\": \\\"gra",
+        );
         let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
         let stopped = ai.complete_thinking("system", vec![], None, &AtomicBool::new(false));
         assert_eq!(stopped.unwrap_err().code, "ai_bad_response");
     }
 
     #[test]
+    fn a_whole_answer_reads_the_same_sent_plain_or_in_chunks() {
+        let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"a\": true}";
+        let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{\"a\":\r\n6\r\n true}\r\n0\r\n\r\n";
+        assert_eq!(http_json(plain).unwrap(), (200, json!({"a": true})));
+        assert_eq!(http_json(chunked).unwrap(), (200, json!({"a": true})));
+        let cut = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{\"a\":\r\n";
+        assert_eq!(http_json(cut).unwrap_err().code, "ai_bad_response");
+        let refused = b"HTTP/1.1 404 Not Found\r\nContent-Length: 30\r\n\r\n{\"error\": \"model not found\"}  ";
+        assert_eq!(http_json(refused).unwrap().0, 404);
+    }
+
+    #[test]
     fn a_filing_waits_for_the_turn_and_then_files() {
-        fn answer() -> Vec<Value> {
+        fn answer(_: &str, path: &str, body: &Value) -> Value {
+            assert_eq!(path, "/api/chat");
+            assert_eq!(body["stream"], false);
             let filed = json!({"harm": "grapes can poison dogs", "why": "a dog at home",
                                "now": ["home-new-thing"], "later": ["animal-unwell"]});
-            vec![
-                json!({"message": {"role": "assistant", "content": filed.to_string()}, "done": false}),
-                json!({"message": {"role": "assistant", "content": ""}, "done": true}),
-            ]
+            json!({"message": {"role": "assistant", "content": filed.to_string()}, "done": true})
         }
         fn store(_: &str, path: &str, _: &Value) -> Value {
             assert_eq!(path, "/api/mcp/smart_ingest");
             json!({"nodeId": "mem-00000000000000f1", "success": true})
         }
-        let (port, _) = streaming(answer, Duration::from_millis(1));
+        let (port, _) = server(answer);
         let (owner_port, owner_seen) = server(store);
         let filer = Filer::start(Owner::new(owner_port, Some("tok".into())));
         let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
