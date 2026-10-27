@@ -2902,7 +2902,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "salience-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.3.4",
  "serde",
@@ -2912,7 +2912,7 @@ dependencies = [
 
 [[package]]
 name = "salience-transport-spike"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "keyring",
  "salience-core",
