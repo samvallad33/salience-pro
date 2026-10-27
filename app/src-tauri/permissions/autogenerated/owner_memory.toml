@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-owner-memory"
+description = "Enables the owner_memory command without any pre-configured scope."
+commands.allow = ["owner_memory"]
+
+[[permission]]
+identifier = "deny-owner-memory"
+description = "Denies the owner_memory command without any pre-configured scope."
+commands.deny = ["owner_memory"]

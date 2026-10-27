@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-universe-topics"
+description = "Enables the universe_topics command without any pre-configured scope."
+commands.allow = ["universe_topics"]
+
+[[permission]]
+identifier = "deny-universe-topics"
+description = "Denies the universe_topics command without any pre-configured scope."
+commands.deny = ["universe_topics"]

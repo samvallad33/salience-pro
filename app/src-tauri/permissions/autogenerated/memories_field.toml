@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-memories-field"
+description = "Enables the memories_field command without any pre-configured scope."
+commands.allow = ["memories_field"]
+
+[[permission]]
+identifier = "deny-memories-field"
+description = "Denies the memories_field command without any pre-configured scope."
+commands.deny = ["memories_field"]

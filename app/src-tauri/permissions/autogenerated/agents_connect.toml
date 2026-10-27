@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agents-connect"
+description = "Enables the agents_connect command without any pre-configured scope."
+commands.allow = ["agents_connect"]
+
+[[permission]]
+identifier = "deny-agents-connect"
+description = "Denies the agents_connect command without any pre-configured scope."
+commands.deny = ["agents_connect"]

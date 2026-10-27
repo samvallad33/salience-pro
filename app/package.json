@@ -12,11 +12,13 @@
     "test:browser": "vitest run --mode browser",
     "test:desktop": "vitest run --mode desktop",
     "build:browser": "vite build --mode browser",
-    "build:desktop": "vite build --mode desktop"
+    "build:desktop": "vite build --mode desktop",
+    "build:native": "vite build --mode native"
   },
   "dependencies": {
     "@salience-pro/vestige-dashboard": "file:../packages/vestige-dashboard",
     "@tauri-apps/api": "2.12.4",
+    "fflate": "0.8.3",
     "mediabunny": "1.55.5",
     "svelte": "5.57.1",
     "three": "0.172.0"

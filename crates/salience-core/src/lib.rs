@@ -1,7 +1,16 @@
-//! Read-only fixture contract. No process, filesystem, network or Strata writer.
+//! Read contracts. `owner` reaches the user's live store over loopback; the
+//! recorded fixture below backs browser-mode tests only. No Strata writer.
 use serde::{Deserialize, Serialize};
+pub mod came_back;
+pub mod companion;
+pub mod connect;
 pub mod discovery;
+pub mod first_run;
+pub mod import;
+pub mod local_ai;
 pub mod operator_reader;
+pub mod owner;
+pub mod plan;
 pub mod shell;
 
 pub const MEMORY_ID: &str = "mem-0000000000000001";

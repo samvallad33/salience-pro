@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-memories-recent"
+description = "Enables the memories_recent command without any pre-configured scope."
+commands.allow = ["memories_recent"]
+
+[[permission]]
+identifier = "deny-memories-recent"
+description = "Denies the memories_recent command without any pre-configured scope."
+commands.deny = ["memories_recent"]

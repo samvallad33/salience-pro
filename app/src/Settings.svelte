@@ -1,0 +1,242 @@
+<script lang="ts">
+ // Settings: everything the person can tune, said plainly, nothing hidden. Who they are to Stara,
+ // how Stara talks with them (and what never to bring up), which AI thinks, where their words and
+ // memories go, their chats, how moments reach them, their plan, and help. No boxes: words on
+ // threads of light, choices as words that light, inputs as lines to write on.
+ import {onMount} from 'svelte';
+ import {owner,type OwnerStatus,type PlanStatus,type Prefs,type Seal} from './lib/desktop/runtime';
+ import {persona,savePersona} from './lib/persona.svelte';
+ import {prefs,savePrefs,type Tone,type Length} from './lib/prefs.svelte';
+ import {emit} from './lib/mind/bus';
+ import * as chats from './lib/chats';
+ import AiChooser from './AiChooser.svelte';
+
+ let {onDone,recording=true}:{onDone?:()=>void;recording?:boolean}=$props();
+ let status=$state<OwnerStatus|null>(null);
+ let plan=$state<PlanStatus|null>(null);
+ let app=$state<Prefs|null>(null);
+ let name=$state(persona.user??'');
+ let companion=$state(persona.companion);
+ let avoidText=$state('');
+ let saved=$state<string|null>(null);
+ let error=$state('');
+ let seal=$state<Seal|null>(null);
+ let sealing=$state(false);
+ let confirmClear=$state(false);
+ // Whether Talk is remembering right now (Home knows), so the choice opens on the truth.
+ // svelte-ignore state_referenced_locally
+ let offRecord=$state(!recording);
+ const MOTION='vestige.motion.v1';
+ let motion=$state<'full'|'reduced'>('full');
+
+ const TONES:{id:Tone;label:string;hint:string}[]=[
+  {id:'warm',label:'Warm',hint:'a thoughtful friend'},
+  {id:'calm',label:'Calm',hint:'gentle and steady'},
+  {id:'playful',label:'Playful',hint:'light, a little fun'},
+  {id:'direct',label:'Direct',hint:'to the point'},
+ ];
+ const LENGTHS:{id:Length;label:string}[]=[{id:'short',label:'Short'},{id:'balanced',label:'Balanced'},{id:'detailed',label:'Detailed'}];
+ const where=$derived.by(()=>{
+  const p=status?.provider;
+  if(!p)return 'No AI is chosen yet.';
+  if(p.kind==='ollama')return 'What you say in Talk stays on this Mac: the AI runs here.';
+  if(p.kind==='anthropic')return 'What you say in Talk is sent to Anthropic with your key, to write each reply.';
+  try{const h=new URL(p.url).hostname;return /^(localhost|127\.|\[?::1)/.test(h)?'What you say in Talk stays on this Mac: the AI runs here.':`What you say in Talk is sent to ${h} with your key, to write each reply.`;}catch{return 'What you say in Talk is sent to the AI service you chose.';}
+ });
+
+ function flash(what:string){saved=what;setTimeout(()=>{if(saved===what)saved=null;},1800);}
+ function saveNames(){
+  savePersona({user:name,companion});
+  name=persona.user??'';companion=persona.companion;
+  flash('names');
+ }
+ function addAvoid(){
+  const t=avoidText.trim();
+  if(!t)return;
+  savePrefs({avoid:[...prefs.avoid.filter(x=>x.toLowerCase()!==t.toLowerCase()),t]});
+  avoidText='';flash('avoid');
+ }
+ async function checkSeal(){
+  sealing=true;seal=null;error='';
+  try{seal=await owner.seal();}catch(e){error=e instanceof Error?e.message:String(e);}finally{sealing=false;}
+ }
+ async function setNotify(on:boolean){
+  try{app=await owner.setPrefs(on);flash('notify');}catch(e){error=e instanceof Error?e.message:String(e);}
+ }
+ function setMotion(m:'full'|'reduced'){
+  motion=m;
+  try{const v=JSON.parse(localStorage.getItem(MOTION)??'{}');localStorage.setItem(MOTION,JSON.stringify({...v,motion:m}));}catch{/* per-viewer */}
+  flash('motion');
+ }
+ function clearChats(){chats.clear();emit('chatsCleared',true);confirmClear=false;flash('chats');}
+ function replay(which:'welcome'|'orientation'){
+  savePersona(which==='welcome'?{onboarded:false,oriented:false}:{oriented:false});
+  emit('goto',{tab:'talk'});
+  onDone?.();
+ }
+
+ onMount(()=>{
+  void owner.status().then(s=>status=s).catch(()=>{});
+  void owner.plan().then(p=>plan=p).catch(()=>{});
+  void owner.prefs().then(p=>app=p).catch(()=>{});
+  try{const v=JSON.parse(localStorage.getItem(MOTION)??'null');if(v?.motion==='reduced')motion='reduced';}catch{/* defaults */}
+ });
+</script>
+
+<section class="settings" aria-label="Settings">
+ <p class="eyebrow">✦ SETTINGS</p>
+ <h2>Make {persona.companion} yours.</h2>
+ <p class="lede">Everything here stays on this Mac, and you can change any of it at any time.</p>
+ {#if error}<p class="err" role="alert">{error}</p>{/if}
+
+ <div class="group">
+  <h3>You</h3>
+  <form class="fields" onsubmit={(e)=>{e.preventDefault();saveNames();}}>
+   <label><span>What should {persona.companion} call you?</span><input bind:value={name} maxlength="40" placeholder="Your name" autocomplete="given-name"/></label>
+   <label><span>Your companion’s name</span><input bind:value={companion} maxlength="40" placeholder="Stara"/></label>
+   <p class="acts"><button class="primary" type="submit">Save</button>{#if saved==='names'}<span class="ok">Saved ✓</span>{/if}</p>
+  </form>
+ </div>
+
+ <div class="group">
+  <h3>How {persona.companion} talks with you</h3>
+  <p class="row" role="group" aria-label="Tone">
+   {#each TONES as t (t.id)}<button class="word" class:on={prefs.tone===t.id} aria-pressed={prefs.tone===t.id} onclick={()=>savePrefs({tone:t.id})} title={t.hint}>{t.label}</button>{/each}
+  </p>
+  <p class="hint">{TONES.find(t=>t.id===prefs.tone)?.label}: {TONES.find(t=>t.id===prefs.tone)?.hint}.</p>
+  <p class="row" role="group" aria-label="Reply length">
+   <span class="k">Replies</span>{#each LENGTHS as l (l.id)}<button class="word" class:on={prefs.length===l.id} aria-pressed={prefs.length===l.id} onclick={()=>savePrefs({length:l.id})}>{l.label}</button>{/each}
+  </p>
+  <p class="sub">Never bring these up unless I do</p>
+  <p class="hint">Topics, people or memories {persona.companion} should leave alone. They stay in your memory; {persona.companion} just won’t raise them first.</p>
+  {#if prefs.avoid.length}
+   <ul class="avoid">{#each prefs.avoid as t (t)}<li>{t}<button class="x" aria-label={`Allow ${t} again`} onclick={()=>savePrefs({avoid:prefs.avoid.filter(x=>x!==t)})}>×</button></li>{/each}</ul>
+  {/if}
+  <form class="inline" onsubmit={(e)=>{e.preventDefault();addAvoid();}}>
+   <input bind:value={avoidText} maxlength="60" placeholder="For example: my ex, or work on weekends" aria-label="Something not to bring up"/>
+   <button class="textlink" type="submit" disabled={!avoidText.trim()}>Add</button>{#if saved==='avoid'}<span class="ok">Added ✓</span>{/if}
+  </form>
+ </div>
+
+ <div class="group">
+  <h3>Your AI</h3>
+  <AiChooser onReady={(s)=>status=s}/>
+ </div>
+
+ <div class="group">
+  <h3>Memory and privacy</h3>
+  <ul class="facts">
+   <li>Your memories stay on this Mac, in your own Vestige{status?.store?`: ${status.store}`:''}.</li>
+   <li>{where}</li>
+   <li>Every change to a memory has a receipt you can open and undo. Nothing is sold, and there is no tracking.</li>
+  </ul>
+  <p class="row" role="group" aria-label="What you say next">
+   <span class="k">What you say next</span>
+   <button class="word" class:on={!offRecord} aria-pressed={!offRecord} onclick={()=>{offRecord=false;emit('offRecord',false);}}>Remember</button>
+   <button class="word" class:on={offRecord} aria-pressed={offRecord} onclick={()=>{offRecord=true;emit('offRecord',true);}}>Off the record</button>
+  </p>
+  <p class="acts">
+   <button class="textlink" onclick={()=>{emit('goto',{tab:'came'});emit('section','who');onDone?.();}}>See what {persona.companion} knows: people, places, moments</button>
+   <button class="textlink" disabled={sealing} onclick={()=>void checkSeal()}>{sealing?'Checking the chain…':'Check my memory’s seal'}</button>
+   <button class="textlink" onclick={()=>void owner.openDashboard()}>Open the full dashboard</button>
+  </p>
+  {#if seal}<p class="hint" class:ok={seal.chainValid}>{seal.chainValid&&seal.locallyVerified?'Sealed':'The chain did not verify'} · {seal.framesVerified.toLocaleString()} entries rechecked just now.</p>{/if}
+ </div>
+
+ <div class="group">
+  <h3>Chats</h3>
+  <p class="row" role="group" aria-label="Keep my chats">
+   <span class="k">Keep my chats on this Mac</span>
+   <button class="word" class:on={prefs.keepChats} aria-pressed={prefs.keepChats} onclick={()=>savePrefs({keepChats:true})}>On</button>
+   <button class="word" class:on={!prefs.keepChats} aria-pressed={!prefs.keepChats} onclick={()=>savePrefs({keepChats:false})}>Off</button>
+  </p>
+  <p class="hint">Chats are only kept on this Mac. Turning this off stops saving new ones; what {persona.companion} remembered stays in your Vestige either way.</p>
+  <p class="acts">
+   <button class="textlink" onclick={()=>{emit('goto',{tab:'talk'});emit('chats',true);onDone?.();}}>See your chats</button>
+   {#if confirmClear}
+    <span class="warn">Delete every chat from this Mac? Your memories stay.</span><button class="textlink warn" onclick={clearChats}>Delete them</button><button class="textlink" onclick={()=>confirmClear=false}>Keep them</button>
+   {:else}<button class="textlink" onclick={()=>confirmClear=true}>Delete all chats from this Mac</button>{/if}
+   {#if saved==='chats'}<span class="ok">Done ✓</span>{/if}
+  </p>
+ </div>
+
+ <div class="group">
+  <h3>Moments</h3>
+  <p class="row" role="group" aria-label="Notifications">
+   <span class="k">Notify me when a memory comes back</span>
+   <button class="word" class:on={app?.notify!==false} aria-pressed={app?.notify!==false} onclick={()=>void setNotify(true)}>On</button>
+   <button class="word" class:on={app?.notify===false} aria-pressed={app?.notify===false} onclick={()=>void setNotify(false)}>Off</button>
+  </p>
+  <p class="hint">A quiet Mac notification. While the window is in front, the moment plays in the app instead.</p>
+  <p class="row" role="group" aria-label="Motion">
+   <span class="k">Motion</span>
+   <button class="word" class:on={motion==='full'} aria-pressed={motion==='full'} onclick={()=>setMotion('full')}>Full</button>
+   <button class="word" class:on={motion==='reduced'} aria-pressed={motion==='reduced'} onclick={()=>setMotion('reduced')}>Reduced</button>
+   {#if saved==='motion'||saved==='notify'}<span class="ok">Saved ✓</span>{/if}
+  </p>
+ </div>
+
+ <div class="group">
+  <h3>Your plan</h3>
+  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: your universe has no Free limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages, ${Math.max(0,plan.memoriesLimit-plan.memories)} memories and ${Math.max(0,plan.momentsLimit-plan.moments)} moments left.`:'Reading your plan…'}</p>
+  <p class="acts"><button class="textlink gold" onclick={()=>emit('pro',true)}>{plan?.tier==='pro'?'Manage Salience Pro':'See Salience Pro'}</button></p>
+ </div>
+
+ <div class="group">
+  <h3>Help</h3>
+  <p class="acts">
+   <button class="textlink" onclick={()=>replay('welcome')}>Replay the welcome</button>
+   <button class="textlink" onclick={()=>replay('orientation')}>Show me around again</button>
+   <button class="textlink" onclick={()=>void owner.proOpen('support').catch(()=>{})}>Email support</button>
+  </p>
+  <p class="hint">Vestige Companion {app?.version??''}</p>
+ </div>
+</section>
+
+<style>
+ .settings{display:grid;gap:26px;color:#ece8fa;font:15px/1.55 ui-sans-serif,system-ui,-apple-system,sans-serif}
+ .eyebrow{margin:0;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;color:#b9a3ff}
+ h2{margin:-18px 0 0;font-size:clamp(28px,3vw,38px);line-height:1.08;letter-spacing:-.03em;font-weight:650;color:#fff;text-wrap:balance}
+ .lede{margin:-16px 0 0;color:#c9c2e6}
+ /* Each group hangs on its own thread of light. */
+ .group{position:relative;display:grid;gap:10px;padding:2px 0 2px 18px}
+ .group::before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:1px;background:linear-gradient(#b48cff00,#b48cffaa 10%,#b48cff44 90%,#b48cff00)}
+ .group::after{content:'';position:absolute;left:-3px;top:9px;width:7px;height:7px;border-radius:50%;background:#e6dbff;box-shadow:0 0 10px #b48cff}
+ h3{margin:0;font-size:17px;font-weight:600;color:#fff;letter-spacing:-.01em}
+ .sub{margin:6px 0 0;font-size:14px;color:#efe8ff;font-weight:600}
+ .hint{margin:0;font-size:12.5px;color:#8f89ad;line-height:1.5}
+ .ok{color:#a8f0d0;font-size:12.5px}
+ .err{margin:0;color:#ffb3a6}
+ .warn{color:#ffd9d2;font-size:13px}
+ .k{font-size:13.5px;color:#c9c3e2;margin-right:4px}
+ .row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin:0}
+ .acts{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px;margin:0}
+ .facts{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+ .facts li,.facts1{margin:0;font-size:13.5px;color:#d9d4ef;line-height:1.5}
+ /* Inputs are lines to write on. */
+ .fields{display:grid;gap:12px}
+ .fields label{display:grid;gap:2px}
+ .fields label span{font-size:13px;color:#c9c3e2}
+ input{all:unset;box-sizing:border-box;width:100%;padding:7px 0;border-bottom:1px solid #4a3d78;color:#f4f0ff;font:15px ui-sans-serif,system-ui;transition:border-color .2s}
+ input:focus{border-bottom-color:#d9c6ff}
+ input::placeholder{color:#5f5a7a}
+ .inline{display:flex;align-items:baseline;gap:16px}
+ .inline input{flex:1;min-width:0}
+ /* Choices are words: the chosen one lights. */
+ .word{all:unset;cursor:pointer;font:600 13px ui-sans-serif,system-ui;color:#9d98b8;padding:2px 0;border-bottom:1px solid transparent;transition:color .2s,border-color .2s,text-shadow .2s}
+ .word:hover,.word:focus-visible{color:#fff}
+ .word.on{color:#fff;border-bottom-color:#b48cff;text-shadow:0 0 12px #b48cff88}
+ .avoid{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px}
+ .avoid li{font-size:13.5px;color:#e4dff5}
+ .avoid li::before{content:'◌ ';color:#8f84b8}
+ .x{all:unset;cursor:pointer;margin-left:6px;color:#8f89ad}
+ .x:hover,.x:focus-visible{color:#fff}
+ .textlink{all:unset;cursor:pointer;font:500 13px ui-sans-serif,system-ui;color:#cdb8ff;text-decoration:underline;text-decoration-color:#cdb8ff44;text-underline-offset:3px;transition:color .2s,text-shadow .2s}
+ .textlink:hover:not(:disabled),.textlink:focus-visible{color:#fff;text-shadow:0 0 12px #b48cffcc}
+ .textlink:disabled{opacity:.45;cursor:default}
+ .textlink.gold{color:#ffd98a;text-decoration-color:#ffd98a55}
+ .textlink.warn{color:#ffb3a6;text-decoration-color:#ff9b8a66}
+ .primary{all:unset;position:relative;cursor:pointer;padding:5px 1px;color:#fff;font:600 14px ui-sans-serif,system-ui;text-shadow:0 0 16px #b48cffaa}
+ .primary::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,#b48cff,#efe4ff 55%,#b48cff00);box-shadow:0 0 10px #b48cff}
+ .primary:hover,.primary:focus-visible{text-shadow:0 0 22px #d9c6ff}
+</style>

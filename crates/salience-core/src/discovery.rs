@@ -22,6 +22,38 @@ pub struct Locations {
     pub npm_prefix: Option<PathBuf>,
 }
 
+impl Locations {
+    /// The real environment. Apps opened from Finder get a short PATH, so the
+    /// known install folders in `discover` still apply.
+    pub fn from_env() -> Self {
+        let var = |name| std::env::var_os(name).map(PathBuf::from);
+        let platform = if cfg!(windows) {
+            Platform::Windows
+        } else if cfg!(target_os = "macos") {
+            Platform::Mac
+        } else {
+            Platform::Linux
+        };
+        let mut path: Vec<_> = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect())
+            .unwrap_or_default();
+        path.push("/opt/homebrew/bin".into());
+        Self {
+            platform,
+            home: var("HOME")
+                .or_else(|| var("USERPROFILE"))
+                .unwrap_or_default(),
+            path,
+            explicit_binary: var("VESTIGE_MCP_PATH"),
+            explicit_store: None,
+            environment_store: var("VESTIGE_DATA_DIR"),
+            data_home: var("XDG_DATA_HOME"),
+            appdata: var("APPDATA"),
+            npm_prefix: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct Discovery {
     pub binary: Option<PathBuf>,

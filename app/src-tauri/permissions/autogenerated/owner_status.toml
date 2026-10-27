@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-owner-status"
+description = "Enables the owner_status command without any pre-configured scope."
+commands.allow = ["owner_status"]
+
+[[permission]]
+identifier = "deny-owner-status"
+description = "Denies the owner_status command without any pre-configured scope."
+commands.deny = ["owner_status"]

@@ -7,7 +7,7 @@ import { fixtureRoutes } from './tests/fixture-routes.ts';
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig(({mode,command}) => ({
   plugins: [{name:'test-only-local-atlas',resolveId(id,importer){if(process.env.VITEST && id==='../../../../static/msdf/jetbrains-mono.json' && importer?.endsWith('/msdf-layout.test.ts'))return at('../../vestige-release-v5.0.1/apps/dashboard/static/msdf/jetbrains-mono.json');}},svelte(), tailwindcss(), fixtureRoutes(), developmentAtlas()],
-  define: { __DESKTOP__: mode === 'desktop', __LOCAL_ATLAS__: command === 'serve' },
+  define: { __DESKTOP__: mode === 'desktop' || mode === 'native', __NATIVE__: mode === 'native', __LOCAL_ATLAS__: command === 'serve' },
   resolve: { dedupe: ['svelte'], alias: {
     '$lib/stores/api': at('./src/lib/dashboard-adapter.ts'),
     '$lib/stores/websocket': at('./src/lib/telemetry.ts'),
@@ -32,6 +32,6 @@ export default defineConfig(({mode,command}) => ({
     'vitest': at('./node_modules/vitest/dist/index.js'),
   } },
   server: {host: '127.0.0.1', strictPort: true, fs:{ allow:[at('..')] }},
-  build: {outDir: mode === 'desktop' ? 'build' : 'build-browser'},
+  build: {outDir: mode === 'browser' ? 'build-browser' : 'build'},
   test: {include:['tests/**/*.test.ts','../packages/vestige-dashboard/src/**/*.test.ts'], environment:'node'},
 }));

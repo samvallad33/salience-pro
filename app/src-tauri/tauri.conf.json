@@ -1,16 +1,40 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Salience Pro Preview",
+  "productName": "Vestige Companion",
   "version": "0.1.0",
   "identifier": "com.salience.pro",
-  "build": { "frontendDist": "../build", "devUrl": "http://127.0.0.1:4174", "beforeDevCommand": "npm run dev -- --mode desktop --port 4174", "beforeBuildCommand": "npm run build:desktop" },
+  "build": {
+    "frontendDist": "../build",
+    "devUrl": "http://127.0.0.1:4174",
+    "beforeDevCommand": "npm run dev -- --mode native --port 4174",
+    "beforeBuildCommand": "npm run build:native"
+  },
   "app": {
     "windows": [],
     "appDirectoriesOverride": "$LOCALDATA/com.salience.pro",
     "security": {
-      "capabilities": ["fixture-main"],
+      "capabilities": [
+        "fixture-main",
+        "owner-main"
+      ],
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
-  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"], "createUpdaterArtifacts": false }
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": false,
+    "externalBin": [
+      "binaries/vestige",
+      "binaries/vestige-mcp"
+    ],
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  }
 }

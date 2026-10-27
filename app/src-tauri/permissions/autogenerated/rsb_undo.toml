@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rsb-undo"
+description = "Enables the rsb_undo command without any pre-configured scope."
+commands.allow = ["rsb_undo"]
+
+[[permission]]
+identifier = "deny-rsb-undo"
+description = "Denies the rsb_undo command without any pre-configured scope."
+commands.deny = ["rsb_undo"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-memories-tagged"
+description = "Enables the memories_tagged command without any pre-configured scope."
+commands.allow = ["memories_tagged"]
+
+[[permission]]
+identifier = "deny-memories-tagged"
+description = "Denies the memories_tagged command without any pre-configured scope."
+commands.deny = ["memories_tagged"]

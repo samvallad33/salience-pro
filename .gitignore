@@ -10,3 +10,10 @@ app/test-results/
 app/playwright-report/
 app/src-tauri/gen/
 .test-tmp/
+
+# Bundled Vestige sidecars (copied from the pinned v5.0.1 install, see scripts/sidecars.sh)
+app/src-tauri/binaries/
+
+# Built release zips stay out of git; Polar holds the shipped copy
+release/
+.DS_Store
