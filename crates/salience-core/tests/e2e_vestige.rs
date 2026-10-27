@@ -96,6 +96,29 @@ impl Drop for Vestige {
 
 /// What the stand-in AI decides to remember for each message the tests send. It reads only the
 /// message itself, never the KNOWN TAGS line above it (which names earlier places and people).
+/// The stand-in judge: a peanut allergy makes the pad thai dinner matter; nothing else is picked.
+fn judged(prompt: &str) -> Value {
+    let latest = prompt.rsplit("LATEST MESSAGE:").next().unwrap_or(prompt);
+    let candidates = prompt
+        .split("CANDIDATES:")
+        .nth(1)
+        .and_then(|c| c.split("THIS MESSAGE NEEDS:").next())
+        .unwrap_or("");
+    let number = |cue: &str| {
+        candidates
+            .lines()
+            .find(|l| l.contains(cue))
+            .and_then(|l| l.split_once('.'))
+            .and_then(|(n, _)| n.trim().parse::<usize>().ok())
+    };
+    match number("pad thai").filter(|_| latest.contains("allergic to peanuts")) {
+        Some(n) => {
+            json!({"picks": [{"n": n, "why": "Pad thai often has peanuts, and Maya is allergic."}]})
+        }
+        None => json!({"picks": []}),
+    }
+}
+
 fn extraction(prompt: &str) -> Value {
     let latest = prompt.rsplit("LATEST MESSAGE:").next().unwrap_or(prompt);
     let said = |s: &str| latest.contains(s);
@@ -141,7 +164,9 @@ fn fake_ollama() -> (Ai, Arc<Mutex<Vec<Value>>>) {
                 .and_then(|m| m["content"].as_str())
                 .unwrap_or("")
                 .to_string();
-            let content = if request.get("format").is_some() {
+            let content = if request["format"]["properties"]["picks"].is_object() {
+                judged(&last).to_string()
+            } else if request.get("format").is_some() {
                 extraction(&last).to_string()
             } else {
                 let system = messages
@@ -280,25 +305,51 @@ fn talk_saves_exact_tags_and_backfill_brings_the_older_memory_back() {
         "raised, not lowered"
     );
     assert!(back.content.contains("Bangkok Garden"));
-    // The reply was written with the raised memory first, marked as having come back.
+    assert_eq!(
+        back.why,
+        "Pad thai often has peanuts, and Maya is allergic."
+    );
+    // The reply was written with the raised memory first, marked as having come back, with why.
     assert!(
-        allergy.reply.contains("CAME BACK (person:Maya)"),
+        allergy
+            .reply
+            .contains("CAME BACK, HEADS-UP (why: Pad thai often has peanuts"),
         "{}",
         allergy.reply
     );
     assert_eq!(allergy.used.first(), Some(&dinner_id));
-    // The receipt is in the store's own Backfill ledger, joined to this save.
-    let receipts = v.owner.receipts().unwrap();
+    // The receipt is in the store's own Backfill ledger. Its trigger is the link Stara wrote for
+    // the pick, which holds why; Backfill's own same-name raise on the save was undone.
+    let rows = v.owner.receipts().unwrap()["receipts"]
+        .as_array()
+        .cloned()
+        .unwrap();
+    let receipt = back.receipt_id.as_deref().unwrap();
+    let row = rows.iter().find(|r| r["receipt_id"] == receipt).unwrap();
+    assert_eq!(row["memory_id"], dinner_id.as_str());
+    let link = v.owner.memory(row["trigger_id"].as_str().unwrap()).unwrap();
     assert!(
-        receipts["receipts"]
+        link["tags"]
             .as_array()
             .unwrap()
-            .iter()
-            .any(|r| r["memory_id"] == dinner_id.as_str()
-                && r["trigger_id"] == allergy.saved.as_ref().unwrap().id.as_str())
+            .contains(&json!(companion::LINK_TAG))
     );
-    // Two model calls per turn: the memory step with the schema, then the reply.
-    assert_eq!(seen.lock().unwrap().len(), 4);
+    assert!(
+        link["content"]
+            .as_str()
+            .unwrap()
+            .contains("Pad thai often has peanuts")
+    );
+    let save = allergy.saved.as_ref().unwrap().id.as_str();
+    let undone: Vec<&str> = rows.iter().filter_map(|r| r["undo_of"].as_str()).collect();
+    assert!(
+        rows.iter()
+            .filter(|r| r["trigger_id"] == save && r["undo_of"].is_null())
+            .all(|r| undone.contains(&r["receipt_id"].as_str().unwrap())),
+        "only the pick stays raised"
+    );
+    // The first turn had nothing to judge: remember, reply. The second: remember, judge, reply.
+    assert_eq!(seen.lock().unwrap().len(), 5);
 }
 
 #[test]

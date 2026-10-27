@@ -153,7 +153,27 @@ fn fake_ai() -> (Ai, Arc<AtomicUsize>) {
                 .and_then(|m| m["content"].as_str())
                 .unwrap_or("")
                 .to_string();
-            let content = if request.get("format").is_some() {
+            let content = if request["format"]["properties"]["picks"].is_object() {
+                // The stand-in judge: a message carrying a fact about someone picks the first
+                // memory about them; anything else picks nothing.
+                let said = last.rsplit("LATEST MESSAGE:\n").next().unwrap_or("");
+                let fact = said.split_once('|').is_some_and(|(_, tags)| {
+                    tags.split(',').any(|t| !t.trim().starts_with("person:"))
+                });
+                let about = last
+                    .split("CANDIDATES:")
+                    .nth(1)
+                    .unwrap_or("")
+                    .lines()
+                    .find(|l| l.contains("named here"))
+                    .and_then(|l| l.split_once('.'))
+                    .and_then(|(n, _)| n.trim().parse::<usize>().ok());
+                match about.filter(|_| fact) {
+                    Some(n) => json!({"picks": [{"n": n, "why": "A new fact about them makes this matter."}]}),
+                    None => json!({"picks": []}),
+                }
+                .to_string()
+            } else if request.get("format").is_some() {
                 let said = last
                     .split("LATEST MESSAGE:\n")
                     .nth(1)

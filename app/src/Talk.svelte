@@ -218,6 +218,9 @@
   if(kind==='allergy')return `${value} allergy`;
   if(kind==='preference'){const i=value.indexOf('=');if(i<0)return value;const k=value.slice(0,i),v=value.slice(i+1);return /^(topic|thing|item|other|general)$/i.test(k)?v:`${k}: ${v}`;}
   if(kind==='diet')return `diet: ${value}`;
+  // The shared vocabulary: hazard:toxic-to-cats -> toxic to cats, grief:father -> loss: father.
+  if(kind==='grief')return `loss: ${value.replaceAll('-',' ')}`;
+  if(['hazard','risk','med','fear','recovery','life','commitment','travel','money','work'].includes(kind))return value.replaceAll('-',' ');
   return value;
  }
  /** Errors saved before the key could be pasted in the app said to set an env var; say what works now. */
@@ -477,9 +480,17 @@
          {#each cb as c (c.memory_id)}
           <li class="lit gold" data-came={c.memory_id} data-receipt={c.receipt_id} onpointerenter={(ev)=>linkTo(c.memory_id,ev.currentTarget,'gold')} onpointerleave={unlink}>
            <span class="udot" style:--c="#ffd58a" aria-hidden="true"></span>
-           <p class="cl-who">{pretty(c.shared_entity)} · <span>{score(c.old_score)}</span> → <b>{score(c.new_score)}</b> days</p>
+           <p class="cl-who">{c.shared_entity?pretty(c.shared_entity):'Stara noticed'} · <span>{score(c.old_score)}</span> → <b>{score(c.new_score)}</b> days</p>
            <p class="cl-old">{c.content?voice(c.content,persona.user):c.memory_id}</p>
-           <p class="cl-why">It came back because both memories name {pretty(c.shared_entity)}. A shared name, not proof that one caused the other.</p>
+           {#if c.why}
+            <p class="cl-why">{c.why}</p>
+            {#if c.path&&c.path.length===1&&c.path[0].startsWith('applies:')}<p class="cl-why">Stara filed it for this kind of moment when it was saved.</p>
+            {:else if c.path&&c.path.length>1}<p class="cl-why">Joined by {c.path.map(p=>p.includes(':')&&!p.includes(' ')?pretty(p):`“${p}”`).join(' → ')}, never connected before.</p>
+            {:else if c.path&&c.path.length===1}<p class="cl-why">Both carry {pretty(c.path[0])}.</p>{/if}
+            <p class="cl-why">Something worth checking, not proof that one caused the other.</p>
+           {:else}
+            <p class="cl-why">It came back because both memories name {pretty(c.shared_entity)}. A shared name, not proof that one caused the other.</p>
+           {/if}
            <p class="proof-id">{c.receipt_id??'no receipt'}</p>
            <p class="umeta">
             <button class="textlink gold" onclick={()=>emit('goto',{tab:'came',receiptId:c.receipt_id??undefined})}>Open in Your universe →</button>

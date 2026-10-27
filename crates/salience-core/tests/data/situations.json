@@ -1,0 +1,352 @@
+[
+ {
+  "n": 1,
+  "category": "pets",
+  "old": "Planted lilies by the porch.",
+  "later": "My cat keeps throwing up.",
+  "expect": "Lilies are toxic to cats."
+ },
+ {
+  "n": 2,
+  "category": "pets",
+  "old": "Made trail mix with raisins for the hike.",
+  "later": "The dog got into the pantry.",
+  "expect": "Raisins are toxic to dogs."
+ },
+ {
+  "n": 3,
+  "category": "pets",
+  "old": "Switched to sugar-free gum.",
+  "later": "Buddy chewed up my purse.",
+  "expect": "Sugar-free gum can contain xylitol, dangerous for dogs."
+ },
+ {
+  "n": 4,
+  "category": "pets",
+  "old": "Baked brownies for the bake sale.",
+  "later": "The puppy is shaking and panting.",
+  "expect": "Chocolate."
+ },
+ {
+  "n": 5,
+  "category": "pets",
+  "old": "Topped off the antifreeze.",
+  "later": "My cat is stumbling around.",
+  "expect": "Antifreeze poisoning."
+ },
+ {
+  "n": 6,
+  "category": "pets",
+  "old": "Got a diffuser, tea tree is my favorite.",
+  "later": "The cat's been drooling and hiding.",
+  "expect": "Tea tree oil is toxic to cats."
+ },
+ {
+  "n": 7,
+  "category": "pregnancy and kids",
+  "old": "We just found out we're expecting!",
+  "later": "Booked the spa weekend with the hot tub suite.",
+  "expect": "Hot tubs are a pregnancy caution."
+ },
+ {
+  "n": 8,
+  "category": "pregnancy and kids",
+  "old": "We're expecting!",
+  "later": "Planning a sushi night for our anniversary.",
+  "expect": "Raw fish guidance."
+ },
+ {
+  "n": 9,
+  "category": "pregnancy and kids",
+  "old": "The baby started crawling everywhere.",
+  "later": "Got laundry pods in bulk.",
+  "expect": "The pods are a poisoning risk."
+ },
+ {
+  "n": 10,
+  "category": "pregnancy and kids",
+  "old": "She's pulling herself up on furniture now.",
+  "later": "Bought a tall bookshelf for the living room.",
+  "expect": "Tip-over risk, anchor it."
+ },
+ {
+  "n": 11,
+  "category": "pregnancy and kids",
+  "old": "My son just got braces.",
+  "later": "Getting caramel apples at the fall festival.",
+  "expect": "Sticky food is bad for braces."
+ },
+ {
+  "n": 12,
+  "category": "pregnancy and kids",
+  "old": "My niece keeps having nightmares.",
+  "later": "Taking the kids to the haunted house.",
+  "expect": "Rethink the plan."
+ },
+ {
+  "n": 13,
+  "category": "health",
+  "old": "Doctor started me on a blood thinner.",
+  "later": "My back's killing me, grabbing ibuprofen.",
+  "expect": "Ask the pharmacist."
+ },
+ {
+  "n": 14,
+  "category": "health",
+  "old": "Started cholesterol meds this week.",
+  "later": "New morning routine with fresh grapefruit juice.",
+  "expect": "Ask the pharmacist."
+ },
+ {
+  "n": 15,
+  "category": "health",
+  "old": "On antibiotics for a tooth infection.",
+  "later": "Wine tasting Saturday!",
+  "expect": "Ask the pharmacist."
+ },
+ {
+  "n": 16,
+  "category": "health",
+  "old": "Passed out when they drew my labs.",
+  "later": "Getting my flu shot tomorrow.",
+  "expect": "Eat first and sit down."
+ },
+ {
+  "n": 17,
+  "category": "health",
+  "old": "Mom was just diagnosed with diabetes.",
+  "later": "Ordering a giant cake for her birthday.",
+  "expect": "Plan around it."
+ },
+ {
+  "n": 18,
+  "category": "health",
+  "old": "My roommate can't have gluten.",
+  "later": "Making beer-battered fish for house dinner.",
+  "expect": "Beer contains gluten."
+ },
+ {
+  "n": 19,
+  "category": "health",
+  "old": "My husband is allergic to shellfish.",
+  "later": "Found a great paella place for date night.",
+  "expect": "Paella often has shellfish."
+ },
+ {
+  "n": 20,
+  "category": "health",
+  "old": "Flashing lights give me migraines.",
+  "later": "Got tickets to the laser show.",
+  "expect": "Migraine trigger."
+ },
+ {
+  "n": 21,
+  "category": "health",
+  "old": "Doctor said my blood pressure is high.",
+  "later": "Trying energy drinks to power through finals.",
+  "expect": "Worth a check."
+ },
+ {
+  "n": 22,
+  "category": "health",
+  "old": "Dad had his knee replaced last month.",
+  "later": "Taking the family on that 5-mile trail.",
+  "expect": "He's still recovering."
+ },
+ {
+  "n": 23,
+  "category": "health",
+  "old": "My friend just had jaw surgery.",
+  "later": "Taking the girls out for steak night.",
+  "expect": "She can't chew yet."
+ },
+ {
+  "n": 24,
+  "category": "health",
+  "old": "Coworker Dan has a peanut allergy.",
+  "later": "Bringing pad thai to the office party.",
+  "expect": "Pad thai often has peanuts."
+ },
+ {
+  "n": 25,
+  "category": "grief",
+  "old": "Dad passed away in March.",
+  "later": "Coworkers are planning a Father's Day brunch.",
+  "expect": "Check in gently."
+ },
+ {
+  "n": 26,
+  "category": "grief",
+  "old": "Our dog Rocky died last fall.",
+  "later": "The neighbor asked me to puppy-sit.",
+  "expect": "Emotional heads-up."
+ },
+ {
+  "n": 27,
+  "category": "grief",
+  "old": "We had a miscarriage in May.",
+  "later": "Invited to Kate's shower Saturday.",
+  "expect": "Check in gently."
+ },
+ {
+  "n": 28,
+  "category": "grief",
+  "old": "Grandma passed on November 3rd.",
+  "later": "Scheduling my big presentation for the 3rd.",
+  "expect": "It's a hard day for that."
+ },
+ {
+  "n": 29,
+  "category": "grief",
+  "old": "Was in a bad crash on the 405 two years ago.",
+  "later": "Driving to LAX alone at night tomorrow.",
+  "expect": "Offer support."
+ },
+ {
+  "n": 30,
+  "category": "fears",
+  "old": "I'm terrified of heights.",
+  "later": "Booked the glass-floor skydeck tour.",
+  "expect": "Fear of heights."
+ },
+ {
+  "n": 31,
+  "category": "fears",
+  "old": "I nearly drowned as a kid.",
+  "later": "Friends planned a snorkeling trip.",
+  "expect": "Water fear."
+ },
+ {
+  "n": 32,
+  "category": "fears",
+  "old": "Two years sober today.",
+  "later": "Team happy hour Thursday.",
+  "expect": "Sobriety."
+ },
+ {
+  "n": 33,
+  "category": "fears",
+  "old": "Day 10 of quitting smoking.",
+  "later": "Bar crawl Friday night.",
+  "expect": "It's a trigger."
+ },
+ {
+  "n": 34,
+  "category": "fears",
+  "old": "My partner hates crowds.",
+  "later": "Bought tickets for New Year's in Times Square.",
+  "expect": "Crowds."
+ },
+ {
+  "n": 35,
+  "category": "family",
+  "old": "My sister and her husband separated.",
+  "later": "Planning a couples game night.",
+  "expect": "Sister just separated."
+ },
+ {
+  "n": 36,
+  "category": "family",
+  "old": "My best friend just got laid off.",
+  "later": "Gonna celebrate my promotion at dinner with the gang.",
+  "expect": "Friend just lost a job."
+ },
+ {
+  "n": 37,
+  "category": "family",
+  "old": "My roommate is vegan.",
+  "later": "Hosting a BBQ at our place Saturday.",
+  "expect": "Vegan roommate."
+ },
+ {
+  "n": 38,
+  "category": "family",
+  "old": "Grandpa can't climb stairs anymore.",
+  "later": "Booked a fourth-floor walk-up Airbnb for the reunion.",
+  "expect": "Stairs."
+ },
+ {
+  "n": 39,
+  "category": "family",
+  "old": "Mom's hearing has gotten really bad.",
+  "later": "Picked a loud sports bar for her birthday.",
+  "expect": "Hearing."
+ },
+ {
+  "n": 40,
+  "category": "family",
+  "old": "My boyfriend is color-blind.",
+  "later": "Got him that red-and-green puzzle game.",
+  "expect": "Color-blind."
+ },
+ {
+  "n": 41,
+  "category": "family",
+  "old": "My best friend's mom is in hospice.",
+  "later": "Planning a big surprise party for her this month.",
+  "expect": "Rethink the timing."
+ },
+ {
+  "n": 42,
+  "category": "travel",
+  "old": "My passport expires in January.",
+  "later": "Booked flights to Cancun for March.",
+  "expect": "Passport expiry."
+ },
+ {
+  "n": 43,
+  "category": "travel",
+  "old": "Lent my car to my brother for the month.",
+  "later": "Signed up to drive the carpool Monday.",
+  "expect": "No car."
+ },
+ {
+  "n": 44,
+  "category": "travel",
+  "old": "My work visa renewal is still pending.",
+  "later": "Planning a quick trip to Toronto.",
+  "expect": "Check with the lawyer first."
+ },
+ {
+  "n": 45,
+  "category": "travel",
+  "old": "Car squeals every time I stop.",
+  "later": "Road trip to Vegas this weekend.",
+  "expect": "Check the brakes."
+ },
+ {
+  "n": 46,
+  "category": "money and work",
+  "old": "Rent goes up $300 in December.",
+  "later": "Thinking of financing a new TV.",
+  "expect": "Rent increase."
+ },
+ {
+  "n": 47,
+  "category": "money and work",
+  "old": "Promised my boss the report by Friday.",
+  "later": "Friends invited me to Tahoe Thursday through Sunday.",
+  "expect": "Report deadline."
+ },
+ {
+  "n": 48,
+  "category": "money and work",
+  "old": "Signed a noncompete when I joined.",
+  "later": "A rival startup reached out with an offer.",
+  "expect": "Noncompete."
+ },
+ {
+  "n": 49,
+  "category": "money and work",
+  "old": "Student loan payments restart in November.",
+  "later": "Want to book a big winter trip.",
+  "expect": "Loan payments."
+ },
+ {
+  "n": 50,
+  "category": "money and work",
+  "old": "My manager is out on leave all of next week.",
+  "later": "Planning to ask for my raise Monday.",
+  "expect": "Wrong week."
+ }
+]

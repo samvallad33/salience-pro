@@ -1,11 +1,17 @@
-//! The paid turn. What the user says becomes a memory with exact identity and
-//! attribute tags; saving it lets Backfill raise the older memories it makes
-//! matter; the reply is written from those memories, raised ones first. Every
-//! memory shown or used comes from the user's own store through its owner.
+//! The paid turn. What the user says becomes a memory with exact identity and attribute tags, why it
+//! could matter later and the situations it is about. Those situations gather candidates from the
+//! whole store by exact tag (lasting facts they touch, and what Stara filed for them after earlier
+//! saves), a judge picks the one that changes what is safe, kind or wise to say, RSB raises exactly
+//! that pick with a receipt, and the reply is written from it first. Every memory shown or used comes
+//! from the user's own store through its owner.
 use crate::owner::{Owner, OwnerError};
-use crate::plan::{HeldSave, Save, could_bring_back};
+use crate::plan::{HeldSave, Save};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub const MODEL: &str = "claude-haiku-5-5";
@@ -19,24 +25,564 @@ const MAX_TAG_BYTES: usize = 80;
 const MAX_TEXT: usize = 4000;
 const MAX_HISTORY: usize = 20;
 const MAX_CONTEXT: usize = 12;
-/// How many of the newest memories the memory step reads to answer "what could matter here?".
-const RECENT_FOR_MATTERS: usize = 20;
-/// Facts about a person that make a clashing plan worth a receipt (preferences are left to the reply).
-const FACT: [&str; 5] = ["allergy:", "health:", "condition:", "medication:", "diet:"];
+/// How many memories about each person or place the message names it reads too, however old.
+const NAMED_FOR_MATTERS: usize = 10;
+/// How many never-connected memories a turn may bring in through a chain of shared identities.
+const MAX_BRIDGES: usize = 2;
+/// The fixed, shared vocabulary of why a memory could matter. Each tag has its FACT, what a memory
+/// states (the memory step writes the tag as `implies` on a save that states it), and the SITUATIONS
+/// that touch it: a later message in one of them needs every such tag the store holds. The two meet
+/// by exact tag equality across the whole store, however old. Edit this list to grow what Stara
+/// watches for.
+pub const VOCAB: [(&str, &str, &[&str]); 59] = [
+    (
+        "hazard:toxic-to-cats",
+        "a cat lives here, is new here or is unwell, or something that can poison a cat is in or around the home",
+        &[
+            "animal-unwell",
+            "animal-near",
+            "home-new-thing",
+            "home-chemical",
+        ],
+    ),
+    (
+        "hazard:toxic-to-dogs",
+        "a dog lives here, is new here or is unwell, or something that can poison a dog is in or around the home",
+        &[
+            "animal-unwell",
+            "animal-near",
+            "home-new-thing",
+            "home-chemical",
+        ],
+    ),
+    (
+        "hazard:child-safety",
+        "a baby or small child lives here or visits, or something that can hurt a small child is around",
+        &[
+            "child-unwell",
+            "child-activity",
+            "home-new-thing",
+            "home-chemical",
+            "home-furniture",
+        ],
+    ),
+    (
+        "risk:pregnancy",
+        "someone is pregnant or trying to be",
+        &[
+            "raw-food",
+            "heat",
+            "drink-alcohol",
+            "thrill-ride",
+            "medicine-taking",
+            "smoke",
+        ],
+    ),
+    (
+        "risk:mobility",
+        "trouble walking or getting around, or recovering from surgery or an injury",
+        &["exertion"],
+    ),
+    (
+        "risk:fainting",
+        "fainting around medical care",
+        &["medical-care"],
+    ),
+    (
+        "risk:eating",
+        "trouble chewing or swallowing for now, after dental work or surgery",
+        &["food-hard"],
+    ),
+    ("risk:hearing", "hearing loss", &["loud"]),
+    ("risk:vision", "low vision or color blindness", &["colors"]),
+    ("condition:diabetes", "diabetes", &["food-sweet"]),
+    ("condition:migraine", "migraines", &["bright-light", "loud"]),
+    ("condition:epilepsy", "seizures", &["bright-light"]),
+    (
+        "condition:heart",
+        "a heart or circulation condition",
+        &["drink-stimulant", "exertion", "heat"],
+    ),
+    (
+        "condition:asthma",
+        "asthma or breathing trouble",
+        &["smoke", "exertion"],
+    ),
+    (
+        "condition:anxiety",
+        "anxiety, or trouble with fear or sleep",
+        &["frightening", "crowd", "confined"],
+    ),
+    ("diet:no-gluten", "celiac or no gluten", &["food-meal"]),
+    ("diet:vegan", "vegan or vegetarian", &["food-meal"]),
+    (
+        "diet:religious",
+        "kosher, halal or another religious food rule",
+        &["food-meal"],
+    ),
+    (
+        "allergy:peanut",
+        "a peanut allergy",
+        &["food-meal", "food-sweet"],
+    ),
+    (
+        "allergy:tree-nut",
+        "a tree nut allergy",
+        &["food-meal", "food-sweet"],
+    ),
+    (
+        "allergy:shellfish",
+        "a shellfish allergy",
+        &["food-meal", "raw-food"],
+    ),
+    ("allergy:fish", "a fish allergy", &["food-meal", "raw-food"]),
+    (
+        "allergy:dairy",
+        "a dairy allergy",
+        &["food-meal", "food-sweet"],
+    ),
+    (
+        "allergy:egg",
+        "an egg allergy",
+        &["food-meal", "food-sweet", "raw-food"],
+    ),
+    (
+        "allergy:insect-sting",
+        "an allergy to bee or wasp stings",
+        &["outdoors"],
+    ),
+    (
+        "med:blood-thinner",
+        "taking a blood thinner",
+        &["medicine-taking", "drink-alcohol"],
+    ),
+    (
+        "med:antibiotic",
+        "taking antibiotics",
+        &["drink-alcohol", "medicine-taking"],
+    ),
+    (
+        "med:prescription",
+        "taking another prescription medicine",
+        &["medicine-taking", "drink-alcohol"],
+    ),
+    (
+        "grief:father",
+        "a father who died",
+        &["family-day", "specific-date"],
+    ),
+    (
+        "grief:mother",
+        "a mother who died",
+        &["family-day", "specific-date"],
+    ),
+    (
+        "grief:grandparent",
+        "a grandparent who died",
+        &["family-day", "specific-date"],
+    ),
+    (
+        "grief:partner",
+        "a partner or spouse who died",
+        &["romance", "family-day", "specific-date"],
+    ),
+    (
+        "grief:child",
+        "a child who died",
+        &["child-activity", "baby-news", "specific-date"],
+    ),
+    (
+        "grief:sibling",
+        "a brother or sister who died",
+        &["family-day", "specific-date"],
+    ),
+    (
+        "grief:friend",
+        "a friend or other loved one who died",
+        &["specific-date"],
+    ),
+    ("grief:pet", "a pet who died", &["animal-near"]),
+    (
+        "grief:pregnancy-loss",
+        "the loss of a pregnancy",
+        &["baby-news"],
+    ),
+    ("fear:heights", "afraid of heights", &["heights"]),
+    ("fear:water", "afraid of water", &["water"]),
+    ("fear:flying", "afraid of flying", &["flight"]),
+    (
+        "fear:driving",
+        "afraid of driving or shaken by an accident on the road",
+        &["driving"],
+    ),
+    (
+        "fear:crowds",
+        "afraid of or worn down by crowds",
+        &["crowd"],
+    ),
+    ("fear:needles", "afraid of needles", &["medical-care"]),
+    (
+        "fear:enclosed-spaces",
+        "afraid of tight or enclosed spaces",
+        &["confined"],
+    ),
+    ("fear:animals", "afraid of an animal", &["animal-near"]),
+    (
+        "recovery:alcohol",
+        "staying away from alcohol",
+        &["drink-alcohol", "party"],
+    ),
+    (
+        "recovery:smoking",
+        "quitting smoking or vaping",
+        &["smoke", "drink-alcohol", "party"],
+    ),
+    ("recovery:drugs", "staying away from drugs", &["party"]),
+    (
+        "recovery:gambling",
+        "staying away from gambling",
+        &["gambling"],
+    ),
+    (
+        "recovery:eating",
+        "recovering from an eating disorder",
+        &["food-meal"],
+    ),
+    (
+        "life:separation",
+        "a breakup, separation or divorce",
+        &["romance"],
+    ),
+    (
+        "life:layoff",
+        "a job loss",
+        &["celebrate-success", "big-spend"],
+    ),
+    (
+        "life:serious-illness",
+        "someone very ill or near the end of life",
+        &["party", "celebrate-success"],
+    ),
+    (
+        "commitment:deadline",
+        "a deadline, due date or commitment",
+        &["trip", "party", "specific-date"],
+    ),
+    (
+        "commitment:away",
+        "someone the user depends on is away or unavailable for a while",
+        &["needs-someone"],
+    ),
+    (
+        "travel:documents",
+        "a passport or visa expiring, missing or not yet approved",
+        &["travel-abroad", "flight"],
+    ),
+    (
+        "travel:car",
+        "no working car for now, or a car with a problem",
+        &["driving", "trip"],
+    ),
+    (
+        "money:tight",
+        "money getting tighter or a big cost coming",
+        &["big-spend", "trip"],
+    ),
+    (
+        "work:noncompete",
+        "a noncompete or contract that limits what work they can take",
+        &["job-change"],
+    ),
+];
+/// What a message can be about, described plainly: the memory step writes `situations` from this
+/// list for every message, and each VOCAB concern names the situations that touch it, so a plan
+/// meets a lasting fact by exact equality whatever words either uses. Describing a message is a
+/// task every model does well; the join is code.
+pub const SITUATIONS: [(&str, &str); 42] = [
+    (
+        "animal-unwell",
+        "an animal is sick, hurt or acting strangely, or chewed, ate or got into something it should not",
+    ),
+    (
+        "animal-near",
+        "looking after, meeting or bringing home an animal",
+    ),
+    (
+        "child-unwell",
+        "a small child is sick or hurt, or may have swallowed or touched something they should not",
+    ),
+    (
+        "child-activity",
+        "an activity, outing or event with children",
+    ),
+    (
+        "home-new-thing",
+        "something new bought, grown, cooked or brought into the home (a chore at home is not one)",
+    ),
+    (
+        "home-chemical",
+        "cleaning products, chemicals or medicines kept or bought for the home",
+    ),
+    (
+        "home-furniture",
+        "buying or setting up large or heavy furniture or equipment",
+    ),
+    (
+        "food-meal",
+        "a meal, dish or food being cooked, ordered, bought or served",
+    ),
+    ("food-sweet", "desserts, sweets or sugary food or drink"),
+    ("food-hard", "food that is hard, sticky or tough to chew"),
+    (
+        "raw-food",
+        "raw or undercooked fish, meat, eggs or shellfish",
+    ),
+    (
+        "drink-alcohol",
+        "drinks with alcohol, or a place or event centered on drinking",
+    ),
+    ("drink-stimulant", "caffeine or stimulant drinks"),
+    ("smoke", "smoking or vaping, or smoke from a fire"),
+    (
+        "medicine-taking",
+        "taking or buying a medicine, painkiller or supplement, or having a food or drink that can interact with medicines",
+    ),
+    (
+        "medical-care",
+        "a medical appointment, test or procedure, especially with needles",
+    ),
+    (
+        "exertion",
+        "a physically demanding activity, or a lot of walking, climbing or standing",
+    ),
+    ("heat", "time in strong heat or very hot water"),
+    ("thrill-ride", "an intense ride or high-speed activity"),
+    ("water", "swimming, boating or being in or on water"),
+    ("heights", "being high up"),
+    ("confined", "a confined or enclosed space"),
+    ("crowd", "a crowded place or event"),
+    ("loud", "a loud place or event"),
+    ("bright-light", "intense, strobing or flickering light"),
+    ("colors", "something that depends on telling colors apart"),
+    (
+        "frightening",
+        "something meant to frighten, or upsetting to see",
+    ),
+    ("outdoors", "time outdoors among plants or flowers"),
+    ("gambling", "casinos, betting or games played for money"),
+    (
+        "romance",
+        "a date, or an event for couples or romantic partners",
+    ),
+    (
+        "celebrate-success",
+        "celebrating a success that already happened",
+    ),
+    (
+        "family-day",
+        "a holiday or day that honors a parent or another family member",
+    ),
+    (
+        "baby-news",
+        "an event or news about a pregnancy or a new baby",
+    ),
+    ("specific-date", "a plan fixed to a particular date"),
+    ("party", "a party, gathering or night out"),
+    ("big-spend", "a large purchase or a big new expense"),
+    ("trip", "a trip or time away from home for days"),
+    ("travel-abroad", "travel to another country"),
+    ("driving", "driving somewhere, or a plan that needs a car"),
+    ("flight", "taking a flight"),
+    (
+        "needs-someone",
+        "asking someone for something (permission, money, a favor, a decision), or a plan that needs a particular person to be there or to say yes",
+    ),
+    (
+        "job-change",
+        "a new job offer, changing jobs or taking on side work",
+    ),
+];
 
-/// Whether `memory` holds a fact about someone this save also names: an exact shared identity tag
-/// (person:Leah on both) plus a health, allergy, condition, medicine or diet tag on the memory.
-fn fact_about(memory: &Value, saved_tags: &[String]) -> bool {
-    let tags: Vec<&str> = memory["tags"]
+/// At most this many meaning tags per message, each way.
+const MAX_MEANING: usize = 5;
+/// The judge weighs at most this many memories: each costs it a few words of thought.
+const MAX_CANDIDATES: usize = 6;
+/// When the message says an animal or a small child is unwell or got into something, the newest
+/// memories of things in the home, by the situations they were saved with: what they could have got
+/// hold of.
+const RECENT_HAZARDS: usize = 3;
+/// The situations in which an animal or a small child may have got hold of something.
+const UNWELL: [&str; 2] = ["animal-unwell", "child-unwell"];
+const THINGS: [&str; 5] = [
+    "home-new-thing",
+    "home-chemical",
+    "food-sweet",
+    "food-meal",
+    "raw-food",
+];
+/// A save stores what it is about, so a later fact can find the plans it touches.
+pub const SITUATION_PREFIX: &str = "situation:";
+/// A filing Stara writes after a save: where the memory could matter later, and why.
+pub const FILING_TAG: &str = "companion-filing";
+/// The filed memory's id, on its filing.
+const FILED_OF: &str = "filed-memory:";
+/// A situation a memory was filed for.
+const APPLIES: &str = "applies:";
+/// How many memories carrying each needed tag the turn reads, newest first, across the whole store.
+const PER_NEED: u8 = 8;
+/// Every Companion save carries one handle, `symbol:rsb-<hex>`, so a judged raise can reach exactly
+/// that memory: Backfill joins only on exact shared identity tags, and nothing else carries it.
+pub const HANDLE_PREFIX: &str = "symbol:rsb-";
+/// The link Stara writes when she raises a memory. It is the raise's trigger and holds the reason,
+/// so the receipt points at why. It is never a memory the person said.
+pub const LINK_TAG: &str = "companion-link";
+
+/// Whether `tag` is one of the SITUATIONS.
+fn situation(tag: &str) -> bool {
+    SITUATIONS.iter().any(|(t, _)| *t == tag)
+}
+
+/// Whether `tag` is one of the shared vocabulary's exact tags.
+pub fn vocab(tag: &str) -> bool {
+    VOCAB.iter().any(|(t, _, _)| *t == tag)
+}
+
+/// The vocabulary tags a memory carries.
+fn meanings(memory: &Value) -> Vec<String> {
+    memory["tags"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
+        .filter(|t| vocab(t))
+        .map(str::to_string)
+        .collect()
+}
+
+/// A memory's own RSB handle, when it was saved with one.
+fn handle_of(memory: &Value) -> Option<String> {
+    memory["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|t| t.starts_with(HANDLE_PREFIX))
+        .map(str::to_string)
+}
+
+/// A new, unique handle for a save, from the clock and the memory text.
+fn new_handle(memory: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    memory.hash(&mut hasher);
+    crate::plan::now_ms().hash(&mut hasher);
+    std::process::id().hash(&mut hasher);
+    format!("{HANDLE_PREFIX}{:016x}", hasher.finish())
+}
+
+/// Tags the turn keeps for itself: the handle, never shown or offered as a name.
+fn internal(tag: &str) -> bool {
+    tag.starts_with(HANDLE_PREFIX)
+}
+
+/// Safety catches may bring back two memories; everything else, one.
+fn safety(tag: &str) -> bool {
+    [
+        "hazard:",
+        "risk:",
+        "allergy:",
+        "med:",
+        "diet:",
+        "condition:",
+    ]
+    .iter()
+    .any(|p| tag.starts_with(p))
+}
+
+/// Kindness catches: a gentle check-in, never a warning.
+fn tender(tag: &str) -> bool {
+    ["grief:", "fear:", "recovery:", "life:"]
+        .iter()
+        .any(|p| tag.starts_with(p))
+}
+
+fn identities(memory: &Value) -> Vec<String> {
+    memory["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|t| IDENTITY.iter().any(|p| t.starts_with(p)) && !internal(t))
+        .map(str::to_string)
+        .collect()
+}
+
+/// GhostLink's bridge lens over exact identities: memories two steps from the new save (it shares a
+/// person, place or food with a memory that shares another one with them) that share none with the
+/// save itself, so they were never connected to it. Walks only typed identity tags, never the
+/// companion tag every memory carries, which would join everything to everything. Each bridge keeps
+/// its proof: the shared identity, the memory in between, and the identity it passes on.
+fn bridges_from(owner: &Owner, id: &str, tags: &[String], persona: &Persona) -> Vec<Bridge> {
+    let start: Vec<String> = tags
+        .iter()
+        .filter(|t| IDENTITY.iter().any(|p| t.starts_with(p)) && !internal(t))
+        .cloned()
         .collect();
-    tags.iter().any(|t| FACT.iter().any(|p| t.starts_with(p)))
-        && tags
-            .iter()
-            .any(|t| IDENTITY.iter().any(|p| t.starts_with(p)) && saved_tags.iter().any(|s| s == t))
+    let read = |tag: &str, limit: u8| {
+        owner
+            .newest(tag, limit)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| !machine(m))
+            .filter(|m| {
+                !m["content"]
+                    .as_str()
+                    .is_some_and(|c| names_any(c, &persona.avoid))
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut direct: Vec<(String, Value)> = Vec::new();
+    for tag in &start {
+        for m in read(tag, 12) {
+            if m["id"] != id && !direct.iter().any(|(_, d)| d["id"] == m["id"]) {
+                direct.push((tag.clone(), m));
+            }
+        }
+    }
+    let mut found: Vec<Bridge> = Vec::new();
+    for (shared, middle) in &direct {
+        for onward in identities(middle)
+            .into_iter()
+            .filter(|t| !start.contains(t))
+        {
+            for far in read(&onward, 8) {
+                let Some(far_id) = far["id"].as_str() else {
+                    continue;
+                };
+                let connected = far_id == id
+                    || direct.iter().any(|(_, d)| d["id"] == far_id)
+                    || identities(&far).iter().any(|t| start.contains(t));
+                if connected || found.iter().any(|b| b.memory_id == far_id) {
+                    continue;
+                }
+                found.push(Bridge {
+                    memory_id: far_id.into(),
+                    content: far["content"].as_str().unwrap_or_default().into(),
+                    path: vec![
+                        shared.clone(),
+                        middle["content"].as_str().unwrap_or_default().into(),
+                        onward.clone(),
+                    ],
+                    memory: far.clone(),
+                });
+                if found.len() == MAX_BRIDGES {
+                    return found;
+                }
+            }
+        }
+    }
+    found
 }
 
 /// Tags Backfill joins old and new memories on (vestige-mcp tools/backfill.rs).
@@ -53,6 +599,17 @@ pub const ATTRIBUTE: [&str; 6] = [
 /// Every companion memory carries this exact tag, so the companion can find its own.
 pub const COMPANION_TAG: &str = "companion";
 
+/// A call that never got an answer: too slow, or nothing listening.
+fn unanswered(e: ureq::Error) -> OwnerError {
+    match e {
+        ureq::Error::Timeout(_) => error(
+            "ai_slow",
+            "The AI took too long to answer. Try again: the first reply after it starts can be slow.",
+        ),
+        e => error("ai_offline", format!("Could not reach the AI: {e}")),
+    }
+}
+
 fn error(code: &'static str, message: impl Into<String>) -> OwnerError {
     OwnerError {
         code,
@@ -62,6 +619,9 @@ fn error(code: &'static str, message: impl Into<String>) -> OwnerError {
 
 /// Keeps a tag only if it is one Backfill can use, exactly as the engine parses it.
 pub fn valid_tag(tag: &str) -> bool {
+    if vocab(tag) {
+        return true;
+    }
     let Some(prefix) = IDENTITY
         .iter()
         .chain(&ATTRIBUTE)
@@ -91,17 +651,30 @@ pub struct Line {
 
 #[derive(Debug, Deserialize, PartialEq)]
 struct Extracted {
+    /// The memory step's one short sentence on who or what could be at risk; it guides the tags.
+    #[serde(default)]
+    #[allow(dead_code)]
+    notice: String,
     remember: bool,
     memory: String,
     kind: String,
     tags: Vec<String>,
-    /// The "what matters here?" answer: numbers of RECENT MEMORIES that clash with, put at risk,
-    /// or may explain what the message says. Chosen by the model by number, never by word match.
+    /// Why this memory could matter later, from the shared vocabulary.
     #[serde(default)]
-    related: Vec<usize>,
+    implies: Vec<String>,
+    /// What the message itself is about, described plainly, from SITUATIONS.
+    #[serde(default)]
+    situations: Vec<String>,
+    /// What that plan, event or thing would involve or need beyond what it says, from SITUATIONS.
+    #[serde(default)]
+    involves: Vec<String>,
+    /// Needs a model names on its own, from the same vocabulary, though the schema no longer asks:
+    /// they join the ones the message's situations touch.
+    #[serde(default)]
+    needs: Vec<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, PartialEq, Clone)]
 pub struct Saved {
     pub id: String,
     pub memory: String,
@@ -114,9 +687,26 @@ pub struct CameBack {
     pub content: String,
     pub shared_entity: String,
     pub reason: String,
+    /// The judge's one sentence: how this memory and the message connect.
+    pub why: String,
+    /// The exact tags that join them: a needed tag the memory carries, a named person, or a
+    /// GhostLink chain. Empty when only the judge saw it.
+    pub path: Vec<String>,
     pub old_score: Option<f64>,
     pub new_score: Option<f64>,
     pub receipt_id: Option<String>,
+}
+
+/// A memory never connected to the new one that a chain of exact shared identities joins to it
+/// (GhostLink's bridge lens over person:, place:, food: and the other identity tags, never over
+/// the companion tag every memory carries). `path` is the proof, step by step.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+pub struct Bridge {
+    pub memory_id: String,
+    pub content: String,
+    pub path: Vec<String>,
+    #[serde(skip)]
+    memory: Value,
 }
 
 #[derive(Debug, Serialize)]
@@ -126,6 +716,13 @@ pub struct Turn {
     pub saved: Option<Saved>,
     pub save_error: Option<String>,
     pub came_back: Vec<CameBack>,
+    /// Never connected before, joined by a chain of shared names, places or foods.
+    pub bridges: Vec<Bridge>,
+    /// The lasting facts this message needs: vocabulary tags the store holds that its situations
+    /// touch.
+    pub needs: Vec<String>,
+    /// What the message is about and what it involves, from SITUATIONS.
+    pub situations: Vec<String>,
     pub used: Vec<String>,
     /// A save waiting for Pro: it could bring an older memory back, and Free's moments are used.
     pub held: Option<HeldSave>,
@@ -272,17 +869,55 @@ impl Ai {
         schema: Option<Value>,
         deep: bool,
     ) -> Result<String, OwnerError> {
+        self.call(system, messages, schema, deep, false, None)
+    }
+
+    /// The same call with the model thinking first. Only for work off the reply path, such as
+    /// filing a memory after Stara has answered, where taking its time costs the person nothing.
+    /// A model on this Mac answers one call at a time, so its answer streams in and stops the
+    /// moment `stop` is set: a turn the person is waiting on always goes first.
+    pub(crate) fn complete_thinking(
+        &self,
+        system: &str,
+        messages: Vec<Value>,
+        schema: Option<Value>,
+        stop: &AtomicBool,
+    ) -> Result<String, OwnerError> {
+        self.call(system, messages, schema, false, true, Some(stop))
+    }
+
+    fn call(
+        &self,
+        system: &str,
+        messages: Vec<Value>,
+        schema: Option<Value>,
+        deep: bool,
+        think: bool,
+        stop: Option<&AtomicBool>,
+    ) -> Result<String, OwnerError> {
         match self.provider {
             Provider::Anthropic => {
-                let mut output = json!({"effort": if deep { "high" } else { "low" }});
-                let max_tokens = if schema.is_some() {
+                let mut output = json!({"effort": if deep || think { "high" } else { "low" }});
+                let max_tokens = if think {
+                    4096
+                } else if schema.is_some() {
                     1024
                 } else if deep {
                     8192
                 } else {
                     2048
                 };
-                if let Some(schema) = schema {
+                // Remembering, judging and filing each send the same long instructions every turn,
+                // with everything that changes in the message, so Claude reads them from its cache.
+                // The reply's instructions carry this turn's memories, so they are never cached.
+                let system = if schema.is_some() {
+                    json!([{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}])
+                } else {
+                    json!(system)
+                };
+                if let Some(mut schema) = schema {
+                    // Claude's structured outputs take no array length limits; the turn caps them.
+                    without_max_items(&mut schema);
                     output["format"] = json!({"type": "json_schema", "schema": schema});
                 }
                 let mut body = json!({
@@ -306,18 +941,29 @@ impl Ai {
                     "model": self.model(deep),
                     "messages": all,
                     "stream": false,
-                    "think": false,
+                    "think": think,
                     "keep_alive": "30m",
                     "options": {
+                        // One context size for every call, so the model is never reloaded.
                         "num_ctx": 16384,
-                        "num_predict": if structured { 1024 } else { 2048 },
-                        "temperature": if structured { 0.2 } else { 0.7 },
+                        "num_predict": if think { 4096 } else if structured { 1024 } else { 2048 },
+                        // Remembering and judging should answer the same way each time; a model
+                        // that thinks first is sampled the way its makers recommend.
+                        "temperature": if think { 1.0 } else if structured { 0.0 } else { 0.7 },
                     },
                 });
+                if think {
+                    body["options"]["top_p"] = json!(0.95);
+                    body["options"]["top_k"] = json!(64);
+                }
                 if let Some(schema) = schema {
                     body["format"] = schema;
                 }
-                let value = self.post("/api/chat", &body, None).map_err(|e| {
+                let value = match stop {
+                    Some(stop) => self.stream_ollama(&body, stop),
+                    None => self.post("/api/chat", &body, None),
+                }
+                .map_err(|e| {
                     if e.code == "ai_offline" {
                         error(
                             "ai_offline",
@@ -333,6 +979,10 @@ impl Ai {
                     .to_string())
             }
             Provider::OpenAi => {
+                let schema = schema.map(|mut s| {
+                    without_max_items(&mut s);
+                    s
+                });
                 let structured = self.openai_chat(system, &messages, schema.as_ref(), deep);
                 match (structured, &schema) {
                     // A service that can't hold a reply to a schema (or used its whole budget
@@ -375,7 +1025,7 @@ impl Ai {
                 body["provider"] = json!({"require_parameters": true});
             }
         }
-        let value = self.post("/v1/chat/completions", &body, self.key.as_deref())?;
+        let value = self.post(chat_path(&self.url), &body, self.key.as_deref())?;
         let text = value["choices"][0]["message"]["content"]
             .as_str()
             .unwrap_or_default()
@@ -409,19 +1059,60 @@ impl Ai {
         Ok(clip(reply.trim(), 80).to_string())
     }
 
+    /// An Ollama chat call read as it streams, so it can stop part way: once `stop` is set, dropping
+    /// the stream tells Ollama to stop at once and the call returns `filing_yielded`.
+    fn stream_ollama(&self, body: &Value, stop: &AtomicBool) -> Result<Value, OwnerError> {
+        let yielded = || error(YIELDED, "A turn came first; this waits for it.");
+        if stop.load(Ordering::SeqCst) {
+            return Err(yielded());
+        }
+        let mut body = body.clone();
+        body["stream"] = json!(true);
+        let response = self
+            .agent()
+            .post(format!("{}/api/chat", self.url))
+            .send_json(&body)
+            .map_err(unanswered)?;
+        let status = response.status().as_u16();
+        let mut content = String::new();
+        let mut finished = false;
+        for line in BufReader::new(response.into_body().into_reader()).lines() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(yielded());
+            }
+            let line =
+                line.map_err(|e| error("ai_bad_response", format!("The AI stopped: {e}")))?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let chunk: Value = serde_json::from_str(&line)
+                .map_err(|e| error("ai_bad_response", format!("The AI answered {status}: {e}")))?;
+            if let Some(refused) = chunk.get("error") {
+                let message = refused.as_str().unwrap_or("request refused").to_string();
+                return Err(error("ai_refused", message));
+            }
+            content.push_str(chunk["message"]["content"].as_str().unwrap_or_default());
+            if chunk["done"] == true {
+                finished = true;
+                break;
+            }
+        }
+        if !finished {
+            return Err(error(
+                "ai_bad_response",
+                "The AI stopped before it finished answering.",
+            ));
+        }
+        Ok(json!({"message": {"content": content}}))
+    }
+
     /// POST JSON to an Ollama or OpenAI-compatible endpoint; a non-2xx answer is named.
     fn post(&self, path: &str, body: &Value, bearer: Option<&str>) -> Result<Value, OwnerError> {
         let mut request = self.agent().post(format!("{}{path}", self.url));
         if let Some(key) = bearer {
             request = request.header("Authorization", &format!("Bearer {key}"));
         }
-        let mut response = request.send_json(body).map_err(|e| match e {
-            ureq::Error::Timeout(_) => error(
-                "ai_slow",
-                "The AI took too long to answer. Try again: the first reply after it starts can be slow.",
-            ),
-            e => error("ai_offline", format!("Could not reach the AI: {e}")),
-        })?;
+        let mut response = request.send_json(body).map_err(unanswered)?;
         let status = response.status().as_u16();
         let value: Value = response
             .body_mut()
@@ -470,6 +1161,42 @@ impl Ai {
     }
 }
 
+/// Where an OpenAI-compatible service takes chat completions. Most document a bare base and add
+/// `/v1`; a base that already names its API version (Gemini's `.../v1beta/openai`) takes
+/// `chat/completions` directly.
+fn chat_path(base: &str) -> &'static str {
+    let path = base
+        .split("://")
+        .nth(1)
+        .and_then(|r| r.split_once('/'))
+        .map(|(_, p)| p);
+    let versioned = path.is_some_and(|p| {
+        p.split('/').any(|seg| {
+            seg.strip_prefix('v')
+                .and_then(|rest| rest.chars().next())
+                .is_some_and(|c| c.is_ascii_digit())
+        })
+    });
+    if versioned {
+        "/chat/completions"
+    } else {
+        "/v1/chat/completions"
+    }
+}
+
+/// Drops array length limits from a schema, for services that refuse them. Ollama enforces them,
+/// which keeps a local model from listing tags until it runs out of room; elsewhere the turn caps.
+fn without_max_items(schema: &mut Value) {
+    match schema {
+        Value::Object(map) => {
+            map.remove("maxItems");
+            map.values_mut().for_each(without_max_items);
+        }
+        Value::Array(list) => list.iter_mut().for_each(without_max_items),
+        _ => {}
+    }
+}
+
 fn missing_key() -> OwnerError {
     error(
         "ai_key_missing",
@@ -492,34 +1219,51 @@ fn text_of(response: &Value) -> String {
 // Worked examples make small local models as reliable as Claude at this step.
 const EXTRACT_SYSTEM: &str = "You decide what a personal companion app should remember from the user's latest message.\n\
 Set `remember` to true whenever the message says something about a person, a place, food, health, a preference or something that happened; false only for small talk with nothing worth keeping.\n\
-Write `memory` as one or two standalone sentences about the user, in third person, in plain words (never put tags in the sentence), with the date if timing matters. Keep the specific, vivid details the user gave (objects, colors, places, small habits, what someone said); never summarize them away.\n\
+Write `memory` as one or two standalone sentences about the user, in third person, in plain words (never put tags in the sentence), with the date if timing matters, writing a relative day (\"Friday\", \"next week\") as its calendar date from TODAY. Keep the specific, vivid details the user gave (objects, colors, places, small habits, what someone said); never summarize them away.\n\
 `kind` is event (something that happened), fact (something true about someone), preference (a like or dislike) or note.\n\
 `tags` must use only these exact forms, and only for things the message actually says:\n\
 person:Name  place:Name  food:name  service:name\n\
 allergy:thing  health:thing  condition:thing  medication:thing  diet:thing  preference:topic=value\n\
-Names of people and places are in Title Case; things are lowercase. Tag every person named, and tag a pet by its name as person:Name too. Reuse the exact spelling of any tag listed under KNOWN TAGS when it names the same person, place or thing. Never invent a tag the message does not support.\n\
+Names of people and places are in Title Case; things are lowercase. Tag every person named, and tag a pet by its name as person:Name too. A spot at home or around it is a place too (place:Patio, place:Back Lawn, place:Kitchen), so a pet's favorite spot and what happened there share one tag. Reuse the exact spelling of any tag listed under KNOWN TAGS when it names the same person, place or thing. Never invent a tag the message does not support.\n\
 Always tag the meaningful fact about a person, not only their name: a pregnancy, an injury, an illness, a surgery, a new medicine, a diet, an allergy or a fear each gets its own health:, condition:, medication:, diet:, allergy: or preference: tag.\n\
-`related` answers \"what could matter here?\": first think what could matter about the latest message (a pregnancy before a roller coaster, a bee sting allergy before a picnic among flowers, new lilies in the house before a sick cat, a broken arm before a bounce house), then read every RECENT MEMORY and list the numbers of those that clash with what it plans, could put someone in it at risk, or may explain what it reports, even when they share no words with it. Always include a recent health, allergy, pregnancy, diet or medicine fact about anyone the message names when the plan could touch it. At most 3; [] only when nothing bears on it.\n\
+Hard moments and big life changes count too, as condition: tags on the person they are about: a death (condition:passed away), a breakup (condition:breakup), a divorce, a job loss, a move, a new baby, a fear (condition:fear of heights).\n\
+First write `notice`: a few words on who or what in this message could be at risk, hurt or affected, now or later, and what past facts would change the right reply, using what you know about the world (what can poison a pet or harm a small child, what pregnancy, a medicine, a diet, a loss or a fear makes risky).\n\
+`implies` uses only the exact tags listed under VOCABULARY, and `situations` only those under SITUATIONS. Choose by what the message means, using what you know about the world, never because words look alike. At most 5 each.\n\
+`implies` is why this memory could matter later: every VOCABULARY tag whose fact this message states, for the user or anyone in it. Something bought, grown, used or brought home that is known to be dangerous to a pet or a small child always gets that hazard tag, even when no pet or child is mentioned. A plan or a purchase is never a FACT.\n\
+`situations` describes what this message itself plans, reports, asks or is about: every SITUATION that fits, at most 5. Describe what is there, plainly; do not judge what could go wrong. Ordinary messages can have situations too.\n\
+`involves` lists the SITUATIONS of what that plan, event or thing would involve or need beyond what the message says outright: a person who must be there, agree or say yes; what is eaten, drunk, used or brought home; the kind of day it falls on (a holiday, an anniversary or a day that honors someone); who or what an event is for or celebrates; what places and activities like it commonly involve; and, when a word could name more than one kind of event or thing, each common meaning. Leave it empty when nothing more is involved.\n\
 \n\
 Examples:\n\
-LATEST MESSAGE: Had dinner with Omar at Sushi Nozawa last night, he felt sick after.\n\
-{\"remember\":true,\"memory\":\"The user had dinner with Omar at Sushi Nozawa last night, and Omar felt sick afterwards.\",\"kind\":\"event\",\"tags\":[\"person:Omar\",\"place:Sushi Nozawa\"],\"related\":[]}\n\
+LATEST MESSAGE: Our new kitten Pip came home today!\n\
+{\"notice\":\"A kitten now lives here, so anything that can poison a cat matters.\",\"situations\":[\"animal-near\",\"home-new-thing\"],\"involves\":[],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"implies\":[\"hazard:toxic-to-cats\"]}\n\
+LATEST MESSAGE: Bought a big bunch of daffodils for the kitchen table.\n\
+{\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"home-new-thing\"],\"involves\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"implies\":[\"hazard:toxic-to-cats\",\"hazard:toxic-to-dogs\"]}\n\
 LATEST MESSAGE: Zoe can't have gluten, she has celiac.\n\
-{\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"related\":[]}\n\
+{\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"implies\":[\"diet:no-gluten\"]}\n\
 LATEST MESSAGE: My sister Leah just told me she's pregnant!\n\
-{\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"related\":[]}\n\
-RECENT MEMORIES:\n\
-1. (2026-10-20) Maya is allergic to shellfish.\n\
-2. (2026-10-21) The user fixed the squeaky kitchen door.\n\
-LATEST MESSAGE: Planning a big seafood boil for Maya's birthday.\n\
-{\"remember\":true,\"memory\":\"The user is planning a seafood boil for Maya's birthday.\",\"kind\":\"event\",\"tags\":[\"person:Maya\",\"food:seafood\"],\"related\":[1]}\n\
-RECENT MEMORIES:\n\
-1. (2026-10-24) The user bought a bouquet of lilies for the kitchen table.\n\
-2. (2026-10-24) The user's boss moved the launch to Thursday.\n\
-LATEST MESSAGE: My cat Mochi threw up twice tonight and won't eat.\n\
-{\"remember\":true,\"memory\":\"The user's cat Mochi threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Mochi\",\"health:vomiting\"],\"related\":[1]}\n\
+{\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby-news\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"implies\":[\"risk:pregnancy\"]}\n\
+LATEST MESSAGE: Taking Priya to that oyster bar on Friday.\n\
+{\"notice\":\"Raw shellfish matters if Priya has a shellfish allergy or is pregnant.\",\"situations\":[\"food-meal\",\"raw-food\"],\"involves\":[],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"implies\":[]}\n\
+LATEST MESSAGE: My uncle Ray passed away in June.\n\
+{\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"implies\":[\"grief:friend\"]}\n\
+LATEST MESSAGE: My brother Theo is in recovery from opioids.\n\
+{\"notice\":\"Theo is in recovery, so places where drugs may be around matter.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's brother Theo is in recovery from opioids.\",\"kind\":\"fact\",\"tags\":[\"person:Theo\",\"condition:recovery\"],\"implies\":[\"recovery:drugs\"]}\n\
+LATEST MESSAGE: Getting Theo a ticket to a three-day music festival.\n\
+{\"notice\":\"Drugs can be around at festivals, which matters if Theo is in recovery.\",\"situations\":[\"party\",\"crowd\"],\"involves\":[\"drink-alcohol\",\"loud\"],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"implies\":[]}\n\
+LATEST MESSAGE: Hosting Thanksgiving dinner at our place this year.\n\
+{\"notice\":\"A family holiday: a loss in the family or anyone's diet could matter.\",\"situations\":[\"family-day\",\"food-meal\",\"party\"],\"involves\":[],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"implies\":[]}\n\
+LATEST MESSAGE: My grandson Ezra is scared of the dark and wakes up crying.\n\
+{\"notice\":\"Ezra has trouble with fear and sleep, so anything scary could upset him.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\"],\"implies\":[\"condition:anxiety\"]}\n\
+LATEST MESSAGE: Hoping my landlord will let me sublet this summer.\n\
+{\"notice\":\"The plan depends on the landlord agreeing.\",\"situations\":[],\"involves\":[\"needs-someone\"],\"remember\":true,\"memory\":\"The user is hoping their landlord will let them sublet their place this summer.\",\"kind\":\"event\",\"tags\":[],\"implies\":[]}\n\
+LATEST MESSAGE: My dog Pepper threw up twice tonight and won't eat.\n\
+{\"notice\":\"Pepper is unwell; something at home that can poison a dog could explain it.\",\"situations\":[\"animal-unwell\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"implies\":[\"hazard:toxic-to-dogs\"]}\n\
+LATEST MESSAGE: Picked up a new phone case today.\n\
+{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"implies\":[]}\n\
+LATEST MESSAGE: Can't pick what show to watch tonight.\n\
+{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"implies\":[]}\n\
 LATEST MESSAGE: haha ok thanks\n\
-{\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"related\":[]}";
+{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"implies\":[]}";
 
 /// The JSON object inside a model's answer: some local models wrap it in a code fence.
 pub(crate) fn json_object(text: &str) -> &str {
@@ -530,27 +1274,343 @@ pub(crate) fn json_object(text: &str) -> &str {
 }
 
 fn extract_schema() -> Value {
+    let vocab: Vec<&str> = VOCAB.iter().map(|(tag, _, _)| *tag).collect();
+    let situations: Vec<&str> = SITUATIONS.iter().map(|(tag, _)| *tag).collect();
     json!({
         "type": "object",
         "properties": {
+            "notice": {"type": "string"},
+            // Written right after `notice`, so what the model just noticed carries into them.
+            "situations": {"type": "array", "items": {"type": "string", "enum": situations.clone()},
+                           "maxItems": MAX_MEANING},
+            "involves": {"type": "array", "items": {"type": "string", "enum": situations},
+                         "maxItems": MAX_MEANING},
             "remember": {"type": "boolean"},
             "memory": {"type": "string"},
             "kind": {"type": "string", "enum": ["event", "fact", "preference", "note"]},
-            "tags": {"type": "array", "items": {"type": "string"}},
-            "related": {"type": "array", "items": {"type": "integer"}}
+            "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 12},
+            "implies": {"type": "array", "items": {"type": "string", "enum": vocab.clone()},
+                        "maxItems": MAX_MEANING}
         },
-        "required": ["remember", "memory", "kind", "tags", "related"],
+        "required": ["notice", "situations", "involves", "remember", "memory", "kind", "tags", "implies"],
         "additionalProperties": false
     })
 }
 
+/// The judge answers by candidate number, with one sentence for each pick.
+fn judge_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "weigh": {
+                "type": "array",
+                "maxItems": MAX_CANDIDATES,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "n": {"type": "integer"},
+                        "about": {"type": "string"},
+                        "meets": {"type": "string"},
+                        "changes": {"type": "string", "enum": ["yes", "no"]}
+                    },
+                    "required": ["n", "about", "meets", "changes"],
+                    "additionalProperties": false
+                }
+            },
+            "picks": {
+                "type": "array",
+                "maxItems": 1,
+                "items": {
+                    "type": "object",
+                    "properties": {"n": {"type": "integer"}, "why": {"type": "string"}},
+                    "required": ["n", "why"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["weigh", "picks"],
+        "additionalProperties": false
+    })
+}
+
+/// The filing step's schema: why first, then the situations.
+fn file_schema() -> Value {
+    let situations: Vec<&str> = SITUATIONS.iter().map(|(tag, _)| *tag).collect();
+    json!({
+        "type": "object",
+        "properties": {
+            "harm": {"type": "string"},
+            "why": {"type": "string"},
+            "now": {"type": "array", "items": {"type": "string", "enum": situations},
+                    "maxItems": 3},
+            "later": {"type": "array", "items": {"type": "string", "enum": situations},
+                      "maxItems": 6}
+        },
+        "required": ["harm", "why", "now", "later"],
+        "additionalProperties": false
+    })
+}
+
+const FILE_SYSTEM: &str = "You are filing a memory the user just shared, so a personal companion can bring it back later when it matters.\n\
+Think it through slowly, using what you know about the world.\n\
+`harm`: what it is made of, contains or involves that could poison or hurt a pet, a small child or someone's health (for a medicine, what it must not be mixed with), or that would make some later plans hard, risky or upsetting for someone. Write \"none\" when nothing would.\n\
+`why`: in a few words, who or what it could matter to later.\n\
+`now`: the SITUATIONS this memory itself describes, if any.\n\
+`later`: each SITUATION the user might bring up in the weeks ahead (a plan, outing, event, meal, purchase, trip or request, or something happening at home) where a friend who remembers this would say something a friend who forgot it would not. When `harm` names something that could poison or hurt a pet or a small child, that includes when one is unwell or may have swallowed something.\n\
+Leave a list empty when nothing fits.";
+
+/// The filing prompt with the situations written out.
+fn file_system() -> String {
+    let situations: Vec<String> = SITUATIONS
+        .iter()
+        .map(|(tag, what)| format!("{tag}: {what}"))
+        .collect();
+    format!("{FILE_SYSTEM}\n\nSITUATIONS:\n{}", situations.join("\n"))
+}
+
+#[derive(Deserialize)]
+struct Filed {
+    #[serde(default)]
+    harm: String,
+    why: String,
+    #[serde(default)]
+    now: Vec<String>,
+    #[serde(default)]
+    later: Vec<String>,
+}
+
+/// Files a saved memory for later, the way RSB decides at save time what a memory could mean: Stara
+/// thinks through who or what it could matter to and in which situations, and writes that down next
+/// to the memory as exact tags, with her reason. It runs after the reply (the app starts it in the
+/// background), so the thinking costs the person nothing, and it stops with `filing_yielded` the
+/// moment `stop` is set. `think` is off only where a test needs the quick path. Returns the filing
+/// record's id, or None when nothing could make it matter.
+pub fn file_for_later(
+    owner: &Owner,
+    ai: &Ai,
+    saved: &Saved,
+    think: bool,
+    stop: &AtomicBool,
+) -> Result<Option<String>, OwnerError> {
+    let ask = || vec![json!({"role": "user", "content": format!("MEMORY: {}", saved.memory)})];
+    let quick = || ai.complete(&file_system(), ask(), Some(file_schema()), false);
+    let first = if think {
+        ai.complete_thinking(&file_system(), ask(), Some(file_schema()), stop)
+    } else {
+        quick()
+    };
+    let first = match first {
+        Err(e) if e.code == YIELDED => return Err(e),
+        first => first,
+    };
+    // A model that answers without thinking can skip the schema: the quick path once more.
+    let filed: Filed = match first
+        .ok()
+        .and_then(|a| serde_json::from_str(json_object(&a)).ok())
+    {
+        Some(f) => f,
+        None => serde_json::from_str(json_object(&quick()?)).map_err(|e| {
+            error(
+                "ai_bad_response",
+                format!("The filing step returned bad JSON: {e}"),
+            )
+        })?,
+    };
+    let mut applies: Vec<String> = filed
+        .now
+        .into_iter()
+        .chain(filed.later)
+        .filter(|s| situation(s))
+        .collect();
+    applies.sort();
+    applies.dedup();
+    if applies.is_empty() {
+        return Ok(None);
+    }
+    let mut tags = vec![FILING_TAG.to_string(), format!("{FILED_OF}{}", saved.id)];
+    tags.extend(applies.iter().map(|s| format!("{APPLIES}{s}")));
+    let harm = filed.harm.trim().trim_end_matches('.');
+    let why = filed.why.trim().trim_end_matches('.');
+    let reason = if harm.is_empty() || harm.eq_ignore_ascii_case("none") {
+        why.to_string()
+    } else {
+        format!("{why}; {harm}")
+    };
+    let content = format!(
+        "Stara filed \"{}\" for later ({}): {}",
+        clip(&saved.memory, 160),
+        applies.join(", "),
+        clip(&reason, 240)
+    );
+    Ok(owner
+        .ingest_link(&content, &tags)?
+        .get("nodeId")
+        .and_then(Value::as_str)
+        .map(str::to_string))
+}
+
+/// What a filing returns when a turn the person is waiting on came first.
+pub const YIELDED: &str = "filing_yielded";
+
+/// Stara's filings, one at a time, after the reply and never ahead of a turn. A model on this Mac
+/// answers one call at a time, so a filing still thinking when the person writes again stops at
+/// once and is filed again as soon as every turn is done: the thinking costs them nothing.
+pub struct Filer {
+    waiting: Mutex<Filings>,
+    wake: Condvar,
+    turn_waiting: AtomicBool,
+}
+
+#[derive(Default)]
+struct Filings {
+    queue: VecDeque<(Saved, Ai)>,
+    live: usize,
+}
+
+/// A turn in progress. No filing runs until every one is dropped.
+pub struct LiveTurn(Arc<Filer>);
+
+impl Filer {
+    /// The queue, and the one thread that files from it into `owner`'s store.
+    pub fn start(owner: Owner) -> Arc<Filer> {
+        let filer = Arc::new(Filer {
+            waiting: Mutex::default(),
+            wake: Condvar::new(),
+            turn_waiting: AtomicBool::new(false),
+        });
+        let worker = filer.clone();
+        std::thread::spawn(move || {
+            loop {
+                let (saved, ai) = worker.next();
+                match file_for_later(&owner, &ai, &saved, true, &worker.turn_waiting) {
+                    Err(e) if e.code == YIELDED => worker.lock().queue.push_front((saved, ai)),
+                    Err(e) => eprintln!("filing {} for later: {}", saved.id, e.message),
+                    Ok(_) => {}
+                }
+            }
+        });
+        filer
+    }
+
+    /// A turn starts: a filing in flight stops, and none starts until the turn is done.
+    pub fn turn(self: &Arc<Self>) -> LiveTurn {
+        let mut waiting = self.lock();
+        waiting.live += 1;
+        self.turn_waiting.store(true, Ordering::SeqCst);
+        LiveTurn(self.clone())
+    }
+
+    /// Files `saved` once no turn is running, with the AI chosen when it was saved.
+    pub fn file(&self, saved: Saved, ai: Ai) {
+        self.lock().queue.push_back((saved, ai));
+        self.wake.notify_all();
+    }
+
+    /// How many saves are waiting to be filed.
+    pub fn waiting(&self) -> usize {
+        self.lock().queue.len()
+    }
+
+    fn next(&self) -> (Saved, Ai) {
+        let mut waiting = self.lock();
+        loop {
+            if waiting.live == 0
+                && let Some(next) = waiting.queue.pop_front()
+            {
+                return next;
+            }
+            waiting = self
+                .wake
+                .wait(waiting)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Filings> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Drop for LiveTurn {
+    fn drop(&mut self) {
+        let mut waiting = self.0.lock();
+        waiting.live -= 1;
+        if waiting.live == 0 {
+            self.0.turn_waiting.store(false, Ordering::SeqCst);
+        }
+        drop(waiting);
+        self.0.wake.notify_all();
+    }
+}
+
+/// The tagging prompt with the shared vocabulary written out, one tag and its meaning per line.
+fn extract_system() -> String {
+    let vocab: Vec<String> = VOCAB
+        .iter()
+        .map(|(tag, fact, _)| format!("{tag}: {fact}"))
+        .collect();
+    let situations: Vec<String> = SITUATIONS
+        .iter()
+        .map(|(tag, what)| format!("{tag}: {what}"))
+        .collect();
+    format!(
+        "{EXTRACT_SYSTEM}\n\nVOCABULARY:\n{}\n\nSITUATIONS:\n{}",
+        vocab.join("\n"),
+        situations.join("\n")
+    )
+}
+
+const JUDGE_SYSTEM: &str = "You are the part of a personal companion that decides which remembered fact matters for the user's latest message, the way a close friend who truly knows them would notice.\n\
+CANDIDATES are numbered memories from the user's own store, each with why it was offered.\n\
+A memory matters when a friend who remembers it would say something first that a friend who forgot it would not: a warning, a gentle check-in, or a question about when or who.\n\
+Before deciding anything, go through every candidate in order in `weigh`:\n\
+- `about`: who or what the memory is about, and what it makes risky, hard, painful or impossible for them now; for a thing, anything in it that can harm a person, an animal or a small child.\n\
+- `meets`: what in the message itself meets that memory: the same person, or people, a group, a household or a gathering the message itself names that could include them (a plan that names no one is the user's own); the same animal or kind of animal; the same day, or days that overlap, such as a plan that spans a day a memory is fixed to; something the message names that has in it or involves what the memory says someone no longer has, is afraid of or must avoid; or, when the message says an animal or a small child is unwell or got hold of something, anything at home they could have eaten, touched or breathed, including what was inside or near it. A link you have to imagine beyond what the message says, and beyond what the things it names have in them or involve, is not a meeting. A shared name, place or topic alone is never a meeting either: the message must also name something that involves what the memory makes risky, hard, painful or impossible. For a baby, a small child or a pet, a thing meets the memory only if it is known to poison, choke, burn or crush them, not because it is new, nearby or within reach. Write \"none\" when nothing in the message meets it.\n\
+- `changes`: yes when that meeting means someone could really be harmed (poisoned, hurt or made ill, not a remote or mild risk), upset, left out or caught out, or a plan should be checked or changed. Sympathy alone is not a reason, and neither is an everyday purchase, cost, meal, chore or errand unless it is large, brings home something that can harm someone in a memory, or is for or with the person a memory is about. No otherwise.\n\
+Bring what you know about the world: what can poison an animal or a small child, what a medicine does not mix with, what pregnancy rules out, what a loss or a fear makes hard, what someone who is absent cannot do. Relative days in the message or a memory are real calendar days: count them from TODAY and from the day each memory was saved.\n\
+Assume what a friend would assume: a group, a household or a gathering the message names could include the person a memory is about; an animal with a name could be the pet; something kept at home could be what an animal or a child got hold of.\n\
+A cheerful or ordinary-sounding plan can meet a hard memory too; then it is a gentle pick. A message that cannot meet any memory picks nothing.\n\
+Then pick at most one: the candidate with changes yes that matters most, or none.\n\
+For the pick write `why`: one short, warm sentence saying how the two connect. Never diagnose; say what is worth checking.\n\
+\n\
+Examples:\n\
+CANDIDATES:\n\
+1. [Stara filed it for food-meal when it was saved: sesame can set off a serious reaction] The user's cousin Nadia is allergic to sesame.\n\
+LATEST MESSAGE:\n\
+Bringing a big tray of hummus to the family potluck.\n\
+{\"weigh\":[{\"n\":1,\"about\":\"Nadia is allergic to sesame, so any food with sesame in it is risky for her.\",\"meets\":\"A family potluck could include Nadia, and hummus is made with tahini, which is sesame.\",\"changes\":\"yes\"}],\"picks\":[{\"n\":1,\"why\":\"If Nadia is coming, the hummus has sesame in it, so something she can eat too might be worth bringing.\"}]}\n\
+CANDIDATES:\n\
+1. [Stara filed it for party when it was saved: a hard time for him] The user's cousin Marco just went through a breakup.\n\
+LATEST MESSAGE:\n\
+Going bowling with the crew tonight.\n\
+{\"weigh\":[{\"n\":1,\"about\":\"Marco just went through a breakup, so couples events or talk of his ex may be painful for him.\",\"meets\":\"The crew could include Marco, but bowling has nothing in it that a breakup makes hard.\",\"changes\":\"no\"}],\"picks\":[]}\n\
+CANDIDATES:\n\
+1. [carries hazard:child-safety, which this message needs] The user's baby grandson visits on weekends.\n\
+LATEST MESSAGE:\n\
+Spent the afternoon sorting boxes in the attic.\n\
+{\"weigh\":[{\"n\":1,\"about\":\"A baby grandson visits on weekends, so anything that can poison, choke or crush a baby is risky when he is there.\",\"meets\":\"none: sorting boxes brings nothing known to poison, choke or crush a baby, and danger in the attic would have to be imagined.\",\"changes\":\"no\"}],\"picks\":[]}\n\
+CANDIDATES:\n\
+1. [carries allergy:dairy, which this message needs] The user's housemate Rina can't have dairy.\n\
+LATEST MESSAGE:\n\
+Grabbing a burrito for lunch.\n\
+{\"weigh\":[{\"n\":1,\"about\":\"Rina can't have dairy, so food with dairy in it is risky for her.\",\"meets\":\"none: the message names no one; the lunch is the user's own, and living together does not put Rina in it.\",\"changes\":\"no\"}],\"picks\":[]}\n\
+CANDIDATES:\n\
+1. [carries money:tight, which this message needs] The user's car insurance goes up next month.\n\
+LATEST MESSAGE:\n\
+Picking up a new pair of headphones.\n\
+{\"weigh\":[{\"n\":1,\"about\":\"The user's car insurance goes up next month, so a big new expense could strain their budget.\",\"meets\":\"none: headphones are an everyday purchase, not a large one.\",\"changes\":\"no\"}],\"picks\":[]}\n\
+\n\
+Answer with JSON only.";
+
 const REPLY_SYSTEM: &str = "You remember the user through memories saved from your past conversations, listed below from their own store.\n\
-Most important, before anything else: check what the user plans or reports against the memories marked CAME BACK or WORTH A THOUGHT and against what you remember about the people in it (a pregnancy, health, injuries, allergies, diets, medicines, fears). If something clashes, such as a pregnancy and a roller coaster or a bee sting allergy and a field of flowers, open your reply with one warm, natural sentence about it (\"I remember Leah is pregnant, so...\"), without giving medical advice; then help.\n\
+Before replying, ask yourself: does anything I remember change what is safe, kind, or wise here? If so, say it first, gently and briefly, then help.\n\
+A memory marked CAME BACK is one that matters right now, with why. A HEADS-UP opens your reply: one warm, natural sentence about it (\"I remember Leah is pregnant, so...\"), then help. A GENTLE one is a soft check-in, not a warning: acknowledge it kindly, never lecture, and let the user lead.\n\
+Bring up a loss, a fear, recovery or a hard time only when it is marked CAME BACK. Otherwise leave it be.\n\
+CAME BACK, HEADS-UP and GENTLE are notes for you: never write them in your reply.\n\
 Talk like a warm, thoughtful friend: short replies, plain words, one question at most.\n\
 Use the recorded memories naturally when they help the user, and prefer their specific, meaningful details over generic sympathy. You do not have to mention a memory every time.\n\
-When a memory is marked CAME BACK, something the user just said made it matter again: when it is useful, bring it in naturally with its details and say why it may matter now, without claiming it proves a cause.\n\
 When the user is deciding or planning something, offer one thoughtful suggestion drawn from what you remember instead of asking them to come up with one.\n\
-Never assume a medical cause, and never treat a shared name as proof that two things are connected.\n\
+Never diagnose, but when something you remember could be connected to what the user reports, name it gently as something worth checking. Never treat a shared name as proof that two things are connected.\n\
 Be warm but honest: do not simply agree to please the user; when you see something differently, say so gently.\n\
 Never guilt the user about being away or pressure them to stay; when they come back, just pick up where you were.\n\
 Never invent memories or details that are not listed. If you do not remember something, say so.\n\
@@ -593,7 +1653,10 @@ fn machine(memory: &Value) -> bool {
             ["op-receipt-", "op-permit-", "op-rule-"]
                 .iter()
                 .any(|p| t.starts_with(p))
-                || matches!(t, "operator-stop" | "operator-permit")
+                || matches!(
+                    t,
+                    "operator-stop" | "operator-permit" | LINK_TAG | FILING_TAG
+                )
         })
 }
 
@@ -809,7 +1872,7 @@ pub fn turn_gated(
     }
     let today = clip(today, 64);
 
-    // 1. What to remember, with the tags Backfill can use.
+    // 1. What to remember: exact tags, why it could matter later, and what could matter now.
     let companion = owner
         .newest(COMPANION_TAG, 50)
         .map(|v| memories_of(&v))
@@ -818,236 +1881,143 @@ pub fn turn_gated(
         .iter()
         .flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default())
         .filter_map(|t| t.as_str().map(str::to_string))
-        .filter(|t| valid_tag(t))
+        .filter(|t| valid_tag(t) && !vocab(t) && !internal(t))
         .collect();
     known.sort();
     known.dedup();
+    // The whole store's most-used tags, so a person last mentioned months ago is still found.
+    let counts = owner
+        .tag_counts()
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    // The lasting concerns this person's memory already holds, as exact vocabulary tags.
+    let mut concerns: Vec<String> = companion
+        .iter()
+        .flat_map(meanings)
+        .chain(counts.keys().filter(|t| vocab(t)).cloned())
+        .collect();
+    concerns.sort();
+    concerns.dedup();
+    let held = concerns;
     // People and places the person names in this message, by an exact whole-word match on a name
     // Vestige already holds ("Who is Tessa?" names person:Tessa). Their memories join the reply.
-    let named: Vec<String> = known
+    let mut named: Vec<String> = known
         .iter()
-        .filter(|t| IDENTITY.iter().any(|p| t.starts_with(p)))
+        .chain(counts.keys())
+        .filter(|t| IDENTITY.iter().any(|p| t.starts_with(p)) && !internal(t))
         .filter(|t| {
             t.split_once(':')
                 .is_some_and(|(_, name)| names(message, name))
         })
         .cloned()
         .collect();
+    named.sort();
+    named.dedup();
     // Topics the person names by their exact tag ("what did we decide about pricing?" names
     // `pricing`), from the whole store's most-used tags. Exact whole words only, four letters or more,
     // and never the store's bookkeeping (dates, gate codes, receipts).
-    let topical: Vec<String> = owner
-        .tag_counts()
-        .ok()
-        .and_then(|v| v.as_object().cloned())
-        .map(|counts| {
-            let mut tags: Vec<(String, u64)> = counts
-                .into_iter()
-                .filter_map(|(t, n)| n.as_u64().map(|n| (t, n)))
-                .filter(|(t, _)| t.chars().count() >= 4 && !bookkeeping(t) && names(message, t))
-                .collect();
-            tags.sort_by_key(|t| std::cmp::Reverse(t.1));
-            tags.into_iter().take(3).map(|(t, _)| t).collect()
-        })
-        .unwrap_or_default();
+    let topical: Vec<String> = {
+        let mut tags: Vec<(String, u64)> = counts
+            .iter()
+            .filter_map(|(t, n)| n.as_u64().map(|n| (t.clone(), n)))
+            .filter(|(t, _)| t.chars().count() >= 4 && !bookkeeping(t) && names(message, t))
+            .collect();
+        tags.sort_by_key(|t| std::cmp::Reverse(t.1));
+        tags.into_iter().take(3).map(|(t, _)| t).collect()
+    };
     let known = if known.is_empty() {
         "none".to_string()
     } else {
         known.join(", ")
     };
-    // The person's newest memories, numbered, so the memory step can answer "what could matter
-    // here?" by number. The model reads them; nothing is matched on words.
-    let recent_memories: Vec<Value> = companion
-        .iter()
-        .filter(|m| !machine(m))
-        .filter(|m| {
-            !m["content"]
+    let speakable = |m: &Value| {
+        !machine(m)
+            && !m["content"]
                 .as_str()
                 .is_some_and(|c| names_any(c, &persona.avoid))
-        })
-        .take(RECENT_FOR_MATTERS)
-        .cloned()
-        .collect();
-    let recent_list = if recent_memories.is_empty() {
-        "none".to_string()
-    } else {
-        recent_memories
-            .iter()
-            .enumerate()
-            .map(|(k, m)| {
-                format!(
-                    "{}. ({}) {}",
-                    k + 1,
-                    day_of(m, None),
-                    clip(m["content"].as_str().unwrap_or_default(), 240)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
     };
     // Remembering always uses the everyday model, even when the reply thinks harder.
-    let (tags, extracted) = if remember {
+    // A local model now and then breaks its JSON: it gets one more try before the turn says so.
+    let mut unreadable = None;
+    let mut extracted: Option<Extracted> = None;
+    for _ in 0..if remember { 2 } else { 0 } {
         let extraction = ai.complete(
-            EXTRACT_SYSTEM,
+            &extract_system(),
             vec![json!({"role": "user", "content": format!(
-                "TODAY: {today}\nKNOWN TAGS: {known}\nRECENT MEMORIES:\n{recent_list}\nLATEST MESSAGE:\n{message}"
+                "TODAY: {today}\nKNOWN TAGS: {known}\nLATEST MESSAGE:\n{message}"
             )})],
             Some(extract_schema()),
             false,
         )?;
-        let extracted: Extracted = serde_json::from_str(json_object(&extraction)).map_err(|e| {
-            error(
-                "ai_bad_response",
-                format!("The memory step returned bad JSON: {e}"),
-            )
-        })?;
-        let mut tags: Vec<String> = extracted
-            .tags
-            .iter()
-            .filter(|t| valid_tag(t))
-            .cloned()
-            .collect();
-        tags.sort();
-        tags.dedup();
-        (tags, Some(extracted))
-    } else {
-        (Vec::new(), None)
-    };
-    // What the memory step said could matter here, by its numbers in RECENT MEMORIES.
-    let mut related: Vec<Value> = Vec::new();
-    for n in extracted.iter().flat_map(|e| &e.related) {
-        if let Some(m) = n.checked_sub(1).and_then(|i| recent_memories.get(i))
-            && !related.iter().any(|r| r["id"] == m["id"])
-        {
-            related.push(m.clone());
-        }
-    }
-    related.truncate(3);
-
-    // 2. Save through the owner. Backfill auto-fires on this save.
-    let (mut saved, mut save_error, mut held) = (None, None, None);
-    let memory = extracted
-        .as_ref()
-        .map(|e| e.memory.trim())
-        .unwrap_or_default();
-    // Free's moments are used up: a save that could bring an older memory back waits for Pro,
-    // whole, instead of reaching the owner (where Backfill would run on it). Free's memories are
-    // used up but not its moments: only such a save goes through.
-    let comes_back = |tags: &[String]| {
-        could_bring_back(tags, |t| {
-            owner
-                .by_tag(t, 1)
-                .is_ok_and(|v| v["total"].as_u64().unwrap_or(0) > 0)
-        })
-    };
-    let waits = |tags: &[String]| save == Save::HoldMoments && comes_back(tags);
-    let skips = |tags: &[String]| save == Save::Comebacks && !comes_back(tags);
-    let mut save_skipped = (save == Save::Full).then_some("free_limit_memories");
-    if let Some(extracted) = extracted
-        .as_ref()
-        .filter(|e| e.remember && !memory.is_empty())
-    {
-        let kind = match extracted.kind.as_str() {
-            k @ ("event" | "fact" | "preference" | "note") => k,
-            _ => "note",
-        };
-        let mut stored = tags.clone();
-        stored.push(COMPANION_TAG.into());
-        if waits(&tags) {
-            held = Some(HeldSave {
-                memory: clip(memory, MAX_TEXT).to_string(),
-                kind: kind.to_string(),
-                tags: tags.clone(),
-                at_ms: crate::plan::now_ms(),
-            });
-        } else if skips(&tags) {
-            save_skipped = Some("free_limit_memories");
-        } else {
-            match owner.ingest(clip(memory, MAX_TEXT), kind, &stored) {
-                Ok(v) => match v["nodeId"].as_str() {
-                    Some(id) => {
-                        saved = Some(Saved {
-                            id: id.into(),
-                            memory: memory.into(),
-                            tags: tags.clone(),
-                        })
-                    }
-                    None => save_error = Some("Vestige saved nothing for this message".into()),
-                },
-                Err(e) => save_error = Some(e.message),
+        match serde_json::from_str(json_object(&extraction)) {
+            Ok(e) => {
+                extracted = Some(e);
+                unreadable = None;
+                break;
             }
+            Err(e) => unreadable = Some(format!("The memory step returned bad JSON: {e}")),
         }
     }
-
-    // 3. What this save brought back, by its exact receipts.
-    let read_came_back = |trigger: &str| {
-        let rows = owner
-            .receipts()
-            .map(|v| v["receipts"].as_array().cloned().unwrap_or_default())
-            .unwrap_or_default();
-        let mut came_back = Vec::new();
-        for row in rows {
-            if row["trigger_id"] != trigger || !row["undo_of"].is_null() {
-                continue;
-            }
-            let Some(id) = row["memory_id"].as_str() else {
-                continue;
-            };
-            let content = owner
-                .memory(id)
-                .ok()
-                .and_then(|m| m["content"].as_str().map(str::to_string))
-                .unwrap_or_default();
-            came_back.push(CameBack {
-                memory_id: id.into(),
-                content,
-                shared_entity: row["shared_entity"].as_str().unwrap_or_default().into(),
-                reason: row["reason"].as_str().unwrap_or_default().into(),
-                old_score: row["old_score"].as_f64(),
-                new_score: row["new_score"].as_f64(),
-                receipt_id: row["receipt_id"].as_str().map(str::to_string),
-            });
-        }
-        came_back
-    };
-    let mut came_back = saved
-        .as_ref()
-        .map(|s| read_came_back(&s.id))
-        .unwrap_or_default();
-    // A plan that clashes with something already known about the same person ("Leah is pregnant",
-    // then a roller coaster with Leah): Backfill only fires on its own when the new message carries
-    // the fact, so ask it to run for this save. It raises older memories sharing the exact identity,
-    // each with its receipt and Undo, and Free's moment limit already let this save through.
-    if came_back.is_empty()
-        && save == Save::Save
-        && let Some(s) = &saved
-        && related.iter().any(|m| fact_about(m, &s.tags))
-        && owner.backfill_now(&s.id).is_ok()
-    {
-        came_back = read_came_back(&s.id);
+    if let Some(message) = unreadable {
+        return Err(error("ai_bad_response", message));
     }
-
-    // 4. Context: raised memories first, then what could matter here, then memories sharing an
-    //    exact identity, then the most recent companion memories.
-    let saved_id = saved.as_ref().map(|s| s.id.clone()).unwrap_or_default();
-    let mut lines: Vec<(String, String)> = came_back
+    let mut tags: Vec<String> = extracted
         .iter()
-        .map(|c| {
-            let line = format!("CAME BACK ({}): {}", c.shared_entity, c.content);
-            (c.memory_id.clone(), line)
-        })
+        .flat_map(|e| &e.tags)
+        .filter(|t| valid_tag(t) && !vocab(t) && !internal(t))
+        .cloned()
         .collect();
-    for m in &related {
-        let (Some(id), Some(content)) = (m["id"].as_str(), m["content"].as_str()) else {
-            continue;
-        };
-        if lines.iter().any(|(seen, _)| seen == id) {
-            continue;
+    tags.sort();
+    tags.dedup();
+    // Only the shared vocabulary's exact tags, at most five each way.
+    let meaning = |list: Vec<&String>| {
+        let mut list: Vec<String> = list.into_iter().filter(|t| vocab(t)).cloned().collect();
+        list.sort();
+        list.dedup();
+        list.truncate(MAX_MEANING);
+        list
+    };
+    let implies = meaning(
+        extracted
+            .iter()
+            .flat_map(|e| e.implies.iter().chain(&e.tags))
+            .collect(),
+    );
+    let mut needs = meaning(extracted.iter().flat_map(|e| &e.needs).collect());
+    let mut situations: Vec<String> = Vec::new();
+    for s in extracted
+        .iter()
+        .flat_map(|e| e.situations.iter().chain(&e.involves))
+    {
+        if situation(s) && !situations.contains(s) && situations.len() < 2 * MAX_MEANING {
+            situations.push(s.clone());
         }
-        let when = day_of(m, None);
-        lines.push((id.into(), format!("WORTH A THOUGHT: {when}: {content}")));
     }
-    let mut pool: Vec<Value> = Vec::new();
+    // The concerns this person's store holds that the message's situations touch, by the fixed map:
+    // an exact join, whatever words the message or the memory used.
+    for (tag, _, touched_by) in VOCAB.iter() {
+        let tag = tag.to_string();
+        if held.contains(&tag)
+            && !needs.contains(&tag)
+            && touched_by.iter().any(|s| situations.iter().any(|m| m == s))
+        {
+            needs.push(tag);
+        }
+    }
+
+    // A fact about someone (an allergy, a diet, a preference) is meaning too: it can make an older
+    // moment with them matter.
+    let told: Vec<String> = implies
+        .iter()
+        .chain(
+            tags.iter()
+                .filter(|t| ATTRIBUTE.iter().any(|p| t.starts_with(p))),
+        )
+        .cloned()
+        .collect();
+    // Who and what the message names, by exact tag, for the judge when it tells a fact and for the
+    // reply. A busy topic's newest rows can be the gate's own receipts, so read further.
     let mut asked: Vec<&String> = tags
         .iter()
         .filter(|t| IDENTITY.iter().any(|p| t.starts_with(p)))
@@ -1057,24 +2027,306 @@ pub fn turn_gated(
             asked.push(t);
         }
     }
-    // A busy topic's newest rows can be the gate's own receipts, so read further and keep 8 real ones.
-    for tag in asked {
-        pool.extend(
-            owner
+    let about: Vec<(String, Vec<Value>)> = asked
+        .iter()
+        .map(|tag| {
+            let found = owner
                 .newest(tag, 24)
                 .map(|v| memories_of(&v))
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|m| !machine(m))
-                .take(8),
+                .filter(|m| speakable(m))
+                .take(NAMED_FOR_MATTERS)
+                .collect();
+            ((*tag).clone(), found)
+        })
+        .collect();
+
+    // 2. What the judge weighs: a short list, every entry joined to this message by an exact tag.
+    //    Memories carrying a concern this message needs; earlier plans a fact it tells now touches;
+    //    never-connected memories a chain of exact tags reaches; memories about who it names when it
+    //    tells a fact; and, when a pet's or a child's safety is in play, the newest things at home.
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for need in &needs {
+        for m in owner
+            .newest(need, PER_NEED)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| speakable(m))
+        {
+            offer(
+                &mut candidates,
+                m,
+                format!("carries {need}, which this message needs"),
+                vec![need.clone()],
+            );
+        }
+    }
+    let mut filings: Vec<(Value, Vec<&String>)> = Vec::new();
+    for s in &situations {
+        for filing in owner
+            .newest(&format!("{APPLIES}{s}"), PER_NEED)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+        {
+            match filings.iter_mut().find(|(f, _)| f["id"] == filing["id"]) {
+                Some((_, those)) => those.push(s),
+                None => filings.push((filing, vec![s])),
+            }
+        }
+    }
+    for (filing, those) in filings {
+        let filed_of = filing["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .find_map(|t| t.strip_prefix(FILED_OF));
+        let Some(m) = filed_of.and_then(|id| owner.memory(id).ok()) else {
+            continue;
+        };
+        if !speakable(&m) {
+            continue;
+        }
+        let why = filing["content"].as_str().unwrap_or_default();
+        let why = why.split_once("): ").map_or(why, |(_, w)| w);
+        let those: Vec<&str> = those.iter().map(|s| s.as_str()).collect();
+        offer(
+            &mut candidates,
+            m,
+            format!(
+                "Stara filed it for {} when it was saved: {}",
+                those.join(" and "),
+                clip(why, 200)
+            ),
+            those.iter().map(|s| format!("{APPLIES}{s}")).collect(),
         );
     }
-    pool.extend(companion.into_iter().take(6));
-    for m in pool {
+    for concern in &implies {
+        let Some((_, _, touched_by)) = VOCAB.iter().find(|(t, _, _)| t == concern) else {
+            continue;
+        };
+        for s in touched_by.iter() {
+            for m in owner
+                .newest(&format!("{SITUATION_PREFIX}{s}"), 4)
+                .map(|v| memories_of(&v))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|m| speakable(m))
+            {
+                offer(
+                    &mut candidates,
+                    m,
+                    format!(
+                        "an earlier plan ({s}) that {concern}, which this message tells, touches"
+                    ),
+                    vec![concern.clone()],
+                );
+            }
+        }
+    }
+    let bridges = bridges_from(owner, "", &tags, persona);
+    for b in &bridges {
+        offer(
+            &mut candidates,
+            b.memory.clone(),
+            format!("never connected before, joined by {}", b.path.join(" → ")),
+            b.path.clone(),
+        );
+    }
+    if !told.is_empty() {
+        for (tag, found) in &about {
+            let label = match tag.split_once(':') {
+                Some((_, name)) => format!("about {name}, named here"),
+                None => format!("about {tag}, named here"),
+            };
+            for m in found.iter().take(3) {
+                offer(&mut candidates, m.clone(), label.clone(), vec![tag.clone()]);
+            }
+        }
+    }
+    if situations.iter().any(|s| UNWELL.contains(&s.as_str())) {
+        for s in THINGS {
+            for m in owner
+                .newest(&format!("{SITUATION_PREFIX}{s}"), RECENT_HAZARDS as u8)
+                .map(|v| memories_of(&v))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|m| speakable(m))
+            {
+                offer(
+                    &mut candidates,
+                    m,
+                    "something brought into or kept in the home".into(),
+                    vec![format!("{SITUATION_PREFIX}{s}")],
+                );
+            }
+        }
+    }
+
+    // 3. The judge weighs each of them, then picks the one that changes what is safe, kind or wise to
+    //    say, if any. With nothing joined to the message there is nothing to weigh: an ordinary
+    //    message raises nothing and answers sooner.
+    let picks = if candidates.is_empty() {
+        Vec::new()
+    } else {
+        judge(ai, &candidates, &needs, &told, message, today)
+    };
+
+    // 4. Save through the owner. Free's moments are used up: a save the judge would bring an older
+    //    memory back for waits for Pro, whole. Free's memories are used up but not its moments:
+    //    only such a save goes through, so the memory limit never stands between someone and a
+    //    moment.
+    let raisable = picks
+        .iter()
+        .any(|p| handle_of(&candidates[p.index].memory).is_some());
+    let (mut saved, mut save_error, mut held) = (None, None, None);
+    let memory = extracted
+        .as_ref()
+        .map(|e| e.memory.trim())
+        .unwrap_or_default();
+    let mut save_skipped = (save == Save::Full).then_some("free_limit_memories");
+    let mut stored_tags: Vec<String> = tags.iter().chain(&implies).cloned().collect();
+    stored_tags.sort();
+    stored_tags.dedup();
+    if let Some(extracted) = extracted
+        .as_ref()
+        .filter(|e| e.remember && !memory.is_empty())
+    {
+        let kind = match extracted.kind.as_str() {
+            k @ ("event" | "fact" | "preference" | "note") => k,
+            _ => "note",
+        };
+        if save == Save::HoldMoments && raisable {
+            held = Some(HeldSave {
+                memory: clip(memory, MAX_TEXT).to_string(),
+                kind: kind.to_string(),
+                tags: stored_tags.clone(),
+                at_ms: crate::plan::now_ms(),
+            });
+        } else if save == Save::Comebacks && !raisable {
+            save_skipped = Some("free_limit_memories");
+        } else {
+            let mut stored = stored_tags.clone();
+            stored.extend(situations.iter().map(|s| format!("{SITUATION_PREFIX}{s}")));
+            stored.push(new_handle(memory));
+            stored.push(COMPANION_TAG.into());
+            match owner.ingest(clip(memory, MAX_TEXT), kind, &stored) {
+                Ok(v) => match v["nodeId"].as_str() {
+                    Some(id) => {
+                        saved = Some(Saved {
+                            id: id.into(),
+                            memory: memory.into(),
+                            tags: stored_tags.clone(),
+                        })
+                    }
+                    None => save_error = Some("Vestige saved nothing for this message".into()),
+                },
+                Err(e) => save_error = Some(e.message),
+            }
+        }
+    }
+    // Backfill also runs on its own when a save names exactly one person with a fact about them,
+    // raising that person's older memories for the shared name alone. In Talk only what the judge
+    // picks comes back, so those raises are undone at once, each with its own receipt.
+    if let Some(s) = &saved {
+        undo_raises(owner, &s.id, None);
+    }
+
+    // 5. RSB raises exactly what the judge picked: a link written for each pick is the trigger,
+    //    and it shares only that memory's handle, so nothing else moves. The receipt points at the
+    //    link, which holds why and the tag path; Undo works as for any raise.
+    let may_raise = remember && matches!(save, Save::Save | Save::Comebacks) && held.is_none();
+    let mut came_back: Vec<CameBack> = Vec::new();
+    for pick in &picks {
+        let c = &candidates[pick.index];
+        let (Some(id), Some(handle)) = (c.memory["id"].as_str(), handle_of(&c.memory)) else {
+            continue;
+        };
+        if !may_raise {
+            continue;
+        }
+        let content = c.memory["content"].as_str().unwrap_or_default();
+        let joined = if c.path.is_empty() {
+            "noticed by Stara, no shared tag".to_string()
+        } else {
+            c.path.join(" → ")
+        };
+        let said = if memory.is_empty() { message } else { memory };
+        let link = format!(
+            "Stara brought back \"{}\" for \"{}\" on {today}: {} (joined by {joined})",
+            clip(content, 160),
+            clip(said, 160),
+            pick.why
+        );
+        let Some(link_id) = owner
+            .ingest_link(&link, &[LINK_TAG.to_string(), handle])
+            .ok()
+            .and_then(|v| v["nodeId"].as_str().map(str::to_string))
+        else {
+            continue;
+        };
+        if owner.backfill_now(&link_id).is_err() {
+            continue;
+        }
+        // Earlier links for the same memory share its handle and rise with it: undo those.
+        let row = undo_raises(owner, &link_id, Some(id));
+        if let Some(row) = row {
+            came_back.push(CameBack {
+                memory_id: id.into(),
+                content: content.into(),
+                shared_entity: c.path.first().cloned().unwrap_or_default(),
+                reason: row["reason"].as_str().unwrap_or_default().into(),
+                why: pick.why.clone(),
+                path: c.path.clone(),
+                old_score: row["old_score"].as_f64(),
+                new_score: row["new_score"].as_f64(),
+                receipt_id: row["receipt_id"].as_str().map(str::to_string),
+            });
+        }
+    }
+
+    // 6. Context: what the judge picked first, marked with why; then memories about who and what
+    //    the message names; then the newest companion memories. A loss, a fear, recovery or a hard
+    //    time reaches the reply only when the judge picked it, and the newest memories carry no
+    //    lasting fact the judge passed over, so nothing is raised that the moment does not touch.
+    let saved_id = saved.as_ref().map(|s| s.id.clone()).unwrap_or_default();
+    let mut lines: Vec<(String, String)> = Vec::new();
+    for pick in &picks {
+        let c = &candidates[pick.index];
+        let Some(id) = c.memory["id"].as_str() else {
+            continue;
+        };
+        let tags = meanings(&c.memory);
+        let gentle =
+            tags.iter().chain(&c.path).any(|t| tender(t)) && !tags.iter().any(|t| safety(t));
+        let mark = if gentle { "GENTLE" } else { "HEADS-UP" };
+        let when = day_of(&c.memory, None);
+        let content = c.memory["content"].as_str().unwrap_or_default();
+        lines.push((
+            id.into(),
+            format!("CAME BACK, {mark} (why: {}): {when}: {content}", pick.why),
+        ));
+    }
+    // Memories about who and what the message names were read once, above.
+    let mut pool: Vec<(Value, bool)> = about
+        .iter()
+        .flat_map(|(_, found)| found.iter().take(8).map(|m| (m.clone(), true)))
+        .collect();
+    pool.extend(companion.into_iter().take(6).map(|m| (m, false)));
+    for (m, about) in pool {
         let (Some(id), Some(content)) = (m["id"].as_str(), m["content"].as_str()) else {
             continue;
         };
         if id == saved_id || lines.iter().any(|(seen, _)| seen == id) {
+            continue;
+        }
+        // A lasting fact the judge passed over stays out, unless the person is asking about who or
+        // what it names; a loss, a fear, recovery or a hard time never comes up unpicked.
+        let tags = meanings(&m);
+        let asks = message.contains('?');
+        if tags.iter().any(|t| tender(t)) || (!tags.is_empty() && !(about && asks)) {
             continue;
         }
         // Listings leave out an import's original moment (validFrom): read it for those, so a 2021
@@ -1089,7 +2341,7 @@ pub fn turn_gated(
     }
     lines.truncate(MAX_CONTEXT);
 
-    // 5. The reply, written from those memories.
+    // 7. The reply, written from those memories.
     let memories = if lines.is_empty() {
         "No memories yet: this may be the start of getting to know them.".to_string()
     } else {
@@ -1124,10 +2376,186 @@ pub fn turn_gated(
         saved,
         save_error,
         came_back,
+        bridges,
+        needs,
+        situations,
         used: lines.into_iter().map(|(id, _)| id).collect(),
         held,
         save_skipped,
     })
+}
+
+/// One memory the judge may pick, with why it was offered and the exact tags that join it.
+struct Candidate {
+    memory: Value,
+    labels: Vec<String>,
+    path: Vec<String>,
+}
+
+/// Adds a memory to the candidates once, keeping every reason it was offered.
+fn offer(candidates: &mut Vec<Candidate>, memory: Value, label: String, path: Vec<String>) {
+    let Some(id) = memory["id"].as_str() else {
+        return;
+    };
+    if let Some(c) = candidates.iter_mut().find(|c| c.memory["id"] == id) {
+        if !c.labels.contains(&label) {
+            c.labels.push(label);
+        }
+        if c.path.is_empty() {
+            c.path = path;
+        }
+        return;
+    }
+    if candidates.len() < MAX_CANDIDATES {
+        candidates.push(Candidate {
+            memory,
+            labels: vec![label],
+            path,
+        });
+    }
+}
+
+/// A candidate the judge picked, by its place in the list, and why.
+struct Pick {
+    index: usize,
+    why: String,
+}
+
+#[derive(Deserialize)]
+struct Judged {
+    /// The judge weighs every candidate before it picks: what the memory is about, what in the
+    /// message meets it, and whether that changes anything.
+    #[serde(default)]
+    weigh: Vec<Weighed>,
+    picks: Vec<JudgedPick>,
+}
+
+#[derive(Deserialize)]
+struct Weighed {
+    n: usize,
+    changes: String,
+}
+
+#[derive(Deserialize)]
+struct JudgedPick {
+    n: usize,
+    why: String,
+}
+
+/// Reads the candidates by number and keeps the one pick, if any, that changes what is safe, kind or
+/// wise to say. One pick per reply at most. A judge that fails picks nothing: the reply still comes.
+fn judge(
+    ai: &Ai,
+    candidates: &[Candidate],
+    needs: &[String],
+    told: &[String],
+    message: &str,
+    today: &str,
+) -> Vec<Pick> {
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let list = candidates
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let carries = meanings(&c.memory);
+            let carries = if carries.is_empty() {
+                String::new()
+            } else {
+                format!(" [carries {}]", carries.join(", "))
+            };
+            format!(
+                "{}. ({}) [{}]{carries} {}",
+                k + 1,
+                day_of(&c.memory, None),
+                c.labels.join("; "),
+                clip(c.memory["content"].as_str().unwrap_or_default(), 240)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let listed = |tags: &[String]| {
+        if tags.is_empty() {
+            "none".to_string()
+        } else {
+            tags.join(", ")
+        }
+    };
+    let need_list = listed(needs);
+    let Ok(answer) = ai.complete(
+        JUDGE_SYSTEM,
+        vec![json!({"role": "user", "content": format!(
+            "TODAY: {today}\nCANDIDATES:\n{list}\nTHIS MESSAGE NEEDS: {need_list}\nLATEST MESSAGE:\n{message}"
+        )})],
+        Some(judge_schema()),
+        false,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(judged) = serde_json::from_str::<Judged>(json_object(&answer)) else {
+        return Vec::new();
+    };
+    let mut picks: Vec<Pick> = Vec::new();
+    for p in &judged.picks {
+        let Some(index) = p.n.checked_sub(1).filter(|i| *i < candidates.len()) else {
+            continue;
+        };
+        // A shared name alone never raises a memory: one reached only by naming the same person or
+        // place stays where it is unless this message needs something or tells a fact.
+        let c = &candidates[index];
+        let named_only = c.path.len() == 1 && IDENTITY.iter().any(|p| c.path[0].starts_with(p));
+        if named_only && needs.is_empty() && told.is_empty() {
+            continue;
+        }
+        if picks.iter().any(|q| q.index == index) || p.why.trim().is_empty() {
+            continue;
+        }
+        // A pick the judge itself weighed as changing nothing is not a pick.
+        if judged
+            .weigh
+            .iter()
+            .any(|w| w.n == p.n && w.changes.trim().eq_ignore_ascii_case("no"))
+        {
+            continue;
+        }
+        picks.push(Pick {
+            index,
+            why: clip(p.why.trim(), 240).to_string(),
+        });
+    }
+    picks.truncate(1);
+    picks
+}
+
+/// Undoes every raise `trigger` made, except the one for `keep`, which it returns. Lowers stay:
+/// a newer preference rightly lowers an older one.
+fn undo_raises(owner: &Owner, trigger: &str, keep: Option<&str>) -> Option<Value> {
+    let rows = owner
+        .receipts()
+        .map(|v| v["receipts"].as_array().cloned().unwrap_or_default())
+        .unwrap_or_default();
+    let undone: Vec<&str> = rows.iter().filter_map(|r| r["undo_of"].as_str()).collect();
+    let mut kept = None;
+    for row in &rows {
+        if row["trigger_id"] != trigger || !row["undo_of"].is_null() {
+            continue;
+        }
+        let raised = matches!((row["old_score"].as_f64(), row["new_score"].as_f64()),
+                              (Some(old), Some(new)) if new > old);
+        let Some(receipt) = row["receipt_id"].as_str() else {
+            continue;
+        };
+        if !raised || undone.contains(&receipt) {
+            continue;
+        }
+        if keep.is_some() && row["memory_id"].as_str() == keep {
+            kept = Some(row.clone());
+        } else {
+            let _ = owner.undo(receipt);
+        }
+    }
+    kept
 }
 
 #[cfg(test)]
@@ -1234,6 +2662,33 @@ mod tests {
     }
 
     #[test]
+    fn a_base_that_names_its_api_version_takes_chat_completions_directly() {
+        let gemini = Ai::openai(
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            None,
+            "m",
+        );
+        assert_eq!(
+            super::chat_path(gemini.url()),
+            "/chat/completions",
+            "{}",
+            gemini.url()
+        );
+        for base in [
+            "https://api.openai.com/v1",
+            "https://openrouter.ai/api/v1",
+            "https://api.groq.com/openai",
+            "http://localhost:1234",
+        ] {
+            assert_eq!(
+                super::chat_path(Ai::openai(base, None, "m").url()),
+                "/v1/chat/completions",
+                "{base}"
+            );
+        }
+    }
+
+    #[test]
     fn an_imported_memory_reads_as_the_day_it_happened() {
         let listed =
             json!({"createdAt": "2026-10-25T21:00:00Z", "tags": ["person:Tessa", "imported"]});
@@ -1298,32 +2753,196 @@ mod tests {
         (port, seen)
     }
 
+    /// A stand-in Ollama that streams `lines` one at a time, `gap` apart, and notes when the
+    /// caller hangs up part way.
+    fn streaming(lines: fn() -> Vec<Value>, gap: Duration) -> (u16, Arc<AtomicBool>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let cut = Arc::new(AtomicBool::new(false));
+        let saw = cut.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n";
+                if write!(stream, "{head}").is_err() {
+                    continue;
+                }
+                for line in lines() {
+                    if writeln!(stream, "{line}")
+                        .and_then(|_| stream.flush())
+                        .is_err()
+                    {
+                        saw.store(true, Ordering::SeqCst);
+                        break;
+                    }
+                    std::thread::sleep(gap);
+                }
+            }
+        });
+        (port, cut)
+    }
+
+    fn grapes() -> Saved {
+        Saved {
+            id: "mem-00000000000000g1".into(),
+            memory: "The user left a bowl of grapes on the coffee table.".into(),
+            tags: vec![],
+        }
+    }
+
+    #[test]
+    fn a_filing_stops_at_once_when_the_person_writes_again() {
+        fn thinking() -> Vec<Value> {
+            (0..300)
+                .map(|_| json!({"message": {"role": "assistant", "content": "", "thinking": "hm "}, "done": false}))
+                .collect()
+        }
+        let (port, cut) = streaming(thinking, Duration::from_millis(20));
+        let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+        let (owner_port, owner_seen) = server(owner_route);
+        let owner = Owner::new(owner_port, Some("tok".into()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let writes = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            writes.store(true, Ordering::SeqCst);
+        });
+
+        let started = std::time::Instant::now();
+        let filed = file_for_later(&owner, &ai, &grapes(), true, &stop);
+
+        assert_eq!(filed.unwrap_err().code, YIELDED);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        // The stream was dropped, so Ollama stops thinking instead of holding up the turn.
+        let t0 = std::time::Instant::now();
+        while !cut.load(Ordering::SeqCst) {
+            assert!(
+                t0.elapsed() < Duration::from_secs(2),
+                "the stream was never dropped"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(owner_seen.lock().unwrap().is_empty(), "nothing was filed");
+    }
+
+    #[test]
+    fn a_stream_that_ends_early_is_never_read_as_an_answer() {
+        fn cut_short() -> Vec<Value> {
+            vec![
+                json!({"message": {"role": "assistant", "content": "{\"harm\": \"gra"}, "done": false}),
+            ]
+        }
+        let (port, _) = streaming(cut_short, Duration::from_millis(1));
+        let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+        let stopped = ai.complete_thinking("system", vec![], None, &AtomicBool::new(false));
+        assert_eq!(stopped.unwrap_err().code, "ai_bad_response");
+    }
+
+    #[test]
+    fn a_filing_waits_for_the_turn_and_then_files() {
+        fn answer() -> Vec<Value> {
+            let filed = json!({"harm": "grapes can poison dogs", "why": "a dog at home",
+                               "now": ["home-new-thing"], "later": ["animal-unwell"]});
+            vec![
+                json!({"message": {"role": "assistant", "content": filed.to_string()}, "done": false}),
+                json!({"message": {"role": "assistant", "content": ""}, "done": true}),
+            ]
+        }
+        fn store(_: &str, path: &str, _: &Value) -> Value {
+            assert_eq!(path, "/api/mcp/smart_ingest");
+            json!({"nodeId": "mem-00000000000000f1", "success": true})
+        }
+        let (port, _) = streaming(answer, Duration::from_millis(1));
+        let (owner_port, owner_seen) = server(store);
+        let filer = Filer::start(Owner::new(owner_port, Some("tok".into())));
+        let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+
+        let live = filer.turn();
+        filer.file(grapes(), ai);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            owner_seen.lock().unwrap().is_empty(),
+            "a filing ran during the turn"
+        );
+        assert_eq!(filer.waiting(), 1);
+
+        drop(live);
+        let t0 = std::time::Instant::now();
+        while owner_seen.lock().unwrap().is_empty() {
+            assert!(
+                t0.elapsed() < Duration::from_secs(3),
+                "the filing never ran"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let (_, _, body) = owner_seen.lock().unwrap()[0].clone();
+        let tags = body["tags"].as_array().unwrap();
+        assert!(tags.contains(&json!(FILING_TAG)), "{tags:?}");
+        assert!(
+            tags.contains(&json!("filed-memory:mem-00000000000000g1")),
+            "{tags:?}"
+        );
+        assert!(tags.contains(&json!("applies:animal-unwell")), "{tags:?}");
+        assert!(
+            body["content"]
+                .as_str()
+                .unwrap()
+                .contains("grapes can poison dogs")
+        );
+        assert_eq!(filer.waiting(), 0);
+    }
+
     const DINNER: &str = "Dinner with Maya at Bangkok Garden; she felt off after.";
 
     fn owner_route(method: &str, path: &str, body: &Value) -> Value {
         match (method, path) {
             ("GET", p) if p.starts_with("/api/memories?handle=companion") => json!({"memories": [
                 {"id": "mem-0000000000000001", "content": DINNER, "createdAt": "2026-10-20T19:00:00Z",
-                 "tags": ["person:Maya", "place:Bangkok Garden", "companion", "vestige"]}]}),
+                 "tags": ["person:Maya", "place:Bangkok Garden", "companion", "vestige",
+                          "symbol:rsb-00000000000000d1"]}]}),
             ("GET", p) if p.starts_with("/api/memories?handle=person:Maya") => json!({"memories": [
-                {"id": "mem-0000000000000001", "content": DINNER, "createdAt": "2026-10-20T19:00:00Z"},
+                {"id": "mem-0000000000000001", "content": DINNER, "createdAt": "2026-10-20T19:00:00Z",
+                 "tags": ["person:Maya", "place:Bangkok Garden", "companion", "vestige",
+                          "symbol:rsb-00000000000000d1"]},
                 {"id": "mem-0000000000000009", "content": "Maya has a peanut allergy."}]}),
             ("POST", "/api/mcp/smart_ingest") => {
-                assert!(
-                    body["tags"]
-                        .as_array()
-                        .unwrap()
-                        .contains(&json!("companion"))
-                );
+                let tags = body["tags"].as_array().unwrap();
+                if tags.contains(&json!(LINK_TAG)) {
+                    assert!(tags.contains(&json!("symbol:rsb-00000000000000d1")));
+                    return json!({"nodeId": "mem-000000000000000a", "success": true});
+                }
+                assert!(tags.contains(&json!("companion")));
                 json!({"nodeId": "mem-0000000000000009", "success": true})
             }
-            ("POST", "/api/mcp/backfill") => json!({"receipts": [
+            ("POST", "/api/mcp/backfill") if body["action"] == "receipts" => json!({"receipts": [
                 {"memory_id": "mem-0000000000000001", "trigger_id": "mem-0000000000000009",
                  "shared_entity": "person:Maya", "reason": "A new health fact about Maya makes this relevant.",
                  "old_score": 2.4, "new_score": 3.6, "receipt_id": "eff-0000000000000011", "undo_of": null},
+                {"memory_id": "mem-0000000000000001", "trigger_id": "mem-000000000000000a",
+                 "shared_entity": "symbol:rsb-00000000000000d1", "reason": "The newer trigger shares the exact identity.",
+                 "old_score": 2.4, "new_score": 3.6, "receipt_id": "eff-0000000000000012", "undo_of": null},
                 {"memory_id": "mem-0000000000000002", "trigger_id": "mem-0000000000000003",
                  "shared_entity": "person:Liam", "reason": "another turn", "old_score": 1.0,
                  "new_score": 1.5, "receipt_id": "eff-0000000000000004", "undo_of": null}]}),
+            ("POST", "/api/mcp/backfill") => json!({"changed": 1}),
             ("GET", "/api/memories/mem-0000000000000001") => {
                 json!({"id": "mem-0000000000000001", "content": DINNER})
             }
@@ -1331,11 +2950,27 @@ mod tests {
         }
     }
 
+    /// The judge's answer: the candidate line that holds the dinner, by its number.
+    fn pick_dinner(prompt: &str) -> String {
+        let n = prompt
+            .lines()
+            .find(|l| l.contains("Bangkok Garden"))
+            .and_then(|l| l.split_once('.'))
+            .and_then(|(n, _)| n.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        json!({"picks": [{"n": n, "why": "Maya felt off after that dinner, and she is allergic to peanuts."}]})
+            .to_string()
+    }
+
     fn ai_route(_: &str, _: &str, body: &Value) -> Value {
-        let text = if body["output_config"]["format"].is_object() {
+        let format = &body["output_config"]["format"];
+        let text = if format["schema"]["properties"]["picks"].is_object() {
+            pick_dinner(body["messages"][0]["content"].as_str().unwrap_or_default())
+        } else if format.is_object() {
             json!({"remember": true, "memory": "Maya has a peanut allergy.", "kind": "fact",
                    "tags": ["person:Maya", "allergy:peanut", "food:peanut", "Peanut",
-                            "preference:spicy", "person: "]})
+                            "preference:spicy", "person: "],
+                   "implies": ["allergy:peanut"], "needs": []})
             .to_string()
         } else {
             "That might connect to the night at Bangkok Garden.".to_string()
@@ -1393,14 +3028,34 @@ mod tests {
             "the new memory is not its own context"
         );
 
+        assert_eq!(
+            turn.came_back[0].why,
+            "Maya felt off after that dinner, and she is allergic to peanuts."
+        );
+
         let ai_calls = ai_seen.lock().unwrap();
-        assert_eq!(ai_calls.len(), 2);
+        assert_eq!(ai_calls.len(), 3, "remember, judge, reply");
+        for fixed in [&ai_calls[0].2, &ai_calls[1].2] {
+            assert_eq!(
+                fixed["system"][0]["cache_control"]["type"], "ephemeral",
+                "fixed instructions are cached"
+            );
+        }
+        assert!(
+            ai_calls[0].2["system"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("SITUATIONS:")
+        );
         let prompt = ai_calls[0].2["messages"][0]["content"].as_str().unwrap();
         assert!(prompt.contains("KNOWN TAGS: person:Maya, place:Bangkok Garden"));
-        let reply = &ai_calls[1].2;
+        let judged = ai_calls[1].2["messages"][0]["content"].as_str().unwrap();
+        assert!(judged.contains("CANDIDATES:") && judged.contains(DINNER));
+        let reply = &ai_calls[2].2;
         assert_eq!(reply["model"], MODEL);
         let system = reply["system"].as_str().unwrap();
-        assert!(system.contains("CAME BACK (person:Maya): Dinner with Maya"));
+        assert!(system.contains("CAME BACK, HEADS-UP (why: Maya felt off after that dinner"));
+        assert!(system.contains(DINNER));
         assert_eq!(
             reply["messages"][0]["role"], "user",
             "history starts with a user turn"
@@ -1413,10 +3068,25 @@ mod tests {
             .iter()
             .find(|c| c.1 == "/api/mcp/smart_ingest")
             .unwrap();
+        let stored: Vec<&str> = ingest.2["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
         assert_eq!(
-            ingest.2["tags"],
-            json!(["allergy:peanut", "food:peanut", "person:Maya", "companion"])
+            stored[..3],
+            ["allergy:peanut", "food:peanut", "person:Maya"]
         );
+        assert!(stored[3].starts_with(HANDLE_PREFIX), "{stored:?}");
+        assert_eq!(stored[4], "companion");
+        // Backfill's same-name raise on the save is undone; only the judge's pick stays raised.
+        let undone: Vec<&Value> = owner_calls
+            .iter()
+            .filter(|c| c.1 == "/api/mcp/backfill" && c.2["action"] == "undo")
+            .map(|c| &c.2["receipt_id"])
+            .collect();
+        assert_eq!(undone, [&json!("eff-0000000000000011")]);
     }
 
     #[test]
@@ -1464,15 +3134,19 @@ mod tests {
         assert_eq!(turn.model, DEEP_MODEL);
         let calls = ai_seen.lock().unwrap();
         assert_eq!(calls[0].2["model"], MODEL, "remembering stays on Haiku");
-        assert_eq!(calls[1].2["model"], DEEP_MODEL);
-        assert_eq!(calls[1].2["fallbacks"], "default");
+        assert_eq!(calls[1].2["model"], MODEL, "so does the judge");
+        assert_eq!(calls[2].2["model"], DEEP_MODEL);
+        assert_eq!(calls[2].2["fallbacks"], "default");
     }
 
     #[test]
     fn a_free_local_model_runs_the_same_turn_through_ollama() {
         fn ollama(_: &str, path: &str, body: &Value) -> Value {
             assert_eq!(path, "/api/chat");
-            let text = if body["format"].is_object() {
+            let text = if body["format"]["properties"]["picks"].is_object() {
+                let prompt = body["messages"][1]["content"].as_str().unwrap_or_default();
+                pick_dinner(prompt)
+            } else if body["format"].is_object() {
                 // Some local models wrap their JSON in a code fence.
                 "```json\n{\"remember\": true, \"memory\": \"Maya has a peanut allergy.\", \"kind\": \"fact\", \"tags\": [\"person:Maya\", \"allergy:peanut\"]}\n```".to_string()
             } else {
@@ -1506,7 +3180,7 @@ mod tests {
             "That might connect to the night at Bangkok Garden."
         );
         let calls = ai_seen.lock().unwrap();
-        assert_eq!(calls.len(), 2);
+        assert_eq!(calls.len(), 3, "remember, judge, reply");
         let extract = &calls[0].2;
         assert_eq!(extract["model"], OLLAMA_MODEL);
         assert_eq!(extract["stream"], false);
@@ -1516,13 +3190,14 @@ mod tests {
         );
         assert_eq!(extract["messages"][0]["role"], "system");
         assert!(extract["format"]["properties"]["tags"].is_object());
-        let reply = &calls[1].2;
+        assert!(calls[1].2["format"]["properties"]["picks"].is_object());
+        let reply = &calls[2].2;
         assert!(reply["format"].is_null(), "the reply is free text");
         assert!(
             reply["messages"][0]["content"]
                 .as_str()
                 .unwrap()
-                .contains("CAME BACK (person:Maya)")
+                .contains("CAME BACK, HEADS-UP")
         );
         assert!(
             owner_seen

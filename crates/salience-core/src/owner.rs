@@ -243,11 +243,21 @@ impl Owner {
     /// Runs Backfill for a memory that was just saved, as if its save had carried a personal fact:
     /// older memories sharing an exact identity with it (the last 30 days, like the automatic run)
     /// are raised, each with its own receipt and Undo.
+    /// Runs Backfill now from `trigger`, as far back as the engine reaches (a year).
     pub fn backfill_now(&self, trigger: &str) -> Result<Value, OwnerError> {
         self.tool(
             "backfill",
             json!({"action": "run", "trigger_id": memory_id(trigger)?,
-                   "dry_run": false, "manual": true, "lookback_days": 30}),
+                   "dry_run": false, "manual": true, "lookback_days": 365}),
+        )
+    }
+    /// Saves a link Stara writes for a raise. Always a new memory, even when the words repeat, so
+    /// each raise has its own trigger.
+    pub fn ingest_link(&self, content: &str, tags: &[String]) -> Result<Value, OwnerError> {
+        self.tool(
+            "smart_ingest",
+            json!({"content": content, "node_type": "note", "tags": tags, "forceCreate": true,
+                   "source": "Vestige companion link"}),
         )
     }
 

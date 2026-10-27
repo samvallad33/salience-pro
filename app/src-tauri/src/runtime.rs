@@ -306,6 +306,8 @@ pub fn run() {
             .and_then(|account| crate::KeyStore::load_for(&Keychain, &account));
         env_ai.with_key(key)
     };
+    // Stara files each save after the reply, one at a time and never ahead of a turn.
+    let filer = salience_core::companion::Filer::start(owner.clone());
     let host = crate::Host {
         owner,
         ai: std::sync::RwLock::new(ai),
@@ -319,6 +321,7 @@ pub fn run() {
             let state_root = app.path().app_local_data_dir()?;
             watch_receipts(app.handle().clone(), watched, state_root.clone());
             app.manage(crate::SettingsDir(state_root.clone()));
+            app.manage(filer);
             let (polar, checkout) = crate::pro_from_build();
             let plan = crate::PlanState::new(state_root.clone(), polar, checkout);
             app.manage(plan.clone());

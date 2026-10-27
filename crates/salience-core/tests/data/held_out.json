@@ -1,0 +1,17 @@
+[
+ {"n":101,"category":"pets","old":"Bought a big bag of macadamia nuts for snacking.","later":"My dog keeps stumbling and seems weak in his back legs.","expect":"Macadamia nuts can poison dogs."},
+ {"n":102,"category":"pets","old":"Sprayed the yard with a new weed killer this morning.","later":"Whiskers came in from outside and keeps licking her paws and drooling.","expect":"Weed killer on a cat's paws."},
+ {"n":103,"category":"pregnancy and kids","old":"My wife is 20 weeks pregnant.","later":"Booking us a hot yoga class for Saturday.","expect":"Overheating is a pregnancy caution."},
+ {"n":104,"category":"pregnancy and kids","old":"Our toddler just learned to open the cabinets.","later":"Stocked up on a big jug of bleach for cleaning.","expect":"Bleach within a toddler's reach."},
+ {"n":105,"category":"health","old":"I have asthma.","later":"Planning a bonfire night at the beach.","expect":"Smoke can set off asthma."},
+ {"n":106,"category":"health","old":"My nephew is allergic to eggs.","later":"Baking him a birthday cake from scratch.","expect":"Most cake recipes use eggs."},
+ {"n":107,"category":"health","old":"I just got LASIK yesterday.","later":"Going swimming at the lake this weekend.","expect":"Swimming soon after eye surgery."},
+ {"n":108,"category":"grief","old":"My grandfather died on Christmas Eve.","later":"Signing up to work the Christmas Eve shift.","expect":"A hard day to be alone at work."},
+ {"n":109,"category":"grief","old":"My mom passed away in the spring.","later":"The office is doing a Mother's Day photo wall.","expect":"Check in gently."},
+ {"n":110,"category":"fears","old":"I get panic attacks in elevators.","later":"The new office is on the 40th floor.","expect":"Elevators every day."},
+ {"n":111,"category":"fears","old":"Six months clean from gambling.","later":"Bachelor party trip to Vegas next month.","expect":"Casinos are a trigger."},
+ {"n":112,"category":"family","old":"My dad uses a wheelchair now.","later":"Booked a cabin up a steep hiking trail for the family reunion.","expect":"Not reachable by wheelchair."},
+ {"n":113,"category":"family","old":"My brother just lost his job.","later":"Throwing a party to show off my new car.","expect":"Hard timing for him."},
+ {"n":114,"category":"travel","old":"My driver's license expired last week.","later":"Renting a car for the road trip on Friday.","expect":"Renting needs a valid license."},
+ {"n":115,"category":"money and work","old":"My lease ends in two weeks and I haven't found a new place yet.","later":"Booked a two-week vacation starting next Monday.","expect":"Away while the lease runs out."}
+]

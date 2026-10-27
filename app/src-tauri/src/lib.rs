@@ -408,7 +408,9 @@ fn yes() -> bool {
 }
 
 /// The turn: remember, let Backfill raise what matters, reply from it. On Free the gate runs first,
-/// so a refused turn never reaches the AI and a held save never reaches the owner.
+/// so a refused turn never reaches the AI and a held save never reaches the owner. After Stara has
+/// answered, she files what was saved for later in the background, and no filing ever runs ahead
+/// of a turn, so the thinking costs nothing.
 #[tauri::command]
 async fn companion_turn<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -423,7 +425,13 @@ async fn companion_turn<R: tauri::Runtime>(
         .map_err(|_| refused("AI settings are unavailable"))?
         .clone();
     let plan = app.try_state::<PlanState>().map(|s| s.inner().clone());
+    let filer = app
+        .try_state::<std::sync::Arc<companion::Filer>>()
+        .map(|f| f.inner().clone());
+    let live = filer.as_ref().map(|f| f.turn());
     blocking(move || {
+        // Held until the turn is done, after its save is queued for filing.
+        let _live = live;
         let TurnRequest {
             message,
             history,
@@ -443,16 +451,22 @@ async fn companion_turn<R: tauri::Runtime>(
             length,
             avoid,
         };
-        let Some(plan) = plan else {
-            return companion::turn_as(
+        let turn = match plan {
+            None => companion::turn_as(
                 &owner, &ai, &history, &message, &today, deep, remember, &persona,
-            );
+            ),
+            Some(plan) => {
+                let (tier, save) = plan.meter.begin_turn(&owner, remember)?;
+                let turn = companion::turn_gated(
+                    &owner, &ai, &history, &message, &today, deep, save, &persona,
+                );
+                plan.meter.end_turn(tier, &turn);
+                turn
+            }
         };
-        let (tier, save) = plan.meter.begin_turn(&owner, remember)?;
-        let turn = companion::turn_gated(
-            &owner, &ai, &history, &message, &today, deep, save, &persona,
-        );
-        plan.meter.end_turn(tier, &turn);
+        if let (Some(filer), Ok(Some(saved))) = (&filer, turn.as_ref().map(|t| t.saved.clone())) {
+            filer.file(saved, ai.clone());
+        }
         turn
     })
     .await

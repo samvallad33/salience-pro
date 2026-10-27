@@ -13,7 +13,7 @@
  import {persona} from './lib/persona.svelte';
  import {voice} from './lib/voice';
  import Universe from './Universe.svelte';
- import {topics,moment} from './lib/universe';
+ import {topics,moment,machine} from './lib/universe';
 
  let {focusReceipt,focusMemory}:{focusReceipt?:string;focusMemory?:string}=$props();
 
@@ -64,7 +64,7 @@
   if(!counts.length)counts=topics(await owner.topics().catch(()=>null));
   const [r,list]=await Promise.allSettled([owner.receipts(),owner.recent()]);
   if(r.status==='fulfilled'){rows=r.value.receipts;came=changes(rows);receiptError='';}else receiptError=r.reason?.message??'Backfill receipts could not be read';
-  if(list.status==='fulfilled'){recent=list.value.memories;const next={...memories};for(const m of recent)next[m.id]=m;memories=next;cache(recent);}
+  if(list.status==='fulfilled'){recent=list.value.memories.filter(m=>!machine(m));const next={...memories};for(const m of recent)next[m.id]=m;memories=next;cache(recent);}
   await remember(came.flatMap(c=>[c.memoryId,c.triggerId]));
   return true;
  }
@@ -72,7 +72,11 @@
  // ---------- what came back ----------
  // Undo rows are the undo itself, not something that came back; a raise they undid stays listed as undone.
  const undoRows=$derived(new Set(rows.filter(r=>typeof r.undo_of==='string').map(r=>String(r.receipt_id))));
- const backfill=$derived(came.filter(c=>!c.receiptId||!undoRows.has(c.receiptId)));
+ // A link is Stara's own record of a pick: the trigger of that raise, holding why. Raises of links,
+ // and Backfill's same-name raises on a Talk save that Talk undid at once, are bookkeeping, not moments.
+ const isLink=(id:string)=>!!memories[id]?.tags.includes('companion-link');
+ const autoUndone=(c:Change)=>c.direction==='undo'&&!!memories[c.triggerId]?.tags.includes('companion');
+ const backfill=$derived(came.filter(c=>(!c.receiptId||!undoRows.has(c.receiptId))&&!isLink(c.memoryId)&&!autoUndone(c)));
  const live=$derived(backfill.filter(c=>c.direction==='raise'));
  const hero=$derived(live.find(c=>keyOf(c)===heroKey)??live[0]??null);
  const resurfaced=$derived(new Set(live.map(c=>c.memoryId)));
@@ -86,13 +90,16 @@
    const day=c.at===null?'Earlier':new Date(c.at).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
    // One update is one trigger and every receipt it produced, never a shared name or day.
    const key=c.triggerId;
-   const g=by.get(key)??{key,entity:c.entity,day,items:[],memoriesCount:0,reason:c.reason};
+   const link=memories[c.triggerId];
+   const reason=link?.tags.includes('companion-link')?link.content:c.reason;
+   const g=by.get(key)??{key,entity:c.entity,day,items:[],memoriesCount:0,reason};
    g.items.push(c);by.set(key,g);
   }
   for(const g of by.values())g.memoriesCount=new Set(g.items.map(c=>c.memoryId)).size;
   return [...by.values()];
  });
  const headline=(g:Group)=>{
+  if(isLink(g.key))return 'Stara brought a memory back for what you said';
   const n=name(g.entity);
   if(g.entity.startsWith('person:'))return g.memoriesCount>1?`${n}’s memories were reconsidered`:`A memory about ${n} came back`;
   return g.memoriesCount>1?`Memories about ${n} were reconsidered`:`A memory about ${n} came back`;
@@ -288,7 +295,11 @@
   <p class="scores"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">days of stability</span>
    {#if c.before&&c.after&&c.direction==='raise'}<span class="gain">+{Math.round((c.after-c.before)/c.before*100)}%</span>{/if}
    {#if c.direction==='undo'}<span class="gain off">undone</span>{/if}</p>
-  <p class="plain">Both memories name <b>{name(c.entity)}</b>. That exact name is the only link Vestige used. It shows why the earlier moment matters again, not that one caused the other.</p>
+  {#if isLink(c.triggerId)}
+   <p class="plain">Stara picked this earlier moment for what you said, and the line above says why. Her link names this one memory exactly, so nothing else moved. It shows why the moment matters again, not that one caused the other.</p>
+  {:else}
+   <p class="plain">Both memories name <b>{name(c.entity)}</b>. That exact name is the only link Vestige used. It shows why the earlier moment matters again, not that one caused the other.</p>
+  {/if}
   <p class="proof">receipt {c.receiptId??'none'}{c.at?` · ${new Date(c.at).toLocaleString()}`:''}</p>
   <div class="controls" role="group" aria-label="Your controls">
    {#if old&&editing?.id!==c.memoryId}<button class="go" onclick={()=>{editing={id:old.id,text:old.content};confirmUndo=null;}}>Correct this memory</button>{/if}

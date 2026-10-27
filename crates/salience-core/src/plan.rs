@@ -133,14 +133,16 @@ pub struct Counts {
     pub memories: u64,
     /// The Talk saves among them.
     pub talk_saves: u64,
-    /// Came-back moments: distinct Companion saves that raised an older memory.
+    /// Came-back moments: distinct Companion saves, and links Stara wrote for what she picked, that
+    /// raised an older memory.
     pub moments: u64,
 }
 
 impl Counts {
     pub fn read(owner: &Owner) -> Result<Counts, OwnerError> {
-        let (memories, ids) = owner.tag_ids(COMPANION_TAG, MAX_IDS)?;
+        let (memories, mut ids) = owner.tag_ids(COMPANION_TAG, MAX_IDS)?;
         let (imported, _) = owner.tag_ids(IMPORTED_TAG, 1)?;
+        ids.extend(owner.tag_ids(crate::companion::LINK_TAG, MAX_IDS)?.1);
         let rows = owner.receipts()?["receipts"]
             .as_array()
             .cloned()
@@ -153,10 +155,17 @@ impl Counts {
     }
 }
 
-/// Distinct triggers among `ids` whose save raised an older memory, undo receipts aside.
+/// Distinct triggers among `ids` that raised an older memory. Undo receipts are not moments, and
+/// neither is a raise that was undone: Talk undoes Backfill's same-name raises at once.
 pub fn moments(rows: &[Value], ids: &HashSet<String>) -> u64 {
+    let undone: HashSet<&str> = rows.iter().filter_map(|r| r["undo_of"].as_str()).collect();
     rows.iter()
         .filter(|row| row["undo_of"].is_null())
+        .filter(|row| {
+            !row["receipt_id"]
+                .as_str()
+                .is_some_and(|r| undone.contains(r))
+        })
         .filter(|row| {
             matches!((row["old_score"].as_f64(), row["new_score"].as_f64()),
                      (Some(old), Some(new)) if new > old)
