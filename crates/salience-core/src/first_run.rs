@@ -2,20 +2,23 @@
 //! (bundled beside the app binary) and gives the person a new Strata store with
 //! its own write token, so Retroactive Salience Backfill works from the first
 //! message. A store that already exists is never touched.
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// A program bundled beside the running app (Tauri puts sidecars in Contents/MacOS).
+/// A program bundled beside the running app (Tauri puts sidecars in Contents/MacOS on a Mac
+/// and beside the .exe on Windows, where the name carries `.exe`).
 pub fn sidecar(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let path = exe.parent()?.join(name);
+    let path = exe
+        .parent()?
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     path.is_file().then_some(path)
 }
 
-/// 32 random bytes from the operating system, as hex.
+/// 32 random bytes from the operating system (getrandom on a Mac, ProcessPrng on Windows), as hex.
 fn random_token() -> std::io::Result<String> {
     let mut bytes = [0u8; 32];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    getrandom::fill(&mut bytes).map_err(|e| std::io::Error::other(e.to_string()))?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 

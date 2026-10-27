@@ -90,12 +90,22 @@ pub fn agents(home: &Path, server: &Path) -> Vec<Agent> {
 }
 
 /// Same, with the store every connected agent should write into named explicitly.
+/// Where desktop apps keep their settings: ~/Library/Application Support on a Mac,
+/// %APPDATA% (AppData\Roaming under the home folder) on Windows.
+fn app_support(home: &Path) -> PathBuf {
+    if cfg!(windows) {
+        home.join("AppData/Roaming")
+    } else {
+        home.join("Library/Application Support")
+    }
+}
+
 pub fn agents_for(home: &Path, server: &Path, store: Option<&Path>) -> Vec<Agent> {
     let entry = match store {
         Some(store) => json!({"command": server, "args": ["--data-dir", store]}),
         None => json!({"command": server}),
     };
-    let claude_desktop = home.join("Library/Application Support/Claude");
+    let claude_desktop = app_support(home).join("Claude");
     let cursor = home.join(".cursor");
     let claude_code = home.join(".claude.json");
     let status =
@@ -123,7 +133,7 @@ pub fn agents_for(home: &Path, server: &Path, store: Option<&Path>) -> Vec<Agent
         note: String::new(),
         key: "mcpServers",
     };
-    let vscode = home.join("Library/Application Support/Code/User");
+    let vscode = app_support(home).join("Code/User");
     let vscode_config = vscode.join("mcp.json");
     let codex = home.join(".codex");
     let codex_config = codex.join("config.toml");

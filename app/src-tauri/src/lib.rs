@@ -141,9 +141,13 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The person's first name from their Mac account (`id -F`), for the overview's greeting.
+/// Windows has no such lookup, so there the welcome simply asks.
 fn first_name() -> Option<String> {
     static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     NAME.get_or_init(|| {
+        if !cfg!(target_os = "macos") {
+            return None;
+        }
         let out = std::process::Command::new("id").arg("-F").output().ok()?;
         let full = String::from_utf8(out.stdout).ok()?;
         full.split_whitespace()
@@ -635,14 +639,30 @@ async fn pro_open(request: OpenRequest) -> Result<bool, OwnerError> {
         _ => None,
     }
     .ok_or_else(|| refused("That page isn't set up in this build yet"))?;
-    std::process::Command::new("/usr/bin/open")
-        .arg(&url)
+    open_external(&url).map_err(|e| refused(format!("Couldn't open it: {e}")))?;
+    Ok(true)
+}
+
+/// Opens a web page or mail link in the person's default browser or mail app.
+fn open_external(url: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("/usr/bin/open");
+    // The Windows shell's own URL handler: no console window, and `&` in a link needs no quoting.
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let mut command = std::process::Command::new("xdg-open");
+    command
+        .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| refused(format!("Couldn't open it: {e}")))?;
-    Ok(true)
+        .map(|_| ())
 }
 
 /// Opens the Salience Pro checkout in the person's browser. The link is fixed at build time.
@@ -653,13 +673,7 @@ async fn pro_checkout<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<boo
         .try_state::<PlanState>()
         .and_then(|s| s.checkout.clone())
         .ok_or_else(|| refused("Salience Pro checkout isn't open in this build yet"))?;
-    std::process::Command::new("/usr/bin/open")
-        .arg(&url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| refused(format!("Couldn't open your browser: {e}")))?;
+    open_external(&url).map_err(|e| refused(format!("Couldn't open your browser: {e}")))?;
     Ok(true)
 }
 
@@ -1079,6 +1093,7 @@ fn mcp_server() -> Result<std::path::PathBuf, OwnerError> {
 
 fn home() -> Result<std::path::PathBuf, OwnerError> {
     std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
         .map(std::path::PathBuf::from)
         .ok_or_else(|| refused("Your home folder isn't known"))
 }

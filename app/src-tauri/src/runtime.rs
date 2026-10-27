@@ -84,15 +84,23 @@ fn ensure_dashboard(owner: &Owner, cli: Option<std::path::PathBuf>, store: std::
         return;
     }
     let Some(cli) = cli else { return };
-    let started = std::process::Command::new(cli)
+    let mut command = std::process::Command::new(cli);
+    command
         .arg("dashboard")
         .arg("--data-dir")
         .arg(store)
         .args(["--no-open", "--port", &owner.port.to_string()])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        // A console program started from a windowed app would open its own console window.
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let started = command.spawn();
     if started.is_err() {
         return;
     }
@@ -164,8 +172,9 @@ fn recheck_pro(plan: crate::PlanState) {
     }
 }
 
-/// The user's own AI keys, in the login Keychain under this app's identifier: one item per
-/// service (`crate::key_account`), the Claude key in its original "anthropic" item.
+/// The user's own AI keys, in the login Keychain on a Mac and Windows Credential Manager on a PC,
+/// under this app's identifier: one item per service (`crate::key_account`), the Claude key in
+/// its original "anthropic" item.
 struct Keychain;
 /// Set once from the bundle identifier when the app starts (`crate::keychain_service`).
 static KEY_SERVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -176,6 +185,39 @@ fn key_service() -> &'static str {
         .unwrap_or("com.salience.pro.ai")
 }
 
+#[cfg(windows)]
+impl crate::KeyStore for Keychain {
+    fn save(&self, key: &str) -> Result<(), String> {
+        self.save_for(crate::CLAUDE_ACCOUNT, key)
+    }
+    fn load(&self) -> Option<String> {
+        self.load_for(crate::CLAUDE_ACCOUNT)
+    }
+    fn clear(&self) -> Result<(), String> {
+        self.clear_for(crate::CLAUDE_ACCOUNT)
+    }
+    fn save_for(&self, account: &str, key: &str) -> Result<(), String> {
+        keyring::Entry::new(key_service(), account)
+            .and_then(|entry| entry.set_password(key))
+            .map_err(|e| format!("Windows refused the key: {e}"))
+    }
+    fn load_for(&self, account: &str) -> Option<String> {
+        keyring::Entry::new(key_service(), account)
+            .and_then(|entry| entry.get_password())
+            .ok()
+            .filter(|key| !key.is_empty())
+    }
+    fn clear_for(&self, account: &str) -> Result<(), String> {
+        match keyring::Entry::new(key_service(), account)
+            .and_then(|entry| entry.delete_credential())
+        {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(format!("Windows refused: {e}")),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
 impl crate::KeyStore for Keychain {
     fn save(&self, key: &str) -> Result<(), String> {
         self.save_for(crate::CLAUDE_ACCOUNT, key)
