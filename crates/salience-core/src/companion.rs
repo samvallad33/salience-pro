@@ -19,6 +19,25 @@ const MAX_TAG_BYTES: usize = 80;
 const MAX_TEXT: usize = 4000;
 const MAX_HISTORY: usize = 20;
 const MAX_CONTEXT: usize = 12;
+/// How many of the newest memories the memory step reads to answer "what could matter here?".
+const RECENT_FOR_MATTERS: usize = 20;
+/// Facts about a person that make a clashing plan worth a receipt (preferences are left to the reply).
+const FACT: [&str; 5] = ["allergy:", "health:", "condition:", "medication:", "diet:"];
+
+/// Whether `memory` holds a fact about someone this save also names: an exact shared identity tag
+/// (person:Leah on both) plus a health, allergy, condition, medicine or diet tag on the memory.
+fn fact_about(memory: &Value, saved_tags: &[String]) -> bool {
+    let tags: Vec<&str> = memory["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    tags.iter().any(|t| FACT.iter().any(|p| t.starts_with(p)))
+        && tags
+            .iter()
+            .any(|t| IDENTITY.iter().any(|p| t.starts_with(p)) && saved_tags.iter().any(|s| s == t))
+}
 
 /// Tags Backfill joins old and new memories on (vestige-mcp tools/backfill.rs).
 pub const IDENTITY: [&str; 6] = ["person:", "place:", "food:", "file:", "service:", "symbol:"];
@@ -76,6 +95,10 @@ struct Extracted {
     memory: String,
     kind: String,
     tags: Vec<String>,
+    /// The "what matters here?" answer: numbers of RECENT MEMORIES that clash with, put at risk,
+    /// or may explain what the message says. Chosen by the model by number, never by word match.
+    #[serde(default)]
+    related: Vec<usize>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -474,15 +497,29 @@ Write `memory` as one or two standalone sentences about the user, in third perso
 `tags` must use only these exact forms, and only for things the message actually says:\n\
 person:Name  place:Name  food:name  service:name\n\
 allergy:thing  health:thing  condition:thing  medication:thing  diet:thing  preference:topic=value\n\
-Names of people and places are in Title Case; things are lowercase. Tag every person named. Reuse the exact spelling of any tag listed under KNOWN TAGS when it names the same person, place or thing. Never invent a tag the message does not support.\n\
+Names of people and places are in Title Case; things are lowercase. Tag every person named, and tag a pet by its name as person:Name too. Reuse the exact spelling of any tag listed under KNOWN TAGS when it names the same person, place or thing. Never invent a tag the message does not support.\n\
+Always tag the meaningful fact about a person, not only their name: a pregnancy, an injury, an illness, a surgery, a new medicine, a diet, an allergy or a fear each gets its own health:, condition:, medication:, diet:, allergy: or preference: tag.\n\
+`related` answers \"what could matter here?\": first think what could matter about the latest message (a pregnancy before a roller coaster, a bee sting allergy before a picnic among flowers, new lilies in the house before a sick cat, a broken arm before a bounce house), then read every RECENT MEMORY and list the numbers of those that clash with what it plans, could put someone in it at risk, or may explain what it reports, even when they share no words with it. Always include a recent health, allergy, pregnancy, diet or medicine fact about anyone the message names when the plan could touch it. At most 3; [] only when nothing bears on it.\n\
 \n\
 Examples:\n\
 LATEST MESSAGE: Had dinner with Omar at Sushi Nozawa last night, he felt sick after.\n\
-{\"remember\":true,\"memory\":\"The user had dinner with Omar at Sushi Nozawa last night, and Omar felt sick afterwards.\",\"kind\":\"event\",\"tags\":[\"person:Omar\",\"place:Sushi Nozawa\"]}\n\
+{\"remember\":true,\"memory\":\"The user had dinner with Omar at Sushi Nozawa last night, and Omar felt sick afterwards.\",\"kind\":\"event\",\"tags\":[\"person:Omar\",\"place:Sushi Nozawa\"],\"related\":[]}\n\
 LATEST MESSAGE: Zoe can't have gluten, she has celiac.\n\
-{\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"]}\n\
+{\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"related\":[]}\n\
+LATEST MESSAGE: My sister Leah just told me she's pregnant!\n\
+{\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"related\":[]}\n\
+RECENT MEMORIES:\n\
+1. (2026-10-20) Maya is allergic to shellfish.\n\
+2. (2026-10-21) The user fixed the squeaky kitchen door.\n\
+LATEST MESSAGE: Planning a big seafood boil for Maya's birthday.\n\
+{\"remember\":true,\"memory\":\"The user is planning a seafood boil for Maya's birthday.\",\"kind\":\"event\",\"tags\":[\"person:Maya\",\"food:seafood\"],\"related\":[1]}\n\
+RECENT MEMORIES:\n\
+1. (2026-10-24) The user bought a bouquet of lilies for the kitchen table.\n\
+2. (2026-10-24) The user's boss moved the launch to Thursday.\n\
+LATEST MESSAGE: My cat Mochi threw up twice tonight and won't eat.\n\
+{\"remember\":true,\"memory\":\"The user's cat Mochi threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Mochi\",\"health:vomiting\"],\"related\":[1]}\n\
 LATEST MESSAGE: haha ok thanks\n\
-{\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[]}";
+{\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"related\":[]}";
 
 /// The JSON object inside a model's answer: some local models wrap it in a code fence.
 pub(crate) fn json_object(text: &str) -> &str {
@@ -499,14 +536,16 @@ fn extract_schema() -> Value {
             "remember": {"type": "boolean"},
             "memory": {"type": "string"},
             "kind": {"type": "string", "enum": ["event", "fact", "preference", "note"]},
-            "tags": {"type": "array", "items": {"type": "string"}}
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "related": {"type": "array", "items": {"type": "integer"}}
         },
-        "required": ["remember", "memory", "kind", "tags"],
+        "required": ["remember", "memory", "kind", "tags", "related"],
         "additionalProperties": false
     })
 }
 
 const REPLY_SYSTEM: &str = "You remember the user through memories saved from your past conversations, listed below from their own store.\n\
+Most important, before anything else: check what the user plans or reports against the memories marked CAME BACK or WORTH A THOUGHT and against what you remember about the people in it (a pregnancy, health, injuries, allergies, diets, medicines, fears). If something clashes, such as a pregnancy and a roller coaster or a bee sting allergy and a field of flowers, open your reply with one warm, natural sentence about it (\"I remember Leah is pregnant, so...\"), without giving medical advice; then help.\n\
 Talk like a warm, thoughtful friend: short replies, plain words, one question at most.\n\
 Use the recorded memories naturally when they help the user, and prefer their specific, meaningful details over generic sympathy. You do not have to mention a memory every time.\n\
 When a memory is marked CAME BACK, something the user just said made it matter again: when it is useful, bring it in naturally with its details and say why it may matter now, without claiming it proves a cause.\n\
@@ -515,6 +554,7 @@ Never assume a medical cause, and never treat a shared name as proof that two th
 Be warm but honest: do not simply agree to please the user; when you see something differently, say so gently.\n\
 Never guilt the user about being away or pressure them to stay; when they come back, just pick up where you were.\n\
 Never invent memories or details that are not listed. If you do not remember something, say so.\n\
+What the user tells you in the latest message is being remembered right now: never say you have no memories of someone or something they just told you about.\n\
 Each memory is about the people and places it names: never move a detail from one person or event to another.\n\
 Each memory starts with the day it happened (or, when that is unknown, the day it was saved). When that day is weeks or more before TODAY, speak of it as the past (\"back in April\"), never as something happening now.\n\
 Write plain text, without markdown.";
@@ -815,12 +855,42 @@ pub fn turn_gated(
     } else {
         known.join(", ")
     };
+    // The person's newest memories, numbered, so the memory step can answer "what could matter
+    // here?" by number. The model reads them; nothing is matched on words.
+    let recent_memories: Vec<Value> = companion
+        .iter()
+        .filter(|m| !machine(m))
+        .filter(|m| {
+            !m["content"]
+                .as_str()
+                .is_some_and(|c| names_any(c, &persona.avoid))
+        })
+        .take(RECENT_FOR_MATTERS)
+        .cloned()
+        .collect();
+    let recent_list = if recent_memories.is_empty() {
+        "none".to_string()
+    } else {
+        recent_memories
+            .iter()
+            .enumerate()
+            .map(|(k, m)| {
+                format!(
+                    "{}. ({}) {}",
+                    k + 1,
+                    day_of(m, None),
+                    clip(m["content"].as_str().unwrap_or_default(), 240)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     // Remembering always uses the everyday model, even when the reply thinks harder.
     let (tags, extracted) = if remember {
         let extraction = ai.complete(
             EXTRACT_SYSTEM,
             vec![json!({"role": "user", "content": format!(
-                "TODAY: {today}\nKNOWN TAGS: {known}\nLATEST MESSAGE:\n{message}"
+                "TODAY: {today}\nKNOWN TAGS: {known}\nRECENT MEMORIES:\n{recent_list}\nLATEST MESSAGE:\n{message}"
             )})],
             Some(extract_schema()),
             false,
@@ -843,6 +913,16 @@ pub fn turn_gated(
     } else {
         (Vec::new(), None)
     };
+    // What the memory step said could matter here, by its numbers in RECENT MEMORIES.
+    let mut related: Vec<Value> = Vec::new();
+    for n in extracted.iter().flat_map(|e| &e.related) {
+        if let Some(m) = n.checked_sub(1).and_then(|i| recent_memories.get(i))
+            && !related.iter().any(|r| r["id"] == m["id"])
+        {
+            related.push(m.clone());
+        }
+    }
+    related.truncate(3);
 
     // 2. Save through the owner. Backfill auto-fires on this save.
     let (mut saved, mut save_error, mut held) = (None, None, None);
@@ -900,14 +980,14 @@ pub fn turn_gated(
     }
 
     // 3. What this save brought back, by its exact receipts.
-    let mut came_back = Vec::new();
-    if let Some(saved) = &saved {
+    let read_came_back = |trigger: &str| {
         let rows = owner
             .receipts()
             .map(|v| v["receipts"].as_array().cloned().unwrap_or_default())
             .unwrap_or_default();
+        let mut came_back = Vec::new();
         for row in rows {
-            if row["trigger_id"] != saved.id.as_str() || !row["undo_of"].is_null() {
+            if row["trigger_id"] != trigger || !row["undo_of"].is_null() {
                 continue;
             }
             let Some(id) = row["memory_id"].as_str() else {
@@ -928,10 +1008,27 @@ pub fn turn_gated(
                 receipt_id: row["receipt_id"].as_str().map(str::to_string),
             });
         }
+        came_back
+    };
+    let mut came_back = saved
+        .as_ref()
+        .map(|s| read_came_back(&s.id))
+        .unwrap_or_default();
+    // A plan that clashes with something already known about the same person ("Leah is pregnant",
+    // then a roller coaster with Leah): Backfill only fires on its own when the new message carries
+    // the fact, so ask it to run for this save. It raises older memories sharing the exact identity,
+    // each with its receipt and Undo, and Free's moment limit already let this save through.
+    if came_back.is_empty()
+        && save == Save::Save
+        && let Some(s) = &saved
+        && related.iter().any(|m| fact_about(m, &s.tags))
+        && owner.backfill_now(&s.id).is_ok()
+    {
+        came_back = read_came_back(&s.id);
     }
 
-    // 4. Context: raised memories first, then memories sharing an exact
-    //    identity, then the most recent companion memories.
+    // 4. Context: raised memories first, then what could matter here, then memories sharing an
+    //    exact identity, then the most recent companion memories.
     let saved_id = saved.as_ref().map(|s| s.id.clone()).unwrap_or_default();
     let mut lines: Vec<(String, String)> = came_back
         .iter()
@@ -940,6 +1037,16 @@ pub fn turn_gated(
             (c.memory_id.clone(), line)
         })
         .collect();
+    for m in &related {
+        let (Some(id), Some(content)) = (m["id"].as_str(), m["content"].as_str()) else {
+            continue;
+        };
+        if lines.iter().any(|(seen, _)| seen == id) {
+            continue;
+        }
+        let when = day_of(m, None);
+        lines.push((id.into(), format!("WORTH A THOUGHT: {when}: {content}")));
+    }
     let mut pool: Vec<Value> = Vec::new();
     let mut asked: Vec<&String> = tags
         .iter()

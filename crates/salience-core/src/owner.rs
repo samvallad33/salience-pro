@@ -240,6 +240,17 @@ impl Owner {
         )
     }
 
+    /// Runs Backfill for a memory that was just saved, as if its save had carried a personal fact:
+    /// older memories sharing an exact identity with it (the last 30 days, like the automatic run)
+    /// are raised, each with its own receipt and Undo.
+    pub fn backfill_now(&self, trigger: &str) -> Result<Value, OwnerError> {
+        self.tool(
+            "backfill",
+            json!({"action": "run", "trigger_id": memory_id(trigger)?,
+                   "dry_run": false, "manual": true, "lookback_days": 30}),
+        )
+    }
+
     /// One memory's write receipt, with the hash chain of the whole log recomputed: whether every
     /// frame still links, how many were checked, and whether the gate admitted the write.
     pub fn seal(&self, id: &str) -> Result<Value, OwnerError> {
