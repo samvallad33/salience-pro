@@ -743,6 +743,22 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     assert!(later.used.contains(&word.id), "{:?}", later.used);
     assert!(later.asked.is_none(), "{:?}", later.asked);
 
+    // A bare yes to a word question names no meaning: nothing is saved, and the question closes.
+    let lol = companion::turn_with(&v.owner, &ai, &[], "tbh", today, false, true).unwrap();
+    assert_eq!(lol.asked, Some(companion::Ask::Word("tbh".into())));
+    let bare = companion::turn_with(
+        &v.owner,
+        &ai,
+        &said("tbh", &lol.reply),
+        "yeah",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(bare.learned.is_none(), "{:?}", bare.learned);
+    assert!(bare.saved.is_none(), "{:?}", bare.saved);
+
     // 4. Once per word: a question the person skips is dropped for good.
     let smh = companion::turn_with(
         &v.owner,

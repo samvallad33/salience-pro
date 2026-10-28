@@ -3638,7 +3638,16 @@ fn meaning_of(answer: &str, maybe: Option<&str>) -> Option<String> {
         .trim()
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_string();
-    (1..=8).contains(&tokens(&meaning).len()).then_some(meaning)
+    // A bare yes, no or ok names no meaning: nothing is saved, and the question is closed.
+    const BARE: [&str; 16] = [
+        "yes", "yeah", "yep", "ya", "yup", "no", "nope", "nah", "ok", "okay", "k", "sure", "maybe",
+        "idk", "lol", "correct",
+    ];
+    let words = tokens(&meaning);
+    if words.iter().all(|w| BARE.contains(&w.as_str())) {
+        return None;
+    }
+    (1..=8).contains(&words.len()).then_some(meaning)
 }
 
 /// Saves a word of the person's own and what it means to them, and reads it right away.
@@ -4569,7 +4578,8 @@ pub fn turn_gated(
         (None, Some(Ask::Word(word))) => format!(
             "\n\nASK FIRST: they wrote \"{word}\", a word you do not know and must not guess. Say \
              what you can in a sentence, then ask what \"{word}\" means to them, in one short, \
-             friendly question."
+             friendly question. Do not offer a meaning yourself: let them say it in their own \
+             words."
         ),
         (None, Some(Ask::Name(word, name))) => format!(
             "\n\nASK FIRST: they wrote \"{word}\". You know {name}, not {word}. Ask whether they \
