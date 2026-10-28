@@ -2016,7 +2016,7 @@ Answer with JSON only.";
 const REPLY_SYSTEM: &str = "You remember the user through memories saved from your past conversations, listed below from their own store.\n\
 Before replying, ask yourself: does anything I remember change what is safe, kind, or wise here? If so, say it first, gently and briefly, then help.\n\
 A memory marked CAME BACK is one that matters right now, with why. A HEADS-UP opens your reply: one warm, natural sentence about it (\"I remember Leah is pregnant, so...\"), then help. A GENTLE one is a soft check-in, not a warning: acknowledge it kindly, never lecture, and let the user lead.\n\
-Bring up a loss, a fear, recovery or a hard time only when it is marked CAME BACK. Otherwise leave it be.\n\
+Bring up a loss, a fear, recovery or a hard time only when it is marked CAME BACK, or when the user asks about it themselves (it is then FILED UNDER what they named): answer that gently. Otherwise leave it be.\n\
 A memory marked FILED UNDER a topic was found because the user named that topic: it is about that topic even when its own text never names it, so answer from it.\n\
 CAME BACK, HEADS-UP, GENTLE and FILED UNDER are notes for you: never write them in your reply.\n\
 Talk like a warm, thoughtful friend: short replies, plain words, one question at most.\n\
@@ -2249,7 +2249,9 @@ fn spelled(owner: &Owner, message: &str) -> Vec<String> {
 #[derive(Default)]
 struct TagIndex {
     read: u64,
-    tags: Vec<(String, Vec<String>, u64)>,
+    /// Each tag once per way it can be said: its words, how many memories carry it, and 0 when the
+    /// words are the whole tag or 1 when they are part of it (a first name, one side of a fact).
+    tags: Vec<(String, Vec<String>, u64, u8)>,
     /// Every word the tags are made of, in matching form: what a mistyped word is corrected to.
     tag_words: std::collections::HashSet<String>,
     /// Every word the store uses anywhere, in matching form: a word found here is never a typo.
@@ -2295,6 +2297,16 @@ fn readings(said: &[String], index: &TagIndex) -> Vec<Vec<String>> {
         .map(|w| {
             let mut read = vec![w.clone()];
             let n = w.chars().count();
+            // A short form the store never uses reads as every tag word it starts: fav, favorite.
+            if n >= 3 && !index.known.contains(w) && !COMMON.contains(&w.as_str()) {
+                read.extend(
+                    index
+                        .tag_words
+                        .iter()
+                        .filter(|t| t.chars().count() > n && t.starts_with(w.as_str()))
+                        .cloned(),
+                );
+            }
             if n >= 4 && !index.known.contains(w) && !COMMON.contains(&w.as_str()) {
                 let max = if n >= 8 { 2 } else { 1 };
                 let near: Vec<(usize, &String)> = index
@@ -2352,11 +2364,107 @@ fn matching_words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The words a person says for each kind of fact Stara saves, besides the fact itself.
+const FACT_WORDS: [(&str, &[&str]); 6] = [
+    ("allergy:", &["allergy", "allergic"]),
+    ("health:", &["health", "healthy", "sick"]),
+    ("condition:", &["condition"]),
+    ("medication:", &["medication", "medicine", "med", "pill"]),
+    ("diet:", &["diet", "eat"]),
+    ("preference:", &[]),
+];
+
+/// Every way a tag can be said, as words in matching form, each 0 when it is the whole tag or 1
+/// when it is part of it. A name: the whole name, and each of its words alone. A fact Stara saved
+/// (`preference:favorite artist=Kaivon`, `allergy:peanut`): what it is about, its value, both
+/// together, and the words for that kind of fact. Anything else: its words.
+fn tag_phrases(tag: &str) -> Vec<(Vec<String>, u8)> {
+    let words = |s: &str| matching_words(s);
+    if let Some(rest) = IDENTITY.iter().find_map(|p| tag.strip_prefix(p)) {
+        let whole = words(rest);
+        let mut out = vec![(whole.clone(), 0)];
+        if whole.len() > 1 {
+            out.extend(
+                whole
+                    .iter()
+                    .filter(|w| w.chars().count() >= 3 && !COMMON.contains(&w.as_str()))
+                    .map(|w| (vec![w.clone()], 1)),
+            );
+        }
+        return out;
+    }
+    if let Some((prefix, rest)) = ATTRIBUTE
+        .iter()
+        .find_map(|p| tag.strip_prefix(p).map(|r| (*p, r)))
+    {
+        let mut out = Vec::new();
+        match rest.split_once('=') {
+            Some((key, value)) => {
+                let (key, value) = (words(key), words(value));
+                out.push(([key.clone(), value.clone()].concat(), 0));
+                out.push((key, 1));
+                out.push((value, 1));
+            }
+            None => out.push((words(rest), 0)),
+        }
+        for (p, said) in FACT_WORDS {
+            if p == prefix {
+                out.extend(said.iter().map(|w| (vec![stem(w)], 1)));
+            }
+        }
+        out.retain(|(w, _)| !w.is_empty());
+        return out;
+    }
+    // A lasting concern (`fear:heights`, `grief:mother`, `money:tight`): what it is about, and the
+    // kind of concern on its own.
+    if vocab(tag)
+        && let Some((kind, rest)) = tag.split_once(':')
+    {
+        let mut out = vec![(words(rest), 0), (words(kind), 1)];
+        out.retain(|(w, _)| !w.is_empty());
+        return out;
+    }
+    vec![(words(tag), 0)]
+}
+
+/// Whether the person is asking, with or without a question mark: a question word or a question
+/// opening anywhere it starts a clause, "tell me" or "remind me", or a question mark in any script.
+fn asking(message: &str) -> bool {
+    const OPENERS: [&str; 24] = [
+        "who", "whos", "what", "whats", "wat", "when", "where", "wheres", "why", "how", "hows",
+        "which", "do", "does", "did", "is", "are", "can", "could", "should", "would", "will",
+        "have", "am",
+    ];
+    if ['?', '？', '¿', '؟'].iter().any(|q| message.contains(*q)) {
+        return true;
+    }
+    let lower = message.to_lowercase();
+    if [
+        "tell me",
+        "remind me",
+        "what about",
+        "you remember",
+        "u remember",
+    ]
+    .iter()
+    .any(|p| lower.contains(p))
+    {
+        return true;
+    }
+    lower
+        .split(['.', '!', ',', ';', '\n'])
+        .filter_map(|clause| {
+            clause
+                .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+                .find(|w| !w.is_empty())
+        })
+        .any(|first| OPENERS.contains(&first.replace('\'', "").as_str()))
+}
+
 /// Whether a tag can stand for something the person talks about: not the store's bookkeeping, not
 /// Stara's own markers, and not made only of words like who, is and my.
 fn speakable_tag(tag: &str, words: &[String]) -> bool {
     !bookkeeping(tag)
-        && !vocab(tag)
         && !internal(tag)
         && ![
             SITUATION_PREFIX,
@@ -2386,15 +2494,18 @@ fn build_index(owner: &Owner) {
         entry.read = read;
         entry.tags = counts
             .into_iter()
-            .filter_map(|(tag, n)| {
-                let words = matching_words(&tag);
-                speakable_tag(&tag, &words).then_some((tag, words, n))
+            .flat_map(|(tag, n)| {
+                tag_phrases(&tag)
+                    .into_iter()
+                    .filter(|(words, _)| speakable_tag(&tag, words))
+                    .map(|(words, part)| (tag.clone(), words, n, part))
+                    .collect::<Vec<_>>()
             })
             .collect();
         entry.tag_words = entry
             .tags
             .iter()
-            .flat_map(|(_, w, _)| w.iter().cloned())
+            .flat_map(|(_, w, _, _)| w.iter().cloned())
             .collect();
         entry.known = words.iter().map(|w| stem(w)).collect();
         entry.known.extend(entry.tag_words.iter().cloned());
@@ -2439,29 +2550,37 @@ fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
         warm_tag_index(owner);
     }
     let said = matching_words(message);
-    let mut found: Vec<(String, u64)> = {
+    // Each match keeps the closest way it was said: a whole tag before part of one.
+    let mut found: Vec<(String, u64, u8)> = Vec::new();
+    {
         let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
-        map.get(&owner.port)
-            .map(|e| {
-                let read = readings(&said, e);
-                e.tags
-                    .iter()
-                    .filter(|(_, words, _)| {
-                        read.windows(words.len())
-                            .any(|run| run.iter().zip(words).all(|(r, w)| r.contains(w)))
-                    })
-                    .map(|(tag, _, n)| (tag.clone(), *n))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    for tag in spelled(owner, message) {
-        if !found.iter().any(|(t, _)| *t == tag) {
-            found.push((tag, 1));
+        if let Some(e) = map.get(&owner.port) {
+            let read = readings(&said, e);
+            for (tag, words, n, part) in &e.tags {
+                let hit = read
+                    .windows(words.len())
+                    .any(|run| run.iter().zip(words).all(|(r, w)| r.contains(w)));
+                if !hit {
+                    continue;
+                }
+                match found.iter_mut().find(|(t, _, _)| t == tag) {
+                    Some(f) => f.2 = f.2.min(*part),
+                    None => found.push((tag.clone(), *n, *part)),
+                }
+            }
         }
     }
-    found.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.len().cmp(&a.0.len())));
-    found.into_iter().map(|(t, _)| t).collect()
+    for tag in spelled(owner, message) {
+        if !found.iter().any(|(t, _, _)| *t == tag) {
+            found.push((tag, 1, 0));
+        }
+    }
+    found.sort_by(|a, b| {
+        a.2.cmp(&b.2)
+            .then(a.1.cmp(&b.1))
+            .then_with(|| b.0.len().cmp(&a.0.len()))
+    });
+    found.into_iter().map(|(t, _, _)| t).collect()
 }
 
 fn names(message: &str, name: &str) -> bool {
@@ -2843,7 +2962,7 @@ pub fn turn_gated(
     // reply. A busy topic's newest rows can be the gate's own receipts, so read further.
     let mut asked: Vec<&String> = tags
         .iter()
-        .filter(|t| IDENTITY.iter().any(|p| t.starts_with(p)))
+        .filter(|t| IDENTITY.iter().chain(&ATTRIBUTE).any(|p| t.starts_with(p)))
         .collect();
     for t in named.iter().chain(&topical) {
         if !asked.contains(&t) {
@@ -3147,11 +3266,12 @@ pub fn turn_gated(
         if id == saved_id || lines.iter().any(|(seen, _)| seen == id) {
             continue;
         }
-        // A lasting fact the judge passed over stays out, unless the person is asking about who or
-        // what it names; a loss, a fear, recovery or a hard time never comes up unpicked.
+        // A lasting fact the judge passed over stays out unless the message names who or what it
+        // is about; a loss, a fear, recovery or a hard time comes up unpicked only when the person
+        // names it and asks.
         let tags = meanings(&m);
-        let asks = message.contains('?');
-        if tags.iter().any(|t| tender(t)) || (!tags.is_empty() && !(about && asks)) {
+        let tender_one = tags.iter().any(|t| tender(t));
+        if (tender_one && !(about && asking(message))) || (!tags.is_empty() && !about) {
             continue;
         }
         // Listings leave out an import's original moment (validFrom): read it for those, so a 2021

@@ -481,3 +481,73 @@ fn a_new_chat_answers_who_is_tessa_from_her_existing_memories() {
         before
     );
 }
+
+/// Saves a memory and returns its id.
+fn save(v: &Vestige, text: &str, tags: &[&str]) -> String {
+    let tags: Vec<String> = tags.iter().map(|t| t.to_string()).collect();
+    v.owner.ingest(text, "fact", &tags).unwrap()["nodeId"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Newer everyday chats, so a memory is never reached just because it is among the newest.
+fn bury(v: &Vestige, n: usize) {
+    for k in 0..n {
+        save(
+            v,
+            &format!("The user went for a walk, day {k}."),
+            &["companion"],
+        );
+    }
+}
+
+#[test]
+fn facts_stara_saved_herself_are_found_by_what_they_are_about() {
+    let v = Vestige::start("stara-facts");
+    let color = save(
+        &v,
+        "The user's favorite color is teal.",
+        &["preference:favorite color=teal", "companion"],
+    );
+    let artist = save(
+        &v,
+        "The user's favorite artist is Kaivon.",
+        &["preference:favorite artist=Kaivon", "companion"],
+    );
+    let peanut = save(
+        &v,
+        "The user is allergic to peanuts.",
+        &["allergy:peanut", "companion"],
+    );
+    let bangkok = save(
+        &v,
+        "The user had dinner with Maya at Bangkok Garden.",
+        &["place:Bangkok Garden", "person:Maya", "companion"],
+    );
+    bury(&v, 8);
+    let (ai, _) = fake_ollama();
+    for (asked, want) in [
+        ("what's my favorite color", &color),
+        ("favourite colour?", &color),
+        ("teal", &color),
+        ("who's my favorite artist", &artist),
+        ("who is my fav artst", &artist),
+        ("kaivon", &artist),
+        ("what am I allergic to", &peanut),
+        ("any peanut stuff I should know", &peanut),
+        ("what did I eat in bangkok", &bangkok),
+    ] {
+        let turn = companion::turn_with(
+            &v.owner,
+            &ai,
+            &[],
+            asked,
+            "Tuesday, October 27, 2026",
+            false,
+            true,
+        )
+        .unwrap();
+        assert!(turn.used.contains(want), "{asked}: {:?}", turn.used);
+    }
+}
