@@ -444,8 +444,12 @@
      <p class="text" class:found={!!found&&line.text.toLowerCase().includes(found)}>{line.text}</p>
      {#if t?.saved}
       <div class="chips" aria-label="Remembered">
+       {#if t.learned}
+        <span class="chip lead">learned</span><span class="chip personal" title={t.learned}>{t.learned}</span>
+       {:else}
        <span class="chip lead">remembered</span>
        {#each t.saved.tags as tag}<span class="chip" class:personal={isPersonal([tag])} title={tag}>{pretty(tag)}</span>{:else}<span class="chip">as a note</span>{/each}
+       {/if}
       </div>
      {:else if t?.held}
       <!-- Free's moments are used: this could bring an older memory back, so it waits, whole, for Pro. -->
@@ -454,6 +458,9 @@
       <div class="chips"><button class="chip" onclick={()=>emit('pro',true)}>not saved · Free holds 25 memories</button></div>
      {:else if t?.save_error}
       <div class="chips"><span class="chip warn">not saved · {t.save_error}</span></div>
+     {:else if t?.asked}
+      <!-- Stara asked what a word means rather than guess: the answer is saved as the person's own word. -->
+      <div class="chips"><span class="chip">{'Word' in t.asked?`asked what “${t.asked.Word}” means`:`asked if you meant ${t.asked.Name[1]}`}</span></div>
      {:else if line.offRecord}
       <div class="chips"><span class="chip">off the record</span></div>
      {:else if t}

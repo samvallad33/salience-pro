@@ -23,6 +23,8 @@ const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 const API_VERSION: &str = "2026-10-21";
 const DEFAULT_URL: &str = "https://api.anthropic.com";
 const MAX_TAG_BYTES: usize = 80;
+/// How many exact tag lookups one message makes while the whole-store index is catching up.
+const MAX_PROBES: usize = 160;
 const MAX_TEXT: usize = 4000;
 const MAX_HISTORY: usize = 20;
 const MAX_CONTEXT: usize = 12;
@@ -2140,6 +2142,12 @@ fn bookkeeping(tag: &str) -> bool {
     // A date or a bare year (2026, 2026-09-11) is bookkeeping; 5sos, 7th-grade and 401k are not.
     (tag.chars().next().is_some_and(|c| c.is_ascii_digit())
         && tag.chars().all(|c| c.is_ascii_digit() || c == '-'))
+        || {
+            // A tag that starts with a year and month (2026-10-launch) is a date's bookkeeping.
+            let b = tag.as_bytes();
+            b.len() >= 7 && b[..4].iter().all(u8::is_ascii_digit) && b[4] == b'-'
+                && b[5..7].iter().all(u8::is_ascii_digit)
+        }
         || lower.starts_with("op-")
         || lower.starts_with("codebase:")
         || matches!(
@@ -2170,15 +2178,7 @@ fn machine(memory: &Value) -> bool {
             ["op-receipt-", "op-permit-", "op-rule-"]
                 .iter()
                 .any(|p| t.starts_with(p))
-                || matches!(
-                    t,
-                    "operator-stop"
-                        | "operator-permit"
-                        | LINK_TAG
-                        | FILING_TAG
-                        | ASKED_TAG
-                        | ANSWERED_TAG
-                )
+                || crate::owner::MACHINE_TAGS.contains(&t)
         })
 }
 
@@ -2370,6 +2370,9 @@ fn spelled(owner: &Owner, message: &str) -> Vec<String> {
             && !bookkeeping(t)
             && seen.insert(t.clone())
     });
+    // Only used while the whole-store index catches up: a very long message looks up its first
+    // words, never thousands of requests at once.
+    probes.truncate(MAX_PROBES);
     // Each lookup is one local request; eight run at once so a long message still answers quickly.
     let mut found: Vec<(String, u64)> = std::thread::scope(|s| {
         let chunk = probes.len().div_ceil(8).max(1);
@@ -2415,7 +2418,19 @@ struct TagIndex {
     /// with her is never asked about. Other agents' notes don't count; they are not how the
     /// person talks.
     own: std::collections::HashSet<String>,
+    /// The words of the names on person: tags and one-word tags, by how they sound: who a first
+    /// name that only sounds like one she knows may be.
+    people: std::collections::HashMap<String, Vec<String>>,
+    /// Every memory read so far, by id, and what they add up to: a refresh reads only what is
+    /// newer and adds it.
+    ids: std::sync::Arc<std::collections::HashSet<String>>,
+    counts: std::collections::HashMap<String, u64>,
+    words: std::collections::HashSet<String>,
+    theirs: std::collections::HashSet<String>,
+    learned: Vec<(String, String, String)>,
     building: bool,
+    /// True once the whole store has been read, even when it holds nothing.
+    built: bool,
 }
 
 static TAG_INDEXES: std::sync::OnceLock<Mutex<std::collections::HashMap<u16, TagIndex>>> =
@@ -3128,7 +3143,13 @@ fn readings(message: &str, index: &TagIndex) -> Vec<Vec<Reading>> {
                 if key.chars().count() >= 2
                     && let Some(alike) = index.sounds.get(&key)
                 {
-                    read.extend(alike.iter().map(|t| (t.clone(), 1)));
+                    let first = spelling.chars().next();
+                    read.extend(
+                        alike
+                            .iter()
+                            .filter(|t| t.chars().next() == first)
+                            .map(|t| (t.clone(), 1)),
+                    );
                 }
                 // A typo: the closest tag words, more letters off allowed for longer words, and
                 // more than one only when the first letter or the sound agrees.
@@ -3371,31 +3392,26 @@ fn speakable_tag(tag: &str, words: &[String]) -> bool {
         && !words.iter().all(|w| COMMON.contains(&w.as_str()))
 }
 
-/// Builds or rebuilds one store's index from every memory in it.
-fn build_index(owner: &Owner) {
-    let built = owner.all_tags();
-    let indexes = TAG_INDEXES.get_or_init(Default::default);
-    let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
-    let entry = map.entry(owner.port).or_default();
-    entry.building = false;
-    if let Ok((read, counts, words, theirs, own)) = built {
-        entry.own = theirs.iter().flat_map(|w| forms(&fold(w))).collect();
-        let mut own = own;
-        own.sort_by(|a, b| a.2.cmp(&b.2));
-        entry.personal = own
-            .into_iter()
-            .map(|(w, m, _)| (tokens(&w).join(" "), m))
+impl TagIndex {
+    /// Works out everything a message is matched against from what has been read.
+    fn derive(&mut self) {
+        self.own = self.theirs.iter().flat_map(|w| forms(&fold(w))).collect();
+        self.learned.sort_by(|a, b| a.2.cmp(&b.2));
+        self.personal = self
+            .learned
+            .iter()
+            .map(|(w, m, _)| (tokens(w).join(" "), m.clone()))
             .collect();
-        entry.read = read;
-        entry.tags = counts
-            .into_iter()
+        self.tags = self
+            .counts
+            .iter()
             .flat_map(|(tag, n)| {
-                tag_phrases(&tag)
+                tag_phrases(tag)
                     .into_iter()
-                    .filter(|(words, _)| speakable_tag(&tag, words))
+                    .filter(|(words, _)| speakable_tag(tag, words))
                     .map(|(words, part)| {
                         let shapes: Vec<Vec<String>> = words.iter().map(|w| forms(w)).collect();
-                        (tag.clone(), shapes, n, part)
+                        (tag.clone(), shapes, *n, part)
                     })
                     .collect::<Vec<_>>()
             })
@@ -3404,7 +3420,7 @@ fn build_index(owner: &Owner) {
         // math-test, abuela finds abuela-rosa. A word every other tag uses never decides alone.
         let mut uses: std::collections::HashMap<String, std::collections::HashSet<String>> =
             Default::default();
-        for (tag, phrase, _, part) in &entry.tags {
+        for (tag, phrase, _, part) in &self.tags {
             if *part == 0 {
                 for word in phrase {
                     uses.entry(word[0].clone()).or_default().insert(tag.clone());
@@ -3412,7 +3428,7 @@ fn build_index(owner: &Owner) {
             }
         }
         let mut alone: Vec<(String, Vec<Vec<String>>, u64, u8)> = Vec::new();
-        for (tag, phrase, n, part) in &entry.tags {
+        for (tag, phrase, n, part) in &self.tags {
             let bare = !IDENTITY
                 .iter()
                 .chain(&ATTRIBUTE)
@@ -3420,42 +3436,134 @@ fn build_index(owner: &Owner) {
             if *part == 0 && bare && phrase.len() > 1 {
                 for word in phrase {
                     let few = uses.get(&word[0]).is_some_and(|tags| tags.len() <= 5);
-                    if few && word[0].chars().count() >= 3 && !COMMON.contains(&word[0].as_str()) {
+                    if few && word[0].chars().count() >= 4 && !COMMON.contains(&word[0].as_str()) {
                         alone.push((tag.clone(), vec![word.clone()], *n, 1));
                     }
                 }
             }
         }
-        entry.tags.extend(alone);
-        entry.tag_words = entry
+        self.tags.extend(alone);
+        self.tags.sort_by(|a, b| a.0.cmp(&b.0).then(a.3.cmp(&b.3)));
+        self.tag_words = self
             .tags
             .iter()
             .flat_map(|(_, w, _, _)| w.iter().flatten().cloned())
             .collect();
         let mut sounds: std::collections::HashMap<String, Vec<String>> = Default::default();
-        for word in &entry.tag_words {
+        for word in &self.tag_words {
             let key = sound(word);
             if key.chars().count() >= 2 {
                 sounds.entry(key).or_default().push(word.clone());
             }
         }
-        entry.sounds = sounds;
-        entry.known = words.iter().flat_map(|w| forms(&fold(w))).collect();
-        entry.known.extend(entry.tag_words.iter().cloned());
+        // Names: the words of person: tags, and a tag that is one word of four letters or more on
+        // its own (kaivon), the way people and agents often tag someone.
+        let mut people: std::collections::HashMap<String, Vec<String>> = Default::default();
+        for tag in self.counts.keys() {
+            let alone = tag.chars().count() >= 4
+                && tag.chars().all(char::is_alphabetic)
+                && !COMMON.contains(&tag.as_str())
+                && speakable_tag(tag, std::slice::from_ref(tag));
+            if let Some(name) = tag.strip_prefix("person:").or(alone.then_some(tag.as_str())) {
+                for word in tokens(name) {
+                    let key = sound(&word);
+                    if key.chars().count() >= 2 {
+                        people.entry(key).or_default().push(word);
+                    }
+                }
+            }
+        }
+        for list in sounds.values_mut().chain(people.values_mut()) {
+            list.sort();
+            list.dedup();
+        }
+        self.sounds = sounds;
+        self.people = people;
+        self.known = self.words.iter().flat_map(|w| forms(&fold(w))).collect();
+        self.known.extend(self.tag_words.iter().cloned());
     }
 }
 
-/// Starts reading the whole store's tags in the background, so the first message already finds
-/// everything. Safe to call more than once: a build already running is left to finish.
-pub fn warm_tag_index(owner: &Owner) {
+/// Reads one store into its index: the whole store the first time or when `full`, and after that
+/// only the memories newer than the last read. One read runs per store at a time, and the index is
+/// only locked to add what was read, never while reading.
+fn build_index(owner: &Owner, full: bool) {
+    /// Lets the next read start however this one ends, a panic included.
+    struct Done(u16);
+    impl Drop for Done {
+        fn drop(&mut self) {
+            let indexes = TAG_INDEXES.get_or_init(Default::default);
+            let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(e) = map.get_mut(&self.0) {
+                e.building = false;
+            }
+        }
+    }
+    let indexes = TAG_INDEXES.get_or_init(Default::default);
+    let seen = {
+        let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        let e = map.entry(owner.port).or_default();
+        e.building = true;
+        (e.built && !full).then(|| e.ids.clone())
+    };
+    let _done = Done(owner.port);
+    let scan = owner.scan(seen.as_deref());
+    let whole = seen.is_none();
+    drop(seen);
+    let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+    let e = map.entry(owner.port).or_default();
+    let scan = match scan {
+        Ok(scan) => scan,
+        Err(err) => {
+            eprintln!("Stara could not read the store's tags: {}", err.message);
+            return;
+        }
+    };
+    if whole || scan.complete {
+        // A word the person taught Stara while the store was being read is kept.
+        let kept: Vec<(String, String, String)> = e
+            .learned
+            .iter()
+            .filter(|(w, _, _)| !scan.personal.iter().any(|(s, _, _)| s == w))
+            .cloned()
+            .collect();
+        e.ids = std::sync::Arc::new(scan.ids);
+        e.counts = scan.tags;
+        e.words = scan.words;
+        e.theirs = scan.own;
+        e.learned = scan.personal;
+        e.learned.extend(kept);
+    } else {
+        std::sync::Arc::make_mut(&mut e.ids).extend(scan.ids);
+        for (tag, n) in scan.tags {
+            *e.counts.entry(tag).or_insert(0) += n;
+        }
+        e.words.extend(scan.words);
+        e.theirs.extend(scan.own);
+        e.learned.extend(scan.personal);
+    }
+    e.read = scan.total;
+    e.built = true;
+    e.derive();
+}
+
+/// Reads the store in the background: the whole of it, or what is new since the last read. A read
+/// already running is left to finish, so a busy store is never read twice at once.
+fn refresh(owner: &Owner, full: bool) {
     let indexes = TAG_INDEXES.get_or_init(Default::default);
     let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
     let entry = map.entry(owner.port).or_default();
     if !entry.building {
         entry.building = true;
         let owner = owner.clone();
-        std::thread::spawn(move || build_index(&owner));
+        std::thread::spawn(move || build_index(&owner, full));
     }
+}
+
+/// Starts reading the whole store's tags in the background, so the first message already finds
+/// everything. Safe to call more than once.
+pub fn warm_tag_index(owner: &Owner) {
+    refresh(owner, true);
 }
 
 /// What Stara asks before she guesses.
@@ -3475,10 +3583,67 @@ impl Ask {
     }
 }
 
+/// Short forms and words everyone knows that Stara's lists may not hold: never asked about.
+const WELL_KNOWN: &[&str] = &[
+    // What a contraction leaves after its apostrophe: I'll, we've, they're.
+    "ll", "re", "ve", // Titles and units.
+    "mr", "mrs", "ms", "dr", "st", "jr", "sr", "pm", "am", "tv", "km", "kg", "lb", "lbs", "cm",
+    "mm", "mph", "hr", "hrs", "min", "mins", "sec", "secs", "oz", "ft", "yd", "ml", "mg", "gb",
+    "mb", "tb", "kb", // Sounds.
+    "hmm", "hm", "mmm", "shh", "sh", "psst", "pfft", "grr", "brr", "tsk", "zzz", "hmph", "uh",
+    "um", "er", "ugh", // Short forms everyone uses.
+    "adhd", "ocd", "ptsd", "msg", "cpr", "icu", "usa", "uk", "nyc", "ai", "ceo", "phd", "gpa",
+    "nba", "nfl", "irl", "dm", "dms", "asap", "fyi", "btw", "imo", "lol", "omg", "brb", "ttyl",
+    "lmk", "jk", "nvm", "ikr", "pc", "pdf", "dvd", "gps", "sms", "bbq", "diy", "ps", "pr", "id",
+    "ok", "vs", "etc", "ie", "eg", "bf", "gf", "bff", "api", "url", "html", "css", "js",
+];
+
+/// A word in capitals: letters, and none of them lower case.
+fn loud(word: &str) -> bool {
+    word.chars().any(char::is_alphabetic) && !word.chars().any(char::is_lowercase)
+}
+
+/// Whether a word is written the way shorthand is: no vowels (gg, smh), a letter then a digit (l8r,
+/// sk8; never 4th, 5pm or 10am), or in capitals among lower-case words (BSF). Only Latin letters
+/// are counted, so a word in another script is never read as shorthand.
+fn short_form(original: &str, shouting: bool) -> bool {
+    let w = fold(original);
+    let n = w.chars().count();
+    if n < 2 || !w.is_ascii() {
+        return false;
+    }
+    let letters = w.chars().all(|c| c.is_ascii_alphabetic());
+    let vowels = w.chars().filter(|c| "aeiouy".contains(*c)).count();
+    let mixed =
+        w.chars().next().is_some_and(char::is_alphabetic) && w.chars().any(char::is_numeric);
+    (letters && n <= 5 && vowels == 0) || mixed || (letters && n <= 6 && !shouting && loud(original))
+}
+
+/// Terms in a matched pair of quotes, each at most three words: "the superstack".
+fn quoted(message: &str) -> Vec<String> {
+    let parts: Vec<&str> = message.split(['"', '“', '”']).collect();
+    parts
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % 2 == 1 && i + 1 < parts.len())
+        .map(|(_, q)| tokens(q).join(" "))
+        .filter(|q| !q.is_empty() && q.split(' ').count() <= 3)
+        .collect()
+}
+
 /// The first thing in the message Stara cannot place by her lists, the person's own words or
 /// anything in the store, and would rather ask about than guess: shorthand (gg, smh, l8r), a term
-/// in capitals or in quotes, or a common first name that sounds like a name she knows.
+/// in capitals or in quotes, or a common first name that sounds like a person she knows.
 fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
+    // Asking what a word means is a question for Stara, not one she asks back.
+    let said = tokens(message);
+    if asking(message)
+        && said
+            .iter()
+            .any(|w| matches!(w.as_str(), "mean" | "means" | "meaning" | "stand" | "stands"))
+    {
+        return None;
+    }
     let indexes = TAG_INDEXES.get_or_init(Default::default);
     let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
     let e = map.get(&owner.port)?;
@@ -3486,6 +3651,7 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
         w.chars().count() < 2
             || w.chars().all(|c| c.is_numeric())
             || COMMON.contains(&w)
+            || WELL_KNOWN.contains(&w)
             || SAID_AS.iter().any(|(s, _)| *s == w)
             || NICKNAMES
                 .iter()
@@ -3499,39 +3665,34 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
                 .any(|(r, _)| r != w && e.tag_words.contains(r))
     };
     // A term in quotes, "the superstack", is asked about whole.
-    let quoted: Vec<String> = message
-        .split(['"', '“', '”'])
-        .skip(1)
-        .step_by(2)
-        .map(|q| tokens(q).join(" "))
-        .filter(|q| !q.is_empty() && q.split(' ').count() <= 3)
-        .collect();
-    for q in quoted {
+    for q in quoted(message) {
         if !e.personal.contains_key(&q) && !q.split(' ').all(&placed) && !e.tag_words.contains(&q) {
             return Some(Ask::Word(q));
         }
     }
-    for original in message.split(|c: char| !c.is_alphanumeric()) {
+    let words: Vec<&str> = message
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    // A message mostly in capitals is shouted: a word in capitals stands out only among lower case.
+    let shouting = words.iter().filter(|w| loud(w)).count() * 2 > words.len();
+    for original in words {
         let w = fold(original);
-        let n = w.chars().count();
         if GIVEN_NAMES.contains(&w.as_str()) && !e.tag_words.contains(&w) {
-            if let Some(alike) = e.sounds.get(&sound(&w))
-                && let Some(name) = alike.iter().find(|a| **a != w)
+            // Will, May, Rose: a name that is also an everyday word is one only with its capital.
+            let capital = original.chars().next().is_some_and(char::is_uppercase);
+            let first = w.chars().next();
+            if (!WORD_NAMES.contains(&w.as_str()) || capital)
+                && let Some(name) = e
+                    .people
+                    .get(&sound(&w))
+                    .and_then(|alike| alike.iter().find(|a| **a != w && a.chars().next() == first))
             {
                 return Some(Ask::Name(w, name.clone()));
             }
             continue;
         }
-        if placed(&w) {
-            continue;
-        }
-        let vowels = w.chars().filter(|c| "aeiouy".contains(*c)).count();
-        // Shorthand that mixes in a digit starts with a letter (l8r, sk8); 4th, 5pm and 10am do not.
-        let mixed =
-            w.chars().next().is_some_and(char::is_alphabetic) && w.chars().any(char::is_numeric);
-        let capitals = n <= 6 && original.chars().all(|c| c.is_uppercase() || c.is_numeric());
-        let letters = w.chars().all(char::is_alphabetic);
-        if (letters && n <= 5 && vowels == 0) || mixed || (letters && capitals) {
+        if !placed(&w) && short_form(original, shouting) {
             return Some(Ask::Word(w));
         }
     }
@@ -3539,31 +3700,48 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
 }
 
 /// "gg means good game", "actually bsf means my brother", "\"the superstack\" means our final
-/// model": a word (one to three, or quoted) and what it means to the person, said outright at the
-/// start of a short message.
-fn defines(message: &str) -> Option<(String, String)> {
+/// model": a word of the person's own and what it means to them, said outright in a short message.
+/// The word must read as theirs: shorthand, a quoted term, a word they gave Stara before, or the
+/// one she just asked about. "Family means everything" is a sentence, not a definition.
+fn defines(
+    message: &str,
+    open: Option<&str>,
+    theirs: impl Fn(&str) -> bool,
+) -> Option<(String, String)> {
     let folded = fold(message);
     if folded.split_whitespace().count() > 14 {
         return None;
     }
     let mut body = folded.trim();
-    for opening in [
-        "actually ",
-        "no ",
-        "nah ",
-        "well ",
-        "btw ",
-        "fyi ",
-        "oh ",
-        "ok ",
-    ] {
-        body = body.strip_prefix(opening).unwrap_or(body);
+    // Openings come off however many lead: "oh actually, gg means good game".
+    loop {
+        let before = body;
+        for opening in [
+            "actually", "no", "nah", "well", "btw", "fyi", "oh", "ok", "okay", "also",
+        ] {
+            if let Some(rest) = body.strip_prefix(opening)
+                && rest.starts_with([' ', ','])
+            {
+                body = rest.trim_start_matches([' ', ',']);
+            }
+        }
+        if body == before {
+            break;
+        }
     }
     let (word, meaning) = body
         .split_once(" means ")
         .or_else(|| body.split_once(" = "))?;
     let word = tokens(word);
+    // What it means ends where its sentence does: "gg means good game, also my dog is sick".
     let meaning = meaning
+        .split(['.', ',', ';', '!', '?', '\n'])
+        .next()
+        .unwrap_or_default();
+    let meaning = meaning
+        .split(" also ")
+        .next()
+        .unwrap_or_default()
         .trim()
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_string();
@@ -3572,15 +3750,23 @@ fn defines(message: &str) -> Option<(String, String)> {
         && word
             .iter()
             .all(|w| w == "the" || !COMMON.contains(&w.as_str()));
+    let joined = word.join(" ");
+    let own = quoted(message).contains(&joined)
+        || theirs(&joined)
+        || open == Some(joined.as_str())
+        || (word.len() == 1
+            && message
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|o| tokens(o) == word && short_form(o, false)));
     let short = (1..=8).contains(&tokens(&meaning).len());
-    (named && short).then(|| (word.join(" "), meaning))
+    (named && own && short).then_some((joined, meaning))
 }
 
-/// The question Stara asked in this chat that is still open: the word, and the name it may mean.
+/// The question Stara asked that this message answers: the word, and the name it may mean. Only
+/// her last line in this chat counts, and only when that line is the question, so an old question
+/// never takes a new message, and a chat's opening line is not one.
 fn open_ask(owner: &Owner, history: &[Line]) -> Option<(String, Option<String>)> {
-    if !history.iter().any(|l| l.role == "assistant") {
-        return None;
-    }
+    let last = history.iter().rev().find(|l| l.role == "assistant")?;
     let newest = |tag: &str| {
         owner
             .newest(tag, 1)
@@ -3599,12 +3785,14 @@ fn open_ask(owner: &Owner, history: &[Line]) -> Option<(String, Option<String>)>
         .collect();
     let word = tags.iter().find_map(|t| t.strip_prefix(ASKED_WORD))?;
     let maybe = tags.iter().find_map(|t| t.strip_prefix(MAYBE));
-    Some((word.to_string(), maybe.map(str::to_string)))
+    let line = format!(" {} ", tokens(&last.text).join(" "));
+    let says = |w: &str| line.contains(&format!(" {} ", tokens(w).join(" ")));
+    (says(word) || maybe.is_some_and(says)).then(|| (word.to_string(), maybe.map(str::to_string)))
 }
 
 /// What an answer to Stara's question says the word means: "good game", "it means good game",
-/// "yeah" to "did you mean Kaivon?". None when the person moved on instead.
-fn meaning_of(answer: &str, maybe: Option<&str>) -> Option<String> {
+/// "yeah" to "did you mean Kaivon?". None when the person asked back, let it go or moved on.
+fn meaning_of(answer: &str, word: &str, maybe: Option<&str>) -> Option<String> {
     let folded = fold(answer);
     let said = tokens(&folded);
     if let Some(name) = maybe {
@@ -3616,13 +3804,41 @@ fn meaning_of(answer: &str, maybe: Option<&str>) -> Option<String> {
             .is_some_and(|w| YES.contains(&w.as_str()))
             .then(|| name.to_string());
     }
+    // A question back, not knowing, or letting it go names no meaning.
+    let spaced = format!(" {} ", said.join(" "));
+    const LET_GO: [&str; 10] = [
+        "don t know",
+        "dont know",
+        "dunno",
+        "never mind",
+        "nevermind",
+        "forget it",
+        "no idea",
+        "not sure",
+        "doesn t matter",
+        "doesnt matter",
+    ];
+    if asking(answer)
+        || LET_GO.iter().any(|p| spaced.contains(&format!(" {p} ")))
+        || said
+            .first()
+            .is_some_and(|w| matches!(w.as_str(), "huh" | "why" | "what" | "nvm" | "nothing"))
+    {
+        return None;
+    }
     let mut meaning = folded
         .split_once(" means ")
         .map(|(_, m)| m.to_string())
         .unwrap_or_else(|| folded.clone());
+    let mut explicit = folded.contains(" means ");
     for opening in [
         "it means ",
         "means ",
+        "it stands for ",
+        "stands for ",
+        "it's short for ",
+        "its short for ",
+        "short for ",
         "it's ",
         "its ",
         "it is ",
@@ -3632,9 +3848,13 @@ fn meaning_of(answer: &str, maybe: Option<&str>) -> Option<String> {
     ] {
         if let Some(rest) = meaning.trim().strip_prefix(opening) {
             meaning = rest.to_string();
+            explicit |= !matches!(opening, "like " | "oh " | "lol ");
         }
     }
     let meaning = meaning
+        .split(['.', ',', ';', '!', '\n'])
+        .next()
+        .unwrap_or_default()
         .trim()
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_string();
@@ -3647,38 +3867,55 @@ fn meaning_of(answer: &str, maybe: Option<&str>) -> Option<String> {
     if words.iter().all(|w| BARE.contains(&w.as_str())) {
         return None;
     }
-    (1..=8).contains(&words.len()).then_some(meaning)
+    // A meaning, not news: its first letters spell the word (gg, good game; smh, shaking my head),
+    // it is said outright ("it means", "stands for"), or it is a few words that tell nothing about
+    // the person's day ("my dog is sick" moved on).
+    let initials: String = words.iter().filter_map(|w| w.chars().next()).collect();
+    let spelled = initials == word.replace(' ', "");
+    const TELLING: [&str; 16] = [
+        "i", "im", "ive", "ill", "id", "we", "were", "is", "was", "are", "am", "has", "had",
+        "have", "got", "did",
+    ];
+    let plain = words.len() <= 3 && !words.iter().any(|w| TELLING.contains(&w.as_str()));
+    ((1..=8).contains(&words.len()) && (spelled || explicit || plain)).then_some(meaning)
 }
 
-/// Saves a word of the person's own and what it means to them, and reads it right away.
+/// Saves a word of the person's own and what it means to them, and reads it right away. The
+/// tags are written in the store's shape, so the meaning it is filed under always saves.
 fn learn_word(owner: &Owner, persona: &Persona, word: &str, meaning: &str) -> Option<Saved> {
     let who = persona.user.as_deref().unwrap_or("the user");
     let memory = format!("To {who}, \"{word}\" means \"{meaning}\".");
-    let tags = vec![
-        format!("{WORD_TAG}{word}"),
-        format!("{MEANS_TAG}{meaning}"),
-        COMPANION_TAG.to_string(),
-    ];
-    let saved = owner.ingest(&memory, "fact", &tags).ok()?;
+    let filed = |prefix: &str, text: &str| {
+        let mut tag = format!("{prefix}{}", tokens(text).join(" "));
+        while tag.len() > MAX_TAG_BYTES {
+            tag.pop();
+        }
+        tag.trim_end().to_string()
+    };
+    let tags = vec![filed(WORD_TAG, word), filed(MEANS_TAG, meaning)];
+    if tags.iter().any(|t| {
+        t.ends_with(':') || t.chars().any(char::is_control) || t.len() > MAX_TAG_BYTES
+    }) {
+        return None;
+    }
+    let mut stored = tags.clone();
+    stored.push(COMPANION_TAG.to_string());
+    let saved = owner.ingest(&memory, "fact", &stored).ok()?;
+    let id = saved["nodeId"].as_str()?.to_string();
     let indexes = TAG_INDEXES.get_or_init(Default::default);
     let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(e) = map.get_mut(&owner.port) {
-        e.personal
-            .insert(tokens(word).join(" "), meaning.to_string());
-        // The new word's own tags read right away, before the next rebuild.
-        for tag in &tags[..2] {
-            for (words, part) in tag_phrases(tag) {
-                let shapes: Vec<Vec<String>> = words.iter().map(|w| forms(w)).collect();
-                e.tag_words.extend(shapes.iter().flatten().cloned());
-                e.tags.push((tag.clone(), shapes, 1, part));
-            }
+        // Sorts after every saved date, so the meaning taught last is the one kept until the
+        // store is read again and the real date replaces it.
+        let at = format!("~{:020}", crate::plan::now_ms());
+        let meant = tags[1].strip_prefix(MEANS_TAG).unwrap_or(meaning).to_string();
+        e.learned.push((word.to_string(), meant, at));
+        for tag in &tags {
+            *e.counts.entry(tag.clone()).or_insert(0) += 1;
         }
+        e.derive();
     }
-    Some(Saved {
-        id: saved["nodeId"].as_str()?.to_string(),
-        memory,
-        tags,
-    })
+    Some(Saved { id, memory, tags })
 }
 
 /// Words that point back at something said before rather than naming it.
@@ -3693,26 +3930,45 @@ const BACK: [&str; 16] = [
 /// ("what about him", "tell me more") or names nothing, the person's last two messages are read
 /// too. Joined with the exact lookups, so a tag saved a moment ago is found as well. Whole tags
 /// read as typed come first, then the most specific.
-fn whole_store_tags(owner: &Owner, message: &str, history: &[Line]) -> Vec<String> {
+fn whole_store_tags(owner: &Owner, message: &str, history: &[Line]) -> Vec<(String, u8)> {
     let total = owner
         .health()
         .ok()
         .and_then(|h| h["totalMemories"].as_u64());
     let indexes = TAG_INDEXES.get_or_init(Default::default);
-    let ready = {
+    let state = || {
         let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
-        map.get(&owner.port).is_some_and(|e| !e.tags.is_empty())
+        map.get(&owner.port)
+            .map_or((false, false, 0), |e| (e.built, e.building, e.read))
     };
-    if !ready {
-        // The first message after Stara opens: read the whole store now rather than answer
-        // without it.
-        build_index(owner);
-    } else if total.is_some_and(|t| {
-        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
-        map.get(&owner.port).is_some_and(|e| e.read != t)
-    }) {
-        warm_tag_index(owner);
+    let (built, building, read) = state();
+    if !built {
+        // The first message after Stara opens: the whole store is read before she answers. A
+        // read already running is waited for, not started again.
+        if building {
+            let start = std::time::Instant::now();
+            while state().1 && !state().0 && start.elapsed() < Duration::from_secs(120) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        if !state().0 {
+            build_index(owner, true);
+        }
+    } else if let Some(total) = total
+        && total != read
+    {
+        if total < read {
+            // A store that shrank is read again whole, in the background.
+            refresh(owner, true);
+        } else if !building {
+            // Memories saved since the last read, by Stara or any agent: only those are read, a
+            // page or so, before she answers.
+            build_index(owner, false);
+        }
     }
+    // The index holds every tag in the store. Only while it is behind (a read still running) are
+    // the message's words also looked up as exact tags, so a tag saved a moment ago is found too.
+    let behind = total.is_some_and(|t| state().2 != t);
     let matched = |text: &str, earlier: bool| -> Vec<(String, u64, u8)> {
         let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(e) = map.get(&owner.port) else {
@@ -3750,7 +4006,11 @@ fn whole_store_tags(owner: &Owner, message: &str, history: &[Line]) -> Vec<Strin
             }
         }
     }
-    for tag in spelled(owner, message) {
+    for tag in if behind {
+        spelled(owner, message)
+    } else {
+        Vec::new()
+    } {
         if !found.iter().any(|(t, _, _)| *t == tag) {
             found.push((tag, 1, 0));
         }
@@ -3775,7 +4035,7 @@ fn whole_store_tags(owner: &Owner, message: &str, history: &[Line]) -> Vec<Strin
             .then(a.1.cmp(&b.1))
             .then_with(|| b.0.len().cmp(&a.0.len()))
     });
-    found.into_iter().map(|(t, _, _)| t).collect()
+    found.into_iter().map(|(t, _, rank)| (t, rank)).collect()
 }
 
 /// How many single-letter edits (a letter added, dropped, changed, or two swapped) turn `a` into
@@ -4019,21 +4279,41 @@ pub fn turn_gated(
     let today = clip(today, 64);
 
     // 0. A word of the person's own: what they just told Stara it means, answering her question or
-    //    saying so outright. It is saved as theirs, and the message itself is not saved again.
-    let mut learned: Option<(String, String)> = defines(message);
-    if learned.is_none()
-        && let Some((word, maybe)) = open_ask(owner, history)
-    {
+    //    saying so outright. It is saved as theirs, and the message itself is not saved again. Off
+    //    the record, or with Free's memories used, she neither learns nor asks: nothing is written.
+    let writes = matches!(save, Save::Save | Save::HoldMoments);
+    let open = if writes {
+        open_ask(owner, history)
+    } else {
+        None
+    };
+    let theirs = |w: &str| {
+        let indexes = TAG_INDEXES.get_or_init(Default::default);
+        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        map.get(&owner.port)
+            .is_some_and(|e| e.personal.contains_key(w))
+    };
+    let mut learned: Option<(String, String)> = if writes {
+        defines(message, open.as_ref().map(|(w, _)| w.as_str()), theirs)
+    } else {
+        None
+    };
+    if let Some((word, maybe)) = &open {
+        // Answered, said outright or let go: the question is closed either way.
         let _ = owner.ingest(
             &format!("Stara's question about \"{word}\" was answered or let go."),
             "note",
             &[ANSWERED_TAG.to_string(), format!("{ASKED_WORD}{word}")],
         );
-        learned = meaning_of(message, maybe.as_deref()).map(|m| (word, m));
+        if learned.is_none() {
+            learned = meaning_of(message, word, maybe.as_deref()).map(|m| (word.clone(), m));
+        }
     }
     let learned_saved = learned
         .as_ref()
         .and_then(|(word, meaning)| learn_word(owner, persona, word, meaning));
+    // Only a word that saved is spoken of as learned.
+    let learned = learned.filter(|_| learned_saved.is_some());
     if learned.is_some() {
         remember = false;
     }
@@ -4096,7 +4376,14 @@ pub fn turn_gated(
     // lists above only hold the most-used tags; this holds none, so a tag one memory carries among a
     // hundred thousand is found as surely as one used every day. The most specific come first.
     let mut spelled_topics = Vec::new();
-    for tag in whole_store_tags(owner, message, history) {
+    // Tags the message itself names, as typed or by an exact lookup: only these open a loss, a
+    // fear or a hard time the judge did not pick. A typo, a sound-alike or an earlier message never
+    // does.
+    let mut strong: Vec<String> = named.iter().chain(&topical).cloned().collect();
+    for (tag, rank) in whole_store_tags(owner, message, history) {
+        if rank == 0 {
+            strong.push(tag.clone());
+        }
         if IDENTITY.iter().any(|p| tag.starts_with(p)) {
             if !named.contains(&tag) {
                 named.push(tag);
@@ -4108,16 +4395,13 @@ pub fn turn_gated(
     spelled_topics.append(&mut topical);
     let topical = spelled_topics;
     // A word Stara cannot place, or a name that only sounds like one she knows: she asks once,
-    // and saves nothing she would have had to guess.
-    let ask = if learned.is_none() {
+    // and a save that would have to guess what it means waits for the answer.
+    let ask = if learned.is_none() && writes {
         needs_asking(owner, message)
             .filter(|a| owner.count(&format!("{ASKED_WORD}{}", a.word())) == 0)
     } else {
         None
     };
-    if ask.is_some() {
-        remember = false;
-    }
     let known = if known.is_empty() {
         "none".to_string()
     } else {
@@ -4128,6 +4412,24 @@ pub fn turn_gated(
             && !m["content"]
                 .as_str()
                 .is_some_and(|c| names_any(c, &persona.avoid))
+    };
+    // Of the meanings a word of the person's own has had, only the one they gave last is used.
+    let current = |m: &Value| {
+        let tags: Vec<&str> = m["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let Some(word) = tags.iter().find_map(|t| t.strip_prefix(WORD_TAG)) else {
+            return true;
+        };
+        let means = tags.iter().find_map(|t| t.strip_prefix(MEANS_TAG));
+        let indexes = TAG_INDEXES.get_or_init(Default::default);
+        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        map.get(&owner.port)
+            .and_then(|e| e.personal.get(&tokens(word).join(" ")))
+            .is_none_or(|now| Some(now.as_str()) == means)
     };
     // Remembering always uses the everyday model, even when the reply thinks harder.
     // A local model now and then breaks its JSON: it gets one more try before the turn says so.
@@ -4233,7 +4535,7 @@ pub fn turn_gated(
                 .map(|v| memories_of(&v))
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|m| speakable(m))
+                .filter(|m| speakable(m) && current(m))
                 .take(NAMED_FOR_MATTERS)
                 .collect();
             ((*tag).clone(), found)
@@ -4385,12 +4687,18 @@ pub fn turn_gated(
         .map(|e| e.memory.trim())
         .unwrap_or_default();
     let mut save_skipped = (save == Save::Full).then_some("free_limit_memories");
+    // A save that would have to guess what the word Stara is asking about means waits for the
+    // answer; a save that does not use the word goes through as usual.
+    let guesses = ask.as_ref().is_some_and(|a| {
+        let word = format!(" {} ", tokens(a.word()).join(" "));
+        format!(" {} ", tokens(memory).join(" ")).contains(&word)
+    });
     let mut stored_tags: Vec<String> = tags.iter().chain(&implies).cloned().collect();
     stored_tags.sort();
     stored_tags.dedup();
     if let Some(extracted) = extracted
         .as_ref()
-        .filter(|e| e.remember && !memory.is_empty())
+        .filter(|e| e.remember && !memory.is_empty() && !guesses)
     {
         let kind = match extracted.kind.as_str() {
             k @ ("event" | "fact" | "preference" | "note") => k,
@@ -4519,7 +4827,7 @@ pub fn turn_gated(
         let (Some(id), Some(content)) = (m["id"].as_str(), m["content"].as_str()) else {
             continue;
         };
-        if id == saved_id || lines.iter().any(|(seen, _)| seen == id) {
+        if id == saved_id || lines.iter().any(|(seen, _)| seen == id) || !current(&m) {
             continue;
         }
         // A lasting fact the judge passed over stays out unless the message names who or what it
@@ -4527,7 +4835,8 @@ pub fn turn_gated(
         // names it and asks.
         let tags = meanings(&m);
         let tender_one = tags.iter().any(|t| tender(t));
-        if (tender_one && !(about && asking(message))) || (!tags.is_empty() && !about) {
+        let named_here = filed.is_some_and(|t| strong.contains(t));
+        if (tender_one && !(named_here && asking(message))) || (!tags.is_empty() && !about) {
             continue;
         }
         // Listings leave out an import's original moment (validFrom): read it for those, so a 2021

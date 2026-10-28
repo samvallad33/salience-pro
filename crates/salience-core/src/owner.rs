@@ -60,6 +60,79 @@ pub fn receipt_id(id: &str) -> Result<&str, OwnerError> {
     }
 }
 
+/// Tags whose memories are the gate's, Stara's own bookkeeping or another agent's quote of a raw
+/// message: the words in them are not how the person talks.
+pub const MACHINE_TAGS: [&str; 6] = [
+    "operator-stop",
+    "operator-permit",
+    "companion-link",
+    "companion-filing",
+    "companion-asked",
+    "companion-answered",
+];
+
+/// What part of a store adds to Stara's tag index, from `Owner::scan`.
+#[derive(Default, Debug)]
+pub struct Scan {
+    /// Every memory read, by id.
+    pub ids: std::collections::HashSet<String>,
+    /// Every tag and how many of the memories read carry it.
+    pub tags: std::collections::HashMap<String, u64>,
+    /// Every word the memories use, in lower case, machine notes left out.
+    pub words: std::collections::HashSet<String>,
+    /// The words of the person's own chats with Stara and their imports: how they talk.
+    pub own: std::collections::HashSet<String>,
+    /// The person's own words: (word, meaning, when saved), from memories tagged word:X and means:Y.
+    pub personal: Vec<(String, String, String)>,
+    /// How many memories the store holds.
+    pub total: u64,
+    /// True when the read reached the oldest memory without meeting one read before.
+    pub complete: bool,
+}
+
+impl Scan {
+    fn add(&mut self, memory: &Value) {
+        let tags: Vec<&str> = memory["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        // Receipts, gate stops and Stara's own links, filings and questions quote raw messages,
+        // typos included, so their words are left out.
+        let machine = tags.iter().any(|t| {
+            ["op-receipt-", "op-permit-", "op-rule-"]
+                .iter()
+                .any(|p| t.starts_with(p))
+                || MACHINE_TAGS.contains(t)
+        });
+        let theirs = tags.iter().any(|t| *t == "companion" || *t == "imported");
+        if !machine {
+            for word in memory["content"]
+                .as_str()
+                .unwrap_or_default()
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+            {
+                if theirs {
+                    self.own.insert(word.to_lowercase());
+                }
+                self.words.insert(word.to_lowercase());
+            }
+        }
+        let (mut word, mut means) = (None, None);
+        for tag in &tags {
+            *self.tags.entry(tag.to_string()).or_insert(0) += 1;
+            word = word.or(tag.strip_prefix("word:"));
+            means = means.or(tag.strip_prefix("means:"));
+        }
+        if let (Some(w), Some(m)) = (word, means) {
+            let at = memory["createdAt"].as_str().unwrap_or_default().to_string();
+            self.personal.push((w.to_string(), m.to_string(), at));
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Owner {
     pub port: u16,
@@ -134,127 +207,53 @@ impl Owner {
         Ok(stats["counts"]["byTag"].clone())
     }
 
-    /// Every tag on every memory in the store, with how many memories carry it; every word any
-    /// memory uses, in lower case; the words of the person's own chats and imports; the person's own words
-    /// (word, meaning, when saved); and how many
-    /// memories were read. Reads the whole store, batch
-    /// after batch, eight batches at a time.
-    #[allow(clippy::type_complexity)]
-    pub fn all_tags(
+    /// Reads the store newest first and returns what every memory in it adds to Stara's tag index:
+    /// its tags, the words it uses, and the person's own words. With `seen`, reading stops at the
+    /// first page that holds a memory already read, so a refresh costs one page, not the store.
+    /// One request at a time: the owner answers them in turn anyway, and other agents share it.
+    pub fn scan(
         &self,
-    ) -> Result<
-        (
-            u64,
-            std::collections::HashMap<String, u64>,
-            std::collections::HashSet<String>,
-            std::collections::HashSet<String>,
-            Vec<(String, String, String)>,
-        ),
-        OwnerError,
-    > {
-        const BATCH: u64 = 200;
-        let first = self.send(
-            "GET",
-            &format!("/api/memories?limit={BATCH}&offset=0"),
-            None,
-        )?;
-        let total = first["total"].as_u64().unwrap_or(0);
-        let mut pages = vec![first];
-        let offsets: Vec<u64> = (1..total.div_ceil(BATCH)).map(|k| k * BATCH).collect();
-        let rest: Vec<Result<Value, OwnerError>> = std::thread::scope(|s| {
-            let chunk = offsets.len().div_ceil(8).max(1);
-            let workers: Vec<_> = offsets
-                .chunks(chunk)
-                .map(|part| {
-                    s.spawn(move || {
-                        part.iter()
-                            .map(|o| {
-                                self.send(
-                                    "GET",
-                                    &format!("/api/memories?limit={BATCH}&offset={o}"),
-                                    None,
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            workers
-                .into_iter()
-                .flat_map(|w| w.join().unwrap_or_default())
-                .collect()
-        });
-        for page in rest {
-            pages.push(page?);
-        }
-        let mut tags = std::collections::HashMap::new();
-        let mut words = std::collections::HashSet::new();
-        // Words from the person's own chats with Stara and their imports: how they talk.
-        let mut own = std::collections::HashSet::new();
-        // The person's own words: a memory tagged word:X and means:Y, with when it was saved.
-        let mut personal: Vec<(String, String, String)> = Vec::new();
-        let mut read = 0;
-        for page in &pages {
-            for memory in page["memories"].as_array().into_iter().flatten() {
-                read += 1;
-                // Words the person's own memories use. Receipts, gate stops and Stara's own links
-                // and filings quote raw messages, typos included, so their words are left out.
-                let machine = memory["tags"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .any(|t| {
-                        ["op-receipt-", "op-permit-", "op-rule-"]
-                            .iter()
-                            .any(|p| t.starts_with(p))
-                            || matches!(
-                                t,
-                                "operator-stop"
-                                    | "operator-permit"
-                                    | "companion-link"
-                                    | "companion-filing"
-                            )
-                    });
-                let theirs = memory["tags"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .any(|t| t == "companion" || t == "imported");
-                if !machine {
-                    for word in memory["content"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .split(|c: char| !c.is_alphanumeric())
-                        .filter(|w| !w.is_empty())
-                    {
-                        if theirs {
-                            own.insert(word.to_lowercase());
-                        }
-                        words.insert(word.to_lowercase());
-                    }
+        seen: Option<&std::collections::HashSet<String>>,
+    ) -> Result<Scan, OwnerError> {
+        let mut scan = Scan::default();
+        let mut offset = 0u64;
+        let mut batch = 200u64;
+        loop {
+            let page = match self.send(
+                "GET",
+                &format!("/api/memories?limit={batch}&offset={offset}"),
+                None,
+            ) {
+                Ok(page) => page,
+                // A page of very long memories can pass 16 MB: read that stretch in smaller pages.
+                Err(e) if e.code == "too_large" && batch > 10 => {
+                    batch /= 4;
+                    continue;
                 }
-                let mut word = None;
-                let mut means = None;
-                for tag in memory["tags"].as_array().into_iter().flatten() {
-                    if let Some(tag) = tag.as_str() {
-                        *tags.entry(tag.to_string()).or_insert(0) += 1;
-                        if let Some(w) = tag.strip_prefix("word:") {
-                            word = Some(w.to_string());
-                        }
-                        if let Some(m) = tag.strip_prefix("means:") {
-                            means = Some(m.to_string());
-                        }
-                    }
+                Err(e) => return Err(e),
+            };
+            scan.total = page["total"].as_u64().unwrap_or(0);
+            let memories = page["memories"].as_array().cloned().unwrap_or_default();
+            let mut reached = false;
+            for memory in &memories {
+                let Some(id) = memory["id"].as_str() else {
+                    continue;
+                };
+                if seen.is_some_and(|s| s.contains(id)) {
+                    reached = true;
+                    continue;
                 }
-                if let (Some(w), Some(m)) = (word, means) {
-                    let at = memory["createdAt"].as_str().unwrap_or_default().to_string();
-                    personal.push((w, m, at));
+                // A write while reading shifts the pages by one: a memory read twice counts once.
+                if scan.ids.insert(id.to_string()) {
+                    scan.add(memory);
                 }
             }
+            offset += memories.len() as u64;
+            if reached || memories.is_empty() || offset >= scan.total {
+                scan.complete = !reached;
+                return Ok(scan);
+            }
         }
-        Ok((read.max(total), tags, words, own, personal))
     }
 
     /// How many memories in the whole store carry exactly this tag; 0 when none does, or when the

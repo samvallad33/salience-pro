@@ -116,9 +116,10 @@ export const memories = new SvelteMap<string, OwnerMemory>();
 export function cache(list: OwnerMemory[]) { for (const m of list) memories.set(m.id, m); }
 /**
  * Saves made by Talk carry the exact tag `companion`, and Stara's own writes carry `companion-link`
- * (the trigger of a raise she picked) or `companion-filing` (companion.rs); none is "another AI".
+ * (the trigger of a raise she picked), `companion-filing`, `companion-asked` or `companion-answered`
+ * (companion.rs); none is "another AI".
  */
-const TALK_TAGS = ['companion', 'companion-link', 'companion-filing'];
+const TALK_TAGS = ['companion', 'companion-link', 'companion-filing', 'companion-asked', 'companion-answered'];
 export function isTalkSave(id: string) { return mind.isOwn(id) || !!memories.get(id)?.tags.some(t => TALK_TAGS.includes(t)); }
 
 /** Receipts the person has seen on What came back, kept per viewer. */

@@ -284,15 +284,15 @@ export function balanced(tags: readonly { tag: string; count: number }[], seats 
 }
 
 /** Tags that are the system talking, not the person: date stamps, gate codes, bookkeeping. */
-const NOISE = /^(\d{4}(-\d{2}){0,2}|OP-[A-Z0-9-]+|op-(receipt|permit|rule)-.*|codebase:.*|symbol:rsb-.*|situation:.*|applies:.*|filed-memory:.*|companion-filing|companion-link|companion|imported|verified|VERIFIED|COMPLETE|test-failure|operator-stop|operator-permit|decision|correction|fact|event|note|pattern|concept)$/;
+const NOISE = /^(\d{4}(-\d{2}){0,2}|OP-[A-Z0-9-]+|op-(receipt|permit|rule)-.*|codebase:.*|symbol:rsb-.*|situation:.*|applies:.*|filed-memory:.*|asked-word:.*|maybe:.*|word:.*|means:.*|companion-filing|companion-link|companion-asked|companion-answered|companion|imported|verified|VERIFIED|COMPLETE|test-failure|operator-stop|operator-permit|decision|correction|fact|event|note|pattern|concept)$/;
 
 /**
  * A memory the system wrote about itself, not something the person said: the gate's stop receipts,
  * permits and rules, the links Stara writes as the trigger of a raise she picked, and the filings
- * she writes after a save.
+ * she writes after a save, and the notes of what she asked and whether it was answered.
  */
 export function machine(m: { tags?: string[] }): boolean {
-  return (m.tags ?? []).some(t => /^(op-(receipt|permit|rule)-.+|operator-stop|operator-permit|companion-link|companion-filing)$/.test(t));
+  return (m.tags ?? []).some(t => /^(op-(receipt|permit|rule)-.+|operator-stop|operator-permit|companion-link|companion-filing|companion-asked|companion-answered)$/.test(t));
 }
 
 /**

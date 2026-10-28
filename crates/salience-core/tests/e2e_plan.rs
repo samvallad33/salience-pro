@@ -183,7 +183,7 @@ fn fake_ai() -> (Ai, Arc<AtomicUsize>) {
                     .split("MEMORIES:")
                     .nth(1)
                     .unwrap_or("")
-                    .split("\n\nSAFETY CHECK")
+                    .split("\n\nCHECK BEFORE YOU OFFER")
                     .next()
                     .unwrap_or("")
                     .trim();

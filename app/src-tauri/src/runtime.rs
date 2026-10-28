@@ -308,8 +308,18 @@ pub fn run() {
     };
     // Stara files each save after the reply, one at a time and never ahead of a turn.
     let filer = salience_core::companion::Filer::start(owner.clone());
-    // Stara starts reading every tag in the whole store now, so the first message already sees it all.
-    salience_core::companion::warm_tag_index(&owner);
+    // Stara starts reading every tag in the whole store as soon as Vestige answers, so the first
+    // message already sees it all. On a first run the owner may still be starting: she waits for it.
+    let warm = owner.clone();
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            if warm.answering() {
+                salience_core::companion::warm_tag_index(&warm);
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
     let host = crate::Host {
         owner,
         ai: std::sync::RwLock::new(ai),

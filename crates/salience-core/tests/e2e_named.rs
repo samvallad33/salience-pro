@@ -737,11 +737,39 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     assert!(v.owner.memory(&word.id).is_ok());
     assert!(last_reply_prompt(&seen).contains("JUST LEARNED"));
 
-    // 3. A new session: she finds it, and never asks about gg again.
-    let later =
-        companion::turn_with(&v.owner, &ai, &[], "what does gg mean", today, false, true).unwrap();
+    // 3. A new session, opened by Stara's own line as the app does, with newer chats on top: she
+    //    finds the word through the whole store, and never asks about gg again.
+    for k in 0..8 {
+        save(&v, &format!("The user cooked dinner, evening {k}."), &["companion"]);
+    }
+    let opened = vec![companion::Line {
+        role: "assistant".into(),
+        text: "Hey, good to see you again.".into(),
+    }];
+    let later = companion::turn_with(&v.owner, &ai, &opened, "what does gg mean", today, false, true)
+        .unwrap();
     assert!(later.used.contains(&word.id), "{:?}", later.used);
     assert!(later.asked.is_none(), "{:?}", later.asked);
+
+    // An open question is answered only by the next message in the chat where she asked it. A new
+    // chat's message is never taken as its answer, and news in the same chat only closes it.
+    let bsg = companion::turn_with(&v.owner, &ai, &[], "bsg", today, false, true).unwrap();
+    assert_eq!(bsg.asked, Some(companion::Ask::Word("bsg".into())));
+    let elsewhere =
+        companion::turn_with(&v.owner, &ai, &opened, "my dog is sick", today, false, true).unwrap();
+    assert!(elsewhere.learned.is_none(), "{:?}", elsewhere.learned);
+    let news = companion::turn_with(
+        &v.owner,
+        &ai,
+        &said("bsg", &bsg.reply),
+        "my dog is sick",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(news.learned.is_none(), "{:?}", news.learned);
+    assert_eq!(v.owner.count("word:bsg"), 0, "news is never saved as a meaning");
 
     // A bare yes to a word question names no meaning: nothing is saved, and the question closes.
     let lol = companion::turn_with(&v.owner, &ai, &[], "tbh", today, false, true).unwrap();
@@ -800,6 +828,11 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     let fixed_id = fixed.saved.expect("the new meaning is saved").id;
     let read = companion::turn_with(&v.owner, &ai, &[], "gg", today, false, true).unwrap();
     assert!(read.used.contains(&fixed_id), "{:?}", read.used);
+    assert!(
+        !read.used.contains(&word.id),
+        "the old meaning no longer reaches the reply: {:?}",
+        read.used
+    );
 
     // 6. A common first name that only sounds like a name she knows: she asks, then learns it.
     let kevin =
@@ -819,4 +852,41 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     )
     .unwrap();
     assert_eq!(yes.learned.as_deref(), Some("kevin means kaivon"));
+}
+
+#[test]
+fn everyday_words_other_scripts_and_sentences_are_never_asked_about_or_learned() {
+    let v = Vestige::start("never-asked");
+    save(&v, "The user's sister Mira lives in Lisbon.", &["person:Mira"]);
+    let (ai, _seen) = fake_ollama();
+    let today = "Tuesday, October 27, 2026";
+    for message in [
+        "I'll be there at 5 pm",
+        "Dr. Patel said my ADHD meds are fine",
+        "hmm we've got TV night with Mrs Lee",
+        "да, мы будем дома",
+        "WHY ISNT STATA WORKING BRO",
+        "what does smh mean",
+        "family means everything to me",
+        "Grandma's diagnosis means chemo starts Monday",
+        "2x + 3 = 7",
+        "he said \"wait for me",
+    ] {
+        let t = companion::turn_with(&v.owner, &ai, &[], message, today, false, true).unwrap();
+        assert!(t.asked.is_none(), "{message}: {:?}", t.asked);
+        assert!(t.learned.is_none(), "{message}: {:?}", t.learned);
+    }
+    assert_eq!(v.owner.count("companion-asked"), 0);
+    assert_eq!(v.owner.count("companion"), 0, "no word was saved as the person's own");
+
+    // Off the record, Stara learns nothing and asks nothing: not one memory is written.
+    let count = || v.owner.health().unwrap()["totalMemories"].as_u64().unwrap();
+    let before = count();
+    for message in ["gg means good game", "bsg"] {
+        let t = companion::turn_with(&v.owner, &ai, &[], message, today, false, false).unwrap();
+        assert!(t.learned.is_none(), "{message}: {:?}", t.learned);
+        assert!(t.asked.is_none(), "{message}: {:?}", t.asked);
+        assert!(t.saved.is_none(), "{message}: {:?}", t.saved);
+    }
+    assert_eq!(count(), before);
 }
