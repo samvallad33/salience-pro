@@ -551,3 +551,249 @@ fn facts_stara_saved_herself_are_found_by_what_they_are_about() {
         assert!(turn.used.contains(want), "{asked}: {:?}", turn.used);
     }
 }
+
+/// Every message in the real-talk set, the way people type to companions in 2026, against Sam's
+/// memories saved with plain tags, buried under newer everyday chats. Prints every miss by group,
+/// then fails if any message missed a memory it must reach, or reached one when it should not.
+#[test]
+fn real_people_typing_reaches_their_memories() {
+    let set: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/real_talk.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let v = Vestige::start("real-talk");
+    let mut ids = std::collections::HashMap::new();
+    for m in set["memories"].as_array().unwrap() {
+        let tags: Vec<&str> = m["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t.as_str().unwrap())
+            .collect();
+        ids.insert(
+            m["id"].as_str().unwrap().to_string(),
+            save(&v, m["text"].as_str().unwrap(), &tags),
+        );
+    }
+    bury(&v, 8);
+    let (ai, _) = fake_ollama();
+    let today = "Tuesday, October 27, 2026";
+    let mut misses: Vec<String> = Vec::new();
+    let asks = set["asks"].as_array().unwrap();
+    for ask in asks {
+        let say = ask["say"].as_str().unwrap();
+        let history: Vec<companion::Line> = ask["before"]
+            .as_str()
+            .map(|b| {
+                vec![
+                    companion::Line {
+                        role: "user".into(),
+                        text: b.into(),
+                    },
+                    companion::Line {
+                        role: "assistant".into(),
+                        text: "Okay.".into(),
+                    },
+                ]
+            })
+            .unwrap_or_default();
+        let turn = companion::turn_with(&v.owner, &ai, &history, say, today, false, true).unwrap();
+        let want: Vec<&str> = ask["want"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap())
+            .collect();
+        let missing: Vec<&str> = want
+            .iter()
+            .filter(|w| !turn.used.contains(&ids[**w]))
+            .copied()
+            .collect();
+        let stray: Vec<&String> = if want.is_empty() {
+            ids.iter()
+                .filter(|(_, id)| turn.used.contains(id))
+                .map(|(k, _)| k)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(word) = ask["asked"].as_str()
+            && turn.asked.as_ref().map(|a| match a {
+                companion::Ask::Word(w) | companion::Ask::Name(w, _) => w.as_str(),
+            }) != Some(word)
+        {
+            misses.push(format!(
+                "[{}] {say:?} did not ask about {word:?}: {:?}",
+                ask["group"].as_str().unwrap(),
+                turn.asked
+            ));
+            continue;
+        }
+        if let Some(gap) = ask["gap"].as_str() {
+            println!(
+                "GAP {say:?}: {gap} ({})",
+                if missing.is_empty() {
+                    "reached anyway"
+                } else {
+                    "missed"
+                }
+            );
+            continue;
+        }
+        if !missing.is_empty() || !stray.is_empty() {
+            misses.push(format!(
+                "[{}] {say:?} missed {missing:?}{}",
+                ask["group"].as_str().unwrap(),
+                if stray.is_empty() {
+                    String::new()
+                } else {
+                    format!(" reached {stray:?}")
+                }
+            ));
+        }
+    }
+    println!(
+        "== real talk: {}/{} reached",
+        asks.len() - misses.len(),
+        asks.len()
+    );
+    for m in &misses {
+        println!("MISS {m}");
+    }
+    assert!(misses.is_empty(), "{} missed", misses.len());
+}
+
+/// Sam's gate for a person's own words: "gg" makes Stara ask what it means instead of guessing or
+/// saving anything; the answer is saved as their word; a new session finds it and never asks
+/// again; a skipped question is dropped; "actually gg means ..." replaces the meaning; a common
+/// name that only sounds like someone she knows gets "did you mean ...?".
+#[test]
+fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
+    let v = Vestige::start("own-words");
+    save(&v, "The user plays chess online every night.", &["chess"]);
+    save(
+        &v,
+        "Kaivon is the user's favorite music artist.",
+        &["kaivon"],
+    );
+    bury(&v, 8);
+    let (ai, seen) = fake_ollama();
+    let today = "Tuesday, October 27, 2026";
+    let said = |text: &str, reply: &str| {
+        vec![
+            companion::Line {
+                role: "user".into(),
+                text: text.into(),
+            },
+            companion::Line {
+                role: "assistant".into(),
+                text: reply.into(),
+            },
+        ]
+    };
+    let count = || v.owner.health().unwrap()["totalMemories"].as_u64().unwrap();
+
+    // 1. "gg": she asks instead of guessing, and saves nothing she would have had to guess.
+    let before = count();
+    let asked = companion::turn_with(&v.owner, &ai, &[], "gg", today, false, true).unwrap();
+    assert_eq!(asked.asked, Some(companion::Ask::Word("gg".into())));
+    assert!(asked.saved.is_none(), "{:?}", asked.saved);
+    assert!(last_reply_prompt(&seen).contains("ASK FIRST"));
+    assert_eq!(
+        count(),
+        before + 1,
+        "only the question's own marker is written"
+    );
+
+    // 2. The answer, in the same chat: saved as their word.
+    let answered = companion::turn_with(
+        &v.owner,
+        &ai,
+        &said("gg", &asked.reply),
+        "good game",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    let word = answered.saved.expect("the word is saved");
+    assert!(
+        word.tags.contains(&"word:gg".to_string()),
+        "{:?}",
+        word.tags
+    );
+    assert!(word.tags.contains(&"means:good game".to_string()));
+    assert_eq!(answered.learned.as_deref(), Some("gg means good game"));
+    assert!(v.owner.memory(&word.id).is_ok());
+    assert!(last_reply_prompt(&seen).contains("JUST LEARNED"));
+
+    // 3. A new session: she finds it, and never asks about gg again.
+    let later =
+        companion::turn_with(&v.owner, &ai, &[], "what does gg mean", today, false, true).unwrap();
+    assert!(later.used.contains(&word.id), "{:?}", later.used);
+    assert!(later.asked.is_none(), "{:?}", later.asked);
+
+    // 4. Once per word: a question the person skips is dropped for good.
+    let smh = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "smh my mom is being so annoying",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    assert_eq!(smh.asked, Some(companion::Ask::Word("smh".into())));
+    let moved_on = companion::turn_with(
+        &v.owner,
+        &ai,
+        &said("smh my mom is being so annoying", &smh.reply),
+        "anyway what should i cook for my whole family tonight",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(moved_on.learned.is_none(), "{:?}", moved_on.learned);
+    let again = companion::turn_with(&v.owner, &ai, &[], "smh", today, false, true).unwrap();
+    assert!(again.asked.is_none(), "{:?}", again.asked);
+
+    // 5. A correction replaces the meaning; the newest one is what she reads.
+    let fixed = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "actually gg means get going",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    assert_eq!(fixed.learned.as_deref(), Some("gg means get going"));
+    let fixed_id = fixed.saved.expect("the new meaning is saved").id;
+    let read = companion::turn_with(&v.owner, &ai, &[], "gg", today, false, true).unwrap();
+    assert!(read.used.contains(&fixed_id), "{:?}", read.used);
+
+    // 6. A common first name that only sounds like a name she knows: she asks, then learns it.
+    let kevin =
+        companion::turn_with(&v.owner, &ai, &[], "what about kevin", today, false, true).unwrap();
+    assert_eq!(
+        kevin.asked,
+        Some(companion::Ask::Name("kevin".into(), "kaivon".into()))
+    );
+    let yes = companion::turn_with(
+        &v.owner,
+        &ai,
+        &said("what about kevin", &kevin.reply),
+        "yeah",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    assert_eq!(yes.learned.as_deref(), Some("kevin means kaivon"));
+}

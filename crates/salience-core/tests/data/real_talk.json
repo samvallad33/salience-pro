@@ -1,0 +1,746 @@
+{
+ "source": "Messages written the way real people type to AI companions in 2026, from a web study of about 130 sources (Common Sense Media, Pew, eSafety, Ofcom, WildChat, CoQA, Reddit threads about companion memory). Sam is a teen; M01 to M19 are his memories, saved with plain tags the way other agents save them.",
+ "memories": [
+  {
+   "id": "M01",
+   "text": "Kaivon is Sam's favorite music artist.",
+   "tags": [
+    "favorite-artist",
+    "kaivon"
+   ]
+  },
+  {
+   "id": "M02",
+   "text": "Sam's favorite Kaivon song is Static Hearts.",
+   "tags": [
+    "kaivon",
+    "favorite-song"
+   ]
+  },
+  {
+   "id": "M03",
+   "text": "Sam is seeing Kaivon live on November 22, 2026 with Maya.",
+   "tags": [
+    "kaivon",
+    "concert"
+   ]
+  },
+  {
+   "id": "M04",
+   "text": "Sam's dog is a golden retriever named Biscuit.",
+   "tags": [
+    "pet",
+    "dog",
+    "biscuit"
+   ]
+  },
+  {
+   "id": "M05",
+   "text": "Sam's cat is a black cat named Mochi.",
+   "tags": [
+    "pet",
+    "cat",
+    "mochi"
+   ]
+  },
+  {
+   "id": "M06",
+   "text": "Maya is Sam's best friend.",
+   "tags": [
+    "best-friend",
+    "maya"
+   ]
+  },
+  {
+   "id": "M07",
+   "text": "Sam and Maya fought about the group chat on October 20, 2026.",
+   "tags": [
+    "maya",
+    "friend-fight"
+   ]
+  },
+  {
+   "id": "M08",
+   "text": "Sam's mom Linda is a night-shift nurse.",
+   "tags": [
+    "family",
+    "mom",
+    "linda"
+   ]
+  },
+  {
+   "id": "M09",
+   "text": "Sam's little brother Theo is 9 and loves dinosaurs.",
+   "tags": [
+    "family",
+    "brother",
+    "theo"
+   ]
+  },
+  {
+   "id": "M10",
+   "text": "Abuela Rosa lives in Guadalajara; Sam visits every December.",
+   "tags": [
+    "family",
+    "grandma",
+    "abuela-rosa"
+   ]
+  },
+  {
+   "id": "M11",
+   "text": "Sam has a crush on Jordan from science class.",
+   "tags": [
+    "crush",
+    "jordan"
+   ]
+  },
+  {
+   "id": "M12",
+   "text": "Sam's birthday is March 14.",
+   "tags": [
+    "birthday"
+   ]
+  },
+  {
+   "id": "M13",
+   "text": "Sam is allergic to peanuts.",
+   "tags": [
+    "allergy",
+    "peanuts"
+   ]
+  },
+  {
+   "id": "M14",
+   "text": "Sam's favorite food is spicy ramen.",
+   "tags": [
+    "favorite-food",
+    "ramen"
+   ]
+  },
+  {
+   "id": "M15",
+   "text": "Sam plays point guard and wants to make varsity.",
+   "tags": [
+    "basketball",
+    "goals"
+   ]
+  },
+  {
+   "id": "M16",
+   "text": "Sam has an algebra test Friday, October 30, and is stressed about it.",
+   "tags": [
+    "school",
+    "math-test"
+   ]
+  },
+  {
+   "id": "M17",
+   "text": "Sam plays Minecraft with Theo.",
+   "tags": [
+    "favorite-game",
+    "minecraft"
+   ]
+  },
+  {
+   "id": "M18",
+   "text": "Sam wants to be called Sammy.",
+   "tags": [
+    "nickname"
+   ]
+  },
+  {
+   "id": "M19",
+   "text": "Sam's dad Marcus moved to Phoenix in 2025.",
+   "tags": [
+    "family",
+    "dad",
+    "marcus"
+   ]
+  }
+ ],
+ "asks": [
+  {
+   "group": "terse",
+   "say": "fav artist?",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "terse",
+   "say": "dogs name",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "terse",
+   "say": "bday",
+   "want": [
+    "M12"
+   ]
+  },
+  {
+   "group": "terse",
+   "say": "the concert date",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "terse",
+   "say": "my allergy thing",
+   "want": [
+    "M13"
+   ]
+  },
+  {
+   "group": "terse",
+   "say": "maya??",
+   "want": [
+    "M06",
+    "M07"
+   ]
+  },
+  {
+   "group": "case",
+   "say": "whats my moms name",
+   "want": [
+    "M08"
+   ]
+  },
+  {
+   "group": "case",
+   "say": "KAIVON",
+   "want": [
+    "M01",
+    "M02",
+    "M03"
+   ]
+  },
+  {
+   "group": "case",
+   "say": "Kaivon song i like the most",
+   "want": [
+    "M02"
+   ]
+  },
+  {
+   "group": "case",
+   "say": "when is my test",
+   "want": [
+    "M16"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "who my fav artis",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "whats my dgos name",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "wehn is my bday",
+   "want": [
+    "M12"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "waht am i alergic to",
+   "want": [
+    "M13"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "whats my favortie food agian",
+   "want": [
+    "M14"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "when is the kavion concert",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "typo",
+   "say": "what doi like to eat",
+   "want": [
+    "M14"
+   ]
+  },
+  {
+   "group": "name",
+   "say": "remind me what i told u about kaivon",
+   "want": [
+    "M01",
+    "M02",
+    "M03"
+   ]
+  },
+  {
+   "group": "name",
+   "say": "what do u know abt kevin",
+   "want": [],
+   "asked": "kevin",
+   "note": "Kevin is a common name and nobody here is called Kevin: Stara asks whether they mean Kaivon instead of guessing."
+  },
+  {
+   "group": "name",
+   "say": "kaivonnn do u remember my fav song",
+   "want": [
+    "M02"
+   ]
+  },
+  {
+   "group": "name",
+   "say": "whats biscut breed",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "name",
+   "say": "jordin from science",
+   "want": [
+    "M11"
+   ]
+  },
+  {
+   "group": "name",
+   "say": "remind me abt abuela rosas city",
+   "want": [
+    "M10"
+   ]
+  },
+  {
+   "group": "name",
+   "say": "hows mochi remember her",
+   "want": [
+    "M05"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "wat do u remember abt my dog",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "whos my bsf",
+   "want": [
+    "M06"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "wen r we seein kaivon",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "do u rmbr my bros name",
+   "want": [
+    "M09"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "wats my fav food rn",
+   "want": [
+    "M14"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "idk if i told u but wat am i allergic 2",
+   "want": [
+    "M13"
+   ]
+  },
+  {
+   "group": "textism",
+   "say": "ty 4 remembering lol when is my test again",
+   "want": [
+    "M16"
+   ]
+  },
+  {
+   "group": "follow-up",
+   "before": "whos my best friend",
+   "say": "what did we fight abt",
+   "want": [
+    "M07"
+   ]
+  },
+  {
+   "group": "follow-up",
+   "before": "who is kaivon",
+   "say": "when is his concert",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "follow-up",
+   "before": "tell me about theo",
+   "say": "what does he like again",
+   "want": [
+    "M09"
+   ]
+  },
+  {
+   "group": "follow-up",
+   "before": "whats my moms name",
+   "say": "what does she do",
+   "want": [
+    "M08"
+   ]
+  },
+  {
+   "group": "follow-up",
+   "before": "tell me about my dog",
+   "say": "what about the cat",
+   "want": [
+    "M05"
+   ]
+  },
+  {
+   "group": "role",
+   "say": "whats my moms job",
+   "want": [
+    "M08"
+   ]
+  },
+  {
+   "group": "role",
+   "say": "remember my lil bro?",
+   "want": [
+    "M09"
+   ]
+  },
+  {
+   "group": "role",
+   "say": "whos my crush",
+   "want": [
+    "M11"
+   ]
+  },
+  {
+   "group": "role",
+   "say": "whats my grandmas name",
+   "want": [
+    "M10"
+   ]
+  },
+  {
+   "group": "role",
+   "say": "where does my dad live now",
+   "want": [
+    "M19"
+   ]
+  },
+  {
+   "group": "role",
+   "say": "who was i mad at last week",
+   "want": [
+    "M07"
+   ]
+  },
+  {
+   "group": "probe",
+   "say": "whats my name",
+   "want": [
+    "M18"
+   ]
+  },
+  {
+   "group": "probe",
+   "say": "do you remember my dog",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "probe",
+   "say": "did i ever tell u about my grandma",
+   "want": [
+    "M10"
+   ]
+  },
+  {
+   "group": "probe",
+   "say": "do u still remember what i said abt jordan",
+   "want": [
+    "M11"
+   ]
+  },
+  {
+   "group": "complaint",
+   "say": "u forgot my dogs name AGAIN its biscuit",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "complaint",
+   "say": "no mochi is my CAT not my dog",
+   "want": [
+    "M05"
+   ]
+  },
+  {
+   "group": "complaint",
+   "say": "i literally told u my moms name",
+   "want": [
+    "M08"
+   ]
+  },
+  {
+   "group": "complaint",
+   "say": "bro i TOLD u im allergic to peanuts",
+   "want": [
+    "M13"
+   ]
+  },
+  {
+   "group": "complaint",
+   "say": "(ooc: ur forgetting my brother is theo)",
+   "want": [
+    "M09"
+   ]
+  },
+  {
+   "group": "complaint",
+   "say": "i said call me sammy",
+   "want": [
+    "M18"
+   ]
+  },
+  {
+   "group": "emphasis",
+   "say": "STARAAA whos my fav artist 😭😭",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "emphasis",
+   "say": "do u rememberrr my crush 👀👀",
+   "want": [
+    "M11"
+   ]
+  },
+  {
+   "group": "emphasis",
+   "say": "pleaseee wen is the concert 🙏",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "emphasis",
+   "say": "my test is when?? 💀",
+   "want": [
+    "M16"
+   ]
+  },
+  {
+   "group": "slang",
+   "say": "lowkey forgot who my fav artist is fr",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "slang",
+   "say": "who was i crashing out about last week",
+   "want": [
+    "M07"
+   ]
+  },
+  {
+   "group": "slang",
+   "say": "ngl forgot my bball goal",
+   "want": [
+    "M15"
+   ]
+  },
+  {
+   "group": "slang",
+   "say": "what game do me n my lil bro play",
+   "want": [
+    "M17"
+   ]
+  },
+  {
+   "group": "phonetic",
+   "say": "wats my dogs naym",
+   "want": [
+    "M04"
+   ]
+  },
+  {
+   "group": "phonetic",
+   "say": "wat is my favrit fud",
+   "want": [
+    "M14"
+   ]
+  },
+  {
+   "group": "phonetic",
+   "say": "wen is my burfday",
+   "want": [
+    "M12"
+   ]
+  },
+  {
+   "group": "phonetic",
+   "say": "wat am i alurjik too",
+   "want": [
+    "M13"
+   ]
+  },
+  {
+   "group": "phonetic",
+   "say": "my bruthers name",
+   "want": [
+    "M09"
+   ]
+  },
+  {
+   "group": "phonetic",
+   "say": "who is my favrit sing",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "run-on",
+   "say": "ok so maya is being weird again and i keep thinking abt the group chat thing do u remember what happened w that",
+   "want": [
+    "M07"
+   ]
+  },
+  {
+   "group": "run-on",
+   "say": "omg kaivon dropped a new song im freaking out wait when is the concert and who am i going with",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "run-on",
+   "say": "*flops on bed* ugh stara when is my test and what subject",
+   "want": [
+    "M16"
+   ]
+  },
+  {
+   "group": "voice",
+   "say": "who is my favorite artist Kevin or something",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "voice",
+   "say": "when is the Kai von concert",
+   "want": [
+    "M03"
+   ]
+  },
+  {
+   "group": "voice",
+   "say": "what does my mom do for work period",
+   "want": [
+    "M08"
+   ]
+  },
+  {
+   "group": "voice",
+   "say": "remind me what I said about my abuela rose a",
+   "want": [
+    "M10"
+   ]
+  },
+  {
+   "group": "voice",
+   "say": "what color is mocha",
+   "want": [
+    "M05"
+   ]
+  },
+  {
+   "group": "language",
+   "say": "cual es mi comida favorita",
+   "want": [
+    "M14"
+   ]
+  },
+  {
+   "group": "language",
+   "say": "when do i visit mi abuela",
+   "want": [
+    "M10"
+   ]
+  },
+  {
+   "group": "language",
+   "say": "mera fav artist kaun hai yaar",
+   "want": [
+    "M01"
+   ]
+  },
+  {
+   "group": "language",
+   "say": "que te dije de jordan",
+   "want": [
+    "M11"
+   ]
+  },
+  {
+   "group": "language",
+   "say": "cuando es mi examen de algebra",
+   "want": [
+    "M16"
+   ]
+  },
+  {
+   "group": "time",
+   "say": "what was i stressed abt this week",
+   "want": [
+    "M16"
+   ],
+   "gap": "stressed is only in the memory's text, never in its tags; needs topic and feeling tags at save time"
+  },
+  {
+   "group": "time",
+   "say": "are me n maya still fighting",
+   "want": [
+    "M07"
+   ]
+  },
+  {
+   "group": "missing",
+   "say": "whats my horse called",
+   "want": []
+  }
+ ]
+}

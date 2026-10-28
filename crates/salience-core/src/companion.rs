@@ -427,6 +427,15 @@ pub const SITUATION_PREFIX: &str = "situation:";
 pub const FILING_TAG: &str = "companion-filing";
 /// The filed memory's id, on its filing.
 const FILED_OF: &str = "filed-memory:";
+/// A question Stara asked about a word she did not know, and its close once answered or skipped.
+const ASKED_TAG: &str = "companion-asked";
+const ANSWERED_TAG: &str = "companion-answered";
+/// The word an ask was about, and the name it may have meant ("did you mean Kaivon?").
+const ASKED_WORD: &str = "asked-word:";
+const MAYBE: &str = "maybe:";
+/// A word of the person's own, and what it means to them.
+const WORD_TAG: &str = "word:";
+const MEANS_TAG: &str = "means:";
 /// A situation a memory was filed for.
 const APPLIES: &str = "applies:";
 /// How many memories carrying each needed tag the turn reads, newest first, across the whole store.
@@ -1108,6 +1117,10 @@ pub struct Turn {
     pub held: Option<HeldSave>,
     /// Why nothing was saved when the person didn't choose off the record ("free_limit_memories").
     pub save_skipped: Option<&'static str>,
+    /// What Stara asked instead of guessing: a word she could not place, or a name she checked.
+    pub asked: Option<Ask>,
+    /// A word of the person's own Stara just learned, as "gg means good game".
+    pub learned: Option<String>,
 }
 
 /// The model service that answers. Talk is the same turn on every one of them.
@@ -2019,6 +2032,7 @@ A memory marked CAME BACK is one that matters right now, with why. A HEADS-UP op
 Bring up a loss, a fear, recovery or a hard time only when it is marked CAME BACK, or when the user asks about it themselves (it is then FILED UNDER what they named): answer that gently. Otherwise leave it be.\n\
 A memory marked FILED UNDER a topic was found because the user named that topic: it is about that topic even when its own text never names it, so answer from it.\n\
 CAME BACK, HEADS-UP, GENTLE and FILED UNDER are notes for you: never write them in your reply.\n\
+ASK FIRST and JUST LEARNED are notes for you too: do what they say in your own words, and never guess what a word they ask about means.\n\
 Talk like a warm, thoughtful friend: short replies, plain words, one question at most.\n\
 Use the recorded memories naturally when they help the user, and prefer their specific, meaningful details over generic sympathy. You do not have to mention a memory every time.\n\
 When the user is deciding or planning something, offer one thoughtful suggestion drawn from what you remember instead of asking them to come up with one.\n\
@@ -2123,7 +2137,9 @@ fn guarded_reply(
 /// Tags that are the store keeping its books, not something the person talks about.
 fn bookkeeping(tag: &str) -> bool {
     let lower = tag.to_ascii_lowercase();
-    tag.chars().next().is_some_and(|c| c.is_ascii_digit())
+    // A date or a bare year (2026, 2026-09-11) is bookkeeping; 5sos, 7th-grade and 401k are not.
+    (tag.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && tag.chars().all(|c| c.is_ascii_digit() || c == '-'))
         || lower.starts_with("op-")
         || lower.starts_with("codebase:")
         || matches!(
@@ -2156,7 +2172,12 @@ fn machine(memory: &Value) -> bool {
                 .any(|p| t.starts_with(p))
                 || matches!(
                     t,
-                    "operator-stop" | "operator-permit" | LINK_TAG | FILING_TAG
+                    "operator-stop"
+                        | "operator-permit"
+                        | LINK_TAG
+                        | FILING_TAG
+                        | ASKED_TAG
+                        | ANSWERED_TAG
                 )
         })
 }
@@ -2164,13 +2185,142 @@ fn machine(memory: &Value) -> bool {
 /// Whether `message` names `name` as a whole word, ignoring case: "who is tessa?" names Tessa,
 /// "Tessalonika" does not. Hyphens and underscores read as spaces, so "arc agi 3" names `arc-agi-3`.
 /// Words a tag is never made of on its own: who, is, my and the like.
-const COMMON: [&str; 72] = [
-    "a", "about", "after", "all", "am", "an", "and", "any", "are", "as", "at", "be", "been", "but",
-    "by", "can", "could", "did", "do", "does", "for", "from", "get", "got", "had", "has", "have",
-    "he", "her", "hers", "him", "his", "how", "i", "i'm", "if", "in", "into", "is", "it", "it's",
-    "its", "just", "me", "my", "no", "not", "of", "on", "or", "our", "she", "so", "some", "that",
-    "the", "their", "them", "then", "they", "this", "to", "was", "we", "well", "were", "what",
-    "when", "who", "why", "with", "you",
+const COMMON: &[&str] = &[
+    "a",
+    "about",
+    "after",
+    "all",
+    "am",
+    "an",
+    "and",
+    "any",
+    "are",
+    "as",
+    "at",
+    "be",
+    "been",
+    "but",
+    "by",
+    "can",
+    "could",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "get",
+    "got",
+    "had",
+    "has",
+    "have",
+    "he",
+    "her",
+    "hers",
+    "him",
+    "his",
+    "how",
+    "i",
+    "i'm",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "it's",
+    "its",
+    "just",
+    "me",
+    "my",
+    "no",
+    "not",
+    "of",
+    "on",
+    "or",
+    "our",
+    "she",
+    "so",
+    "some",
+    "that",
+    "the",
+    "their",
+    "them",
+    "then",
+    "they",
+    "this",
+    "to",
+    "was",
+    "we",
+    "well",
+    "were",
+    "what",
+    "when",
+    "who",
+    "why",
+    "with",
+    "you",
+    // Chat filler: what people type around what they mean.
+    "whats",
+    "wats",
+    "wat",
+    "whos",
+    "hows",
+    "wheres",
+    "whens",
+    "im",
+    "ive",
+    "id",
+    "u",
+    "ur",
+    "r",
+    "n",
+    "abt",
+    "wen",
+    "ok",
+    "okay",
+    "lol",
+    "omg",
+    "ngl",
+    "fr",
+    "idk",
+    "rn",
+    "ty",
+    "thx",
+    "yeah",
+    "ya",
+    "yo",
+    "hey",
+    "hi",
+    "hello",
+    "like",
+    "really",
+    "gonna",
+    "wanna",
+    "gotta",
+    "thing",
+    "stuff",
+    "again",
+    "still",
+    "now",
+    "tho",
+    "though",
+    "lowkey",
+    "literally",
+    "told",
+    "tell",
+    "said",
+    "say",
+    "know",
+    "remember",
+    "rmbr",
+    "forgot",
+    "forget",
+    "please",
+    "stara",
+    "ugh",
+    "wait",
+    "one",
+    "ever",
+    "w",
 ];
 
 /// The tags a message spells itself, each found by exact lookup in the whole store: a word or a run
@@ -2243,125 +2393,840 @@ fn spelled(owner: &Owner, message: &str) -> Vec<String> {
     found.into_iter().map(|(t, _)| t).collect()
 }
 
-/// Every tag on every memory in one store, with the words each is made of in matching form and how
-/// many memories carry it. Built from the whole store in the background and rebuilt whenever the
-/// store has grown, so a message is matched against all of it, whatever its size.
+/// Every tag on every memory in one store, in every way a person might say it. Built from the
+/// whole store in the background and rebuilt whenever the store has grown, so a message is
+/// matched against all of it, whatever its size.
 #[derive(Default)]
 struct TagIndex {
     read: u64,
-    /// Each tag once per way it can be said: its words, how many memories carry it, and 0 when the
-    /// words are the whole tag or 1 when they are part of it (a first name, one side of a fact).
-    tags: Vec<(String, Vec<String>, u64, u8)>,
-    /// Every word the tags are made of, in matching form: what a mistyped word is corrected to.
+    /// Each tag once per way it can be said: the forms of each of its words, how many memories
+    /// carry it, and 0 when the words are the whole tag or 1 when they are part of it (a first
+    /// name, one side of a fact).
+    tags: Vec<(String, Vec<Vec<String>>, u64, u8)>,
+    /// Every form of every word the tags are made of: what a mistyped word is corrected to.
     tag_words: std::collections::HashSet<String>,
-    /// Every word the store uses anywhere, in matching form: a word found here is never a typo.
+    /// The tag words by how they sound, so a word spelled the way it sounds finds them.
+    sounds: std::collections::HashMap<String, Vec<String>>,
+    /// Every word the person's own memories use, in every form: a word found here is never a typo.
     known: std::collections::HashSet<String>,
+    /// The person's own words and what each means to them, the newest meaning kept.
+    personal: std::collections::HashMap<String, String>,
     building: bool,
-}
-
-/// How many single-letter edits (a letter added, dropped, changed, or two swapped) turn `a` into
-/// `b`, or None when it takes more than `max`.
-fn edits(a: &str, b: &str, max: usize) -> Option<usize> {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    if a.len().abs_diff(b.len()) > max {
-        return None;
-    }
-    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for (i, row) in d.iter_mut().enumerate() {
-        row[0] = i;
-    }
-    for (j, cell) in d[0].iter_mut().enumerate() {
-        *cell = j;
-    }
-    for i in 1..=a.len() {
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (d[i - 1][j] + 1)
-                .min(d[i][j - 1] + 1)
-                .min(d[i - 1][j - 1] + cost);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                best = best.min(d[i - 2][j - 2] + 1);
-            }
-            d[i][j] = best;
-        }
-    }
-    let n = d[a.len()][b.len()];
-    (n <= max).then_some(n)
-}
-
-/// Each word of the message with what it can stand for: itself, and when the store never uses it
-/// anywhere, the closest words its tags are made of (one letter off, two for long words). A word
-/// the store already uses is taken as written.
-fn readings(said: &[String], index: &TagIndex) -> Vec<Vec<String>> {
-    said.iter()
-        .map(|w| {
-            let mut read = vec![w.clone()];
-            let n = w.chars().count();
-            // A short form the store never uses reads as every tag word it starts: fav, favorite.
-            if n >= 3 && !index.known.contains(w) && !COMMON.contains(&w.as_str()) {
-                read.extend(
-                    index
-                        .tag_words
-                        .iter()
-                        .filter(|t| t.chars().count() > n && t.starts_with(w.as_str()))
-                        .cloned(),
-                );
-            }
-            if n >= 4 && !index.known.contains(w) && !COMMON.contains(&w.as_str()) {
-                let max = if n >= 8 { 2 } else { 1 };
-                let near: Vec<(usize, &String)> = index
-                    .tag_words
-                    .iter()
-                    .filter_map(|t| edits(w, t, max).map(|d| (d, t)))
-                    .collect();
-                if let Some(best) = near.iter().map(|(d, _)| *d).min() {
-                    read.extend(
-                        near.into_iter()
-                            .filter(|(d, _)| *d == best)
-                            .map(|(_, t)| t.clone()),
-                    );
-                }
-            }
-            read
-        })
-        .collect()
 }
 
 static TAG_INDEXES: std::sync::OnceLock<Mutex<std::collections::HashMap<u16, TagIndex>>> =
     std::sync::OnceLock::new();
 
-/// A word in matching form: lower case, and a plural or a possessive read as the word itself, so
-/// artist, artists, Artist's and ARTISTS are one word.
-fn stem(word: &str) -> String {
-    let w = word.to_lowercase();
-    let n = w.chars().count();
-    if n > 4 && w.ends_with("ies") {
-        format!("{}y", &w[..w.len() - 3])
-    } else if n > 4
-        && w.ends_with("es")
-        && ["s", "x", "z", "ch", "sh"]
-            .iter()
-            .any(|e| w[..w.len() - 2].ends_with(e))
-    {
-        w[..w.len() - 2].to_string()
-    } else if n > 3 && w.ends_with('s') && !["ss", "us", "is"].iter().any(|e| w.ends_with(e)) {
-        w[..w.len() - 1].to_string()
-    } else {
-        w
+/// Text in comparable form: lower case, accents and marks dropped, invisible characters gone,
+/// curly apostrophes made straight. José, JOSÉ and jose are one word.
+fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\u{0300}'..='\u{036F}' | '\u{200B}'..='\u{200D}' | '\u{FEFF}' | '\u{00AD}' => {}
+            '\u{2018}' | '\u{2019}' | '\u{02BC}' | '`' => out.push('\''),
+            'ß' => out.push_str("ss"),
+            '🎂' | '🎉' | '🥳' => out.push_str(" birthday "),
+            '🐶' | '🐕' | '🐩' => out.push_str(" dog "),
+            '🐱' | '🐈' => out.push_str(" cat "),
+            '🍕' => out.push_str(" pizza "),
+            '🎮' => out.push_str(" game "),
+            '🏀' => out.push_str(" basketball "),
+            '⚽' => out.push_str(" soccer "),
+            '🎸' | '🎵' | '🎶' | '🎤' => out.push_str(" music "),
+            '📚' | '📖' => out.push_str(" book "),
+            '🏫' => out.push_str(" school "),
+            _ => {
+                for l in c.to_lowercase() {
+                    out.push(match l {
+                        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ą' => 'a',
+                        'ç' | 'ć' | 'č' => 'c',
+                        'ď' | 'đ' => 'd',
+                        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' => 'e',
+                        'ì' | 'í' | 'î' | 'ï' | 'ī' => 'i',
+                        'ł' => 'l',
+                        'ñ' | 'ń' | 'ň' => 'n',
+                        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => 'o',
+                        'ř' => 'r',
+                        'ś' | 'š' => 's',
+                        'ť' => 't',
+                        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' => 'u',
+                        'ý' | 'ÿ' => 'y',
+                        'ź' | 'ż' | 'ž' => 'z',
+                        other => other,
+                    });
+                }
+            }
+        }
     }
+    out
 }
 
-/// The words of a message or a tag in matching form. Hyphens, underscores, apostrophes and spaces
-/// all separate words, and a name's prefix (`person:`, `place:`) is not one of them.
+/// The words of a text in comparable form: split at anything that is not a letter or a digit,
+/// and where letters meet digits (arc3 is arc 3), with a lone possessive s dropped.
+fn tokens(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for raw in fold(text).split(|c: char| !c.is_alphanumeric()) {
+        let mut word = String::new();
+        let mut digits: Option<bool> = None;
+        let ordinal = ["st", "nd", "rd", "th"].iter().any(|o| {
+            raw.strip_suffix(o)
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_numeric()))
+        });
+        if ordinal {
+            out.push(raw.to_string());
+            continue;
+        }
+        for c in raw.chars() {
+            let digit = c.is_numeric();
+            if digits.is_some_and(|d| d != digit) {
+                out.push(std::mem::take(&mut word));
+            }
+            word.push(c);
+            digits = Some(digit);
+        }
+        if !word.is_empty() {
+            out.push(word);
+        }
+    }
+    out.retain(|w| w != "s");
+    out
+}
+
+/// The words of a tag, or of a fact's side, with a name's prefix (`person:`, `place:`) left out.
 fn matching_words(text: &str) -> Vec<String> {
     let text = IDENTITY
         .iter()
         .find_map(|p| text.strip_prefix(p))
         .unwrap_or(text);
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty() && *w != "s" && *w != "S")
-        .map(stem)
+    tokens(text)
+}
+
+/// Plural and past forms that do not follow the usual endings, both ways round.
+const IRREGULAR: [(&str, &str); 25] = [
+    ("children", "child"),
+    ("people", "person"),
+    ("mice", "mouse"),
+    ("teeth", "tooth"),
+    ("feet", "foot"),
+    ("men", "man"),
+    ("women", "woman"),
+    ("geese", "goose"),
+    ("ran", "run"),
+    ("swam", "swim"),
+    ("won", "win"),
+    ("went", "go"),
+    ("ate", "eat"),
+    ("bought", "buy"),
+    ("made", "make"),
+    ("wrote", "write"),
+    ("sang", "sing"),
+    ("drew", "draw"),
+    ("flew", "fly"),
+    ("rode", "ride"),
+    ("taught", "teach"),
+    ("brought", "bring"),
+    ("allergic", "allergy"),
+    ("fought", "fight"),
+    ("angry", "mad"),
+];
+
+/// The forms a word can take for the same thing: itself, and what it is the plural, -ing or -ed
+/// form of (movies, movie; horses, horse; wolves, wolf; children, child; dancing, dance). Both
+/// sides are compared by these, so neither has to guess which form the other used.
+fn forms(word: &str) -> Vec<String> {
+    let w = word.to_string();
+    let n = w.chars().count();
+    let mut out = vec![w.clone()];
+    for (a, b) in IRREGULAR {
+        if w == a {
+            out.push(b.to_string());
+        } else if w == b {
+            out.push(a.to_string());
+        }
+    }
+    if !w.is_ascii() || n < 4 || COMMON.contains(&w.as_str()) {
+        return out;
+    }
+    let cut = |k: usize| w[..w.len() - k].to_string();
+    let undouble = |base: &str| {
+        let b: Vec<char> = base.chars().collect();
+        // Only the letters English doubles before -ing and -ed (swimming, stopped); call, kiss and
+        // stuff keep theirs.
+        (b.len() > 2 && b[b.len() - 1] == b[b.len() - 2] && "bdgmnprt".contains(b[b.len() - 1]))
+            .then(|| b[..b.len() - 1].iter().collect::<String>())
+    };
+    if w.ends_with('s') && !w.ends_with("ss") {
+        out.push(cut(1));
+        if w.ends_with("es") {
+            out.push(cut(2));
+        }
+        if w.ends_with("ies") && n > 4 {
+            out.push(format!("{}y", cut(3)));
+        }
+        if w.ends_with("ves") && n > 4 {
+            out.push(format!("{}f", cut(3)));
+            out.push(format!("{}fe", cut(3)));
+        }
+    }
+    for (end, keep) in [("ing", 3), ("ed", 2)] {
+        if w.ends_with(end) && n > keep + 2 {
+            let base = cut(keep);
+            out.push(format!("{base}e"));
+            if let Some(single) = undouble(&base) {
+                out.push(single);
+            }
+            if end == "ed" && base.ends_with('i') {
+                out.push(format!("{}y", &base[..base.len() - 1]));
+            }
+            out.push(base);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// How a word sounds, roughly: kaivon, kyvon, kevin and kevon are kfn; sophia and sofia sf;
+/// school and skool skl; favorite and favrit frt; chloe and kloe kl. Words that sound alike share
+/// it, and dinner (tnr) and winner (wnr) do not. A th sounds like f, the way young children
+/// spell it (burfday, birthday).
+fn sound(word: &str) -> String {
+    let w: Vec<char> = word.chars().filter(char::is_ascii_alphabetic).collect();
+    let vowel = |c: char| "aeiouy".contains(c);
+    let mut out: Vec<char> = Vec::new();
+    let mut i = 0;
+    let at = |k: usize| w.get(k).copied().unwrap_or(' ');
+    if w.len() >= 2
+        && matches!(
+            (w[0], w[1]),
+            ('k', 'n') | ('g', 'n') | ('w', 'r') | ('p', 's')
+        )
+    {
+        i = 1;
+    }
+    while i < w.len() {
+        let (c, next) = (w[i], at(i + 1));
+        let code = match c {
+            'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'w' | 'h' => {
+                if out.is_empty() && vowel(c) {
+                    Some('a')
+                } else if out.is_empty() && c == 'w' {
+                    Some('w')
+                } else {
+                    None
+                }
+            }
+            'p' if next == 'h' => {
+                i += 1;
+                Some('f')
+            }
+            't' if next == 'h' => {
+                i += 1;
+                Some('f')
+            }
+            's' if next == 'h' => {
+                i += 1;
+                Some('x')
+            }
+            's' if next == 'c' && at(i + 2) == 'h' => {
+                i += 2;
+                out.push('s');
+                Some('k')
+            }
+            'c' if next == 'h' => {
+                i += 1;
+                if matches!(at(i + 1), 'l' | 'r') {
+                    Some('k')
+                } else {
+                    Some('x')
+                }
+            }
+            'c' if matches!(next, 'e' | 'i' | 'y') => Some('s'),
+            'c' | 'k' | 'q' => Some('k'),
+            'g' if next == 'h' => {
+                i += 1;
+                None
+            }
+            'g' if matches!(next, 'e' | 'i' | 'y') => Some('j'),
+            'x' => {
+                out.push('k');
+                Some('s')
+            }
+            'z' => Some('s'),
+            'v' => Some('f'),
+            'd' => Some('t'),
+            other => Some(other),
+        };
+        if let Some(code) = code
+            && out.last() != Some(&code)
+        {
+            out.push(code);
+        }
+        i += 1;
+    }
+    out.into_iter().collect()
+}
+
+/// What people type for a word, and the word they mean: chat shorthand, British spellings, family
+/// words, number words. `|` separates what one entry can mean; a space joins more than one word
+/// (bff is best friend).
+const SAID_AS: &[(&str, &str)] = &[
+    ("fav", "favorite"),
+    ("fave", "favorite"),
+    ("favs", "favorite"),
+    ("faves", "favorite"),
+    ("favo", "favorite"),
+    ("favourite", "favorite"),
+    ("favorit", "favorite"),
+    ("bday", "birthday"),
+    ("bdays", "birthday"),
+    ("bff", "best friend"),
+    ("bestie", "best friend"),
+    ("besties", "best friend"),
+    ("bf", "boyfriend"),
+    ("gf", "girlfriend"),
+    ("bro", "brother"),
+    ("bruh", "brother"),
+    ("sis", "sister"),
+    ("fam", "family"),
+    ("ppl", "people"),
+    ("tmrw", "tomorrow"),
+    ("tmr", "tomorrow"),
+    ("tmrrw", "tomorrow"),
+    ("2moro", "tomorrow"),
+    ("2morrow", "tomorrow"),
+    ("tomoz", "tomorrow"),
+    ("2day", "today"),
+    ("2nite", "tonight"),
+    ("tonite", "tonight"),
+    ("b4", "before"),
+    ("mc", "minecraft"),
+    ("yt", "youtube"),
+    ("ig", "instagram"),
+    ("insta", "instagram"),
+    ("tt", "tiktok"),
+    ("snap", "snapchat"),
+    ("hw", "homework"),
+    ("xmas", "christmas"),
+    ("pic", "picture|photo"),
+    ("pics", "picture|photo"),
+    ("vid", "video"),
+    ("vids", "video"),
+    ("gma", "grandma|grandmother"),
+    ("granny", "grandma|grandmother"),
+    ("grammy", "grandma|grandmother"),
+    ("nana", "grandma|grandmother"),
+    ("grandma", "grandmother"),
+    ("grandmother", "grandma"),
+    ("gpa", "grandpa|grandfather"),
+    ("gramps", "grandpa|grandfather"),
+    ("grandpa", "grandfather"),
+    ("grandfather", "grandpa"),
+    ("mum", "mom|mother"),
+    ("mam", "mom|mother"),
+    ("mommy", "mom|mother"),
+    ("mama", "mom|mother"),
+    ("momma", "mom|mother"),
+    ("mom", "mother"),
+    ("mother", "mom"),
+    ("daddy", "dad|father"),
+    ("papa", "dad|father"),
+    ("pops", "dad|father"),
+    ("dad", "father"),
+    ("father", "dad"),
+    ("colour", "color"),
+    ("centre", "center"),
+    ("theatre", "theater"),
+    ("doughnut", "donut"),
+    ("grey", "gray"),
+    ("luv", "love"),
+    ("bsf", "best friend"),
+    ("bsff", "best friend"),
+    ("bros", "brother"),
+    ("sissy", "sister"),
+    ("lil", "little"),
+    ("bball", "basketball"),
+    ("fball", "football"),
+    ("eat", "food"),
+    ("eating", "food"),
+    ("eats", "food"),
+    ("allergic", "allergy"),
+    ("allergies", "allergy"),
+    ("mad", "fight"),
+    ("angry", "fight"),
+    ("argue", "fight"),
+    ("argued", "fight"),
+    ("fighting", "fight"),
+    ("crashout", "fight"),
+    ("exam", "test"),
+    ("exams", "test"),
+    ("examen", "test"),
+    ("quiz", "test"),
+    ("algebra", "math"),
+    ("geometry", "math"),
+    ("calculus", "math"),
+    ("maths", "math"),
+    ("comida", "food"),
+    ("abuelita", "abuela"),
+    ("allergys", "allergy"),
+    ("pls", "please"),
+    ("plz", "please"),
+    ("one", "1"),
+    ("two", "2"),
+    ("three", "3"),
+    ("four", "4"),
+    ("five", "5"),
+    ("six", "6"),
+    ("seven", "7"),
+    ("eight", "8"),
+    ("nine", "9"),
+    ("ten", "10"),
+    ("eleven", "11"),
+    ("twelve", "12"),
+    ("first", "1st|1"),
+    ("second", "2nd|2"),
+    ("third", "3rd|3"),
+    ("fourth", "4th|4"),
+    ("fifth", "5th|5"),
+    ("sixth", "6th|6"),
+    ("seventh", "7th|7"),
+    ("eighth", "8th|8"),
+    ("ninth", "9th|9"),
+    ("tenth", "10th|10"),
+    ("vacay", "vacation"),
+    ("gr8", "great"),
+    ("l8r", "later"),
+];
+
+/// Phrases that name what a memory is about without naming its tag.
+const PHRASES: [(&str, &str); 5] = [
+    ("my name", "nickname"),
+    ("call me", "nickname"),
+    ("crash out", "fight"),
+    ("crashing out", "fight"),
+    ("crashed out", "fight"),
+];
+
+/// Common first names, taken as written: a typed name is never corrected into another person's
+/// (mary is not mira, mia is not maya).
+const GIVEN_NAMES: &[&str] = &[
+    "aaron",
+    "abigail",
+    "adam",
+    "aiden",
+    "alice",
+    "amanda",
+    "amelia",
+    "amy",
+    "andrew",
+    "angela",
+    "anna",
+    "anthony",
+    "ashley",
+    "ava",
+    "barbara",
+    "benjamin",
+    "betty",
+    "brandon",
+    "brian",
+    "carol",
+    "caroline",
+    "charles",
+    "charlotte",
+    "chloe",
+    "christopher",
+    "daniel",
+    "david",
+    "deborah",
+    "donna",
+    "dorothy",
+    "dylan",
+    "edward",
+    "elijah",
+    "elizabeth",
+    "ella",
+    "ellie",
+    "emily",
+    "emma",
+    "eric",
+    "ethan",
+    "evelyn",
+    "gabriel",
+    "grace",
+    "hannah",
+    "harper",
+    "helen",
+    "henry",
+    "isaac",
+    "isabella",
+    "jack",
+    "jacob",
+    "james",
+    "jason",
+    "jennifer",
+    "jessica",
+    "john",
+    "jonathan",
+    "joseph",
+    "joshua",
+    "julia",
+    "justin",
+    "karen",
+    "kevin",
+    "kimberly",
+    "laura",
+    "leo",
+    "liam",
+    "lily",
+    "linda",
+    "logan",
+    "lucas",
+    "lucy",
+    "luke",
+    "madison",
+    "maria",
+    "mark",
+    "mary",
+    "mason",
+    "matthew",
+    "maya",
+    "megan",
+    "melissa",
+    "mia",
+    "michael",
+    "michelle",
+    "nancy",
+    "natalie",
+    "nathan",
+    "nicole",
+    "noah",
+    "olivia",
+    "oliver",
+    "patricia",
+    "paul",
+    "rachel",
+    "rebecca",
+    "richard",
+    "robert",
+    "ryan",
+    "samantha",
+    "samuel",
+    "sandra",
+    "sara",
+    "sarah",
+    "scarlett",
+    "sophia",
+    "stephanie",
+    "steven",
+    "susan",
+    "thomas",
+    "tyler",
+    "victoria",
+    "william",
+    "zoe",
+];
+
+/// First names that are also everyday words. They find a person only when written with a capital
+/// letter somewhere other than the start of the message: "I will go" is not about Will.
+const WORD_NAMES: &[&str] = &[
+    "will", "may", "june", "april", "august", "rose", "grace", "hope", "faith", "joy", "bill",
+    "rob", "pat", "art", "mark", "drew", "chase", "sunny", "rich", "frank", "jack", "max",
+    "summer", "autumn", "dawn", "skye", "river", "storm", "ray", "rocky", "harmony", "page",
+];
+
+/// Short names and the full names they stand for. Either one finds the other.
+const NICKNAMES: &[(&str, &str)] = &[
+    ("abby", "abigail"),
+    ("alex", "alexander|alexandra"),
+    ("andy", "andrew"),
+    ("ben", "benjamin"),
+    ("beth", "elizabeth"),
+    ("bill", "william"),
+    ("bob", "robert"),
+    ("cathy", "catherine|katherine"),
+    ("charlie", "charles|charlotte"),
+    ("chris", "christopher|christina|christine"),
+    ("dan", "daniel"),
+    ("danny", "daniel"),
+    ("dave", "david"),
+    ("ellie", "eleanor|elizabeth|elena"),
+    ("jen", "jennifer"),
+    ("jenny", "jennifer"),
+    ("jim", "james"),
+    ("jimmy", "james"),
+    ("joe", "joseph"),
+    ("josh", "joshua"),
+    ("kate", "katherine|catherine|kaitlyn"),
+    ("katie", "katherine|catherine|kaitlyn"),
+    ("liz", "elizabeth"),
+    ("lizzie", "elizabeth"),
+    ("maddie", "madison|madeline"),
+    ("maddy", "madison|madeline"),
+    ("matt", "matthew"),
+    ("meg", "megan|margaret"),
+    ("maggie", "margaret"),
+    ("peggy", "margaret"),
+    ("mike", "michael"),
+    ("mikey", "michael"),
+    ("nick", "nicholas"),
+    ("rob", "robert"),
+    ("sam", "samuel|samantha"),
+    ("steve", "steven|stephen"),
+    ("tom", "thomas"),
+    ("tommy", "thomas"),
+    ("tony", "anthony"),
+    ("will", "william"),
+    ("zach", "zachary"),
+    ("izzy", "isabella|isabel"),
+    ("bella", "isabella"),
+    ("sophie", "sophia"),
+];
+
+/// The roman numbers a title can end with, as digits (gta v, rocky iii).
+const ROMAN: [(&str, &str); 9] = [
+    ("ii", "2"),
+    ("iii", "3"),
+    ("iv", "4"),
+    ("v", "5"),
+    ("vi", "6"),
+    ("vii", "7"),
+    ("viii", "8"),
+    ("ix", "9"),
+    ("x", "10"),
+];
+
+/// How a reading was reached: 0 as typed or by a fixed list, 1 by correcting a typo, a sound, a
+/// short form or an earlier message.
+type Reading = (String, u8);
+
+/// How many letters may be off when correcting a typo, by the longer of the two words: one for
+/// short words, two up to eight letters, three beyond.
+fn typo_budget(a: usize, b: usize) -> usize {
+    match a.max(b) {
+        0..=4 => 1,
+        5..=8 => 2,
+        _ => 3,
+    }
+}
+
+/// The message as words, each with every word it can stand for. Shorthand that means more than
+/// one word becomes those words. Words like who, is and my are left out: they never decide a
+/// match.
+fn readings(message: &str, index: &TagIndex) -> Vec<Vec<Reading>> {
+    let raw = tokens(message);
+    let mut words: Vec<Vec<Reading>> = Vec::new();
+    // The person's own words come first: what they told Stara a word means to them.
+    let spaced = format!(" {} ", raw.join(" "));
+    for (own, meant) in &index.personal {
+        if own.contains(' ') && spaced.contains(&format!(" {own} ")) {
+            words.extend(tokens(meant).into_iter().map(|m| vec![(m, 0)]));
+        }
+    }
+    for (k, w) in raw.iter().enumerate() {
+        let mut said: Vec<Reading> = vec![(w.clone(), 0)];
+        if let Some(meant) = index.personal.get(w) {
+            let parts = tokens(meant);
+            if parts.len() > 1 {
+                said.push((parts[0].clone(), 0));
+                words.push(said);
+                for part in &parts[1..] {
+                    words.push(vec![(part.clone(), 0)]);
+                }
+                continue;
+            }
+            said.extend(parts.into_iter().map(|m| (m, 0)));
+        }
+        if let Some((_, meant)) = SAID_AS.iter().find(|(s, _)| s == w) {
+            let options: Vec<&str> = meant.split('|').collect();
+            if options.len() == 1 && options[0].contains(' ') {
+                // One word typed for several: the first carries what was typed.
+                let parts: Vec<&str> = options[0].split(' ').collect();
+                said.push((parts[0].to_string(), 0));
+                words.push(said);
+                for part in &parts[1..] {
+                    words.push(vec![(part.to_string(), 0)]);
+                }
+                continue;
+            }
+            said.extend(options.iter().map(|o| (o.to_string(), 0)));
+        }
+        for (short, full) in NICKNAMES {
+            if short == w {
+                said.extend(full.split('|').map(|f| (f.to_string(), 0)));
+            } else if full.split('|').any(|f| f == w) {
+                said.push((short.to_string(), 0));
+            }
+        }
+        if k > 0
+            && !COMMON.contains(&raw[k - 1].as_str())
+            && let Some((_, digit)) = ROMAN.iter().find(|(r, _)| r == w)
+        {
+            said.push((digit.to_string(), 0));
+        }
+        words.push(said);
+    }
+    let folded = fold(message);
+    for (phrase, meant) in PHRASES {
+        if folded.contains(phrase) {
+            words.push(vec![(meant.to_string(), 0)]);
+        }
+    }
+    // Every form of what each word can stand for, then the typos.
+    words
+        .into_iter()
+        .filter(|said| !COMMON.contains(&said[0].0.as_str()) || said.len() > 1)
+        .map(|said| {
+            let typed = said[0].0.clone();
+            let mut read: Vec<Reading> = Vec::new();
+            for (w, q) in &said {
+                read.extend(forms(w).into_iter().map(|f| (f, *q)));
+            }
+            // Letters stretched for emphasis: soooo, KAIVONNNN, pizzaaaa.
+            let mut spellings = vec![typed.clone()];
+            for keep in [2, 1] {
+                let mut squeezed = String::new();
+                let mut run = 0;
+                let mut last = None;
+                for c in typed.chars() {
+                    run = if Some(c) == last { run + 1 } else { 1 };
+                    last = Some(c);
+                    if run <= keep {
+                        squeezed.push(c);
+                    }
+                }
+                if squeezed != typed {
+                    read.extend(forms(&squeezed).into_iter().map(|f| (f, 0)));
+                    spellings.push(squeezed);
+                }
+            }
+            for spelling in spellings {
+                let n = spelling.chars().count();
+                if index.known.contains(&spelling)
+                    || COMMON.contains(&spelling.as_str())
+                    || GIVEN_NAMES.contains(&spelling.as_str())
+                {
+                    continue;
+                }
+                // A short form the store never uses reads as every tag word it starts: fav,
+                // favorite; kai, kaivon.
+                if n >= 4 && !GIVEN_NAMES.contains(&spelling.as_str()) {
+                    read.extend(
+                        index
+                            .tag_words
+                            .iter()
+                            .filter(|t| t.chars().count() > n && t.starts_with(spelling.as_str()))
+                            .map(|t| (t.clone(), 1)),
+                    );
+                }
+                // Spelled the way it sounds: kyvon, kevin and kaivon; skool and school.
+                let key = sound(&spelling);
+                if key.chars().count() >= 2
+                    && let Some(alike) = index.sounds.get(&key)
+                {
+                    read.extend(alike.iter().map(|t| (t.clone(), 1)));
+                }
+                // A typo: the closest tag words, more letters off allowed for longer words, and
+                // more than one only when the first letter or the sound agrees.
+                if n >= 4 {
+                    let first = spelling.chars().next();
+                    // The word and its base forms; a three-letter base only as a plural's (dgos, dgo) and
+                    // only for two letters swapped (dgo, dog).
+                    let plural_base = spelling.strip_suffix('s').map(str::to_string);
+                    let bases: Vec<String> = forms(&spelling)
+                        .into_iter()
+                        .filter(|b| b.chars().count() >= 4 || Some(b) == plural_base.as_ref())
+                        .collect();
+                    let swapped = |a: &str, b: &str| {
+                        let (mut x, mut y): (Vec<char>, Vec<char>) =
+                            (a.chars().collect(), b.chars().collect());
+                        x.sort_unstable();
+                        y.sort_unstable();
+                        x == y
+                    };
+                    let near: Vec<(usize, &String)> = index
+                        .tag_words
+                        .iter()
+                        .filter_map(|t| {
+                            bases
+                                .iter()
+                                .filter(|b| b.chars().count() >= 4 || swapped(b, t))
+                                .filter_map(|b| {
+                                    let max = typo_budget(b.chars().count(), t.chars().count());
+                                    edits(b, t, max)
+                                })
+                                .min()
+                                .map(|d| (d, t))
+                        })
+                        .filter(|(d, t)| *d <= 1 || t.chars().next() == first || sound(t) == key)
+                        .collect();
+                    if let Some(best) = near.iter().map(|(d, _)| *d).min() {
+                        read.extend(
+                            near.into_iter()
+                                .filter(|(d, _)| *d == best)
+                                .map(|(_, t)| (t.clone(), 1)),
+                        );
+                    }
+                }
+            }
+            read.sort();
+            read.dedup_by(|a, b| a.0 == b.0);
+            read
+        })
         .collect()
+}
+
+/// Whether the message reads a phrase, and how closely: the phrase's words in order, each read by
+/// one message word, at most one other word between them; a two-word phrase in either order; a
+/// one-word phrase also when two or three message words run together spell it (kai von, kaivon).
+fn reads(read: &[Vec<Reading>], phrase: &[Vec<String>], joins: &[String]) -> Option<u8> {
+    let k = phrase.len();
+    if k == 0 {
+        return None;
+    }
+    let hit = |i: usize, j: usize| {
+        read[i]
+            .iter()
+            .filter(|(r, _)| phrase[j].contains(r))
+            .map(|(_, q)| *q)
+            .min()
+    };
+    let walk = |order: &[usize]| {
+        let mut best: Option<u8> = None;
+        for start in 0..read.len() {
+            let Some(mut q) = hit(start, order[0]) else {
+                continue;
+            };
+            let mut at = start;
+            let mut whole = true;
+            for &j in &order[1..] {
+                let last = (at + 2).min(read.len().saturating_sub(1));
+                match (at + 1..=last).find_map(|i| hit(i, j).map(|h| (i, h))) {
+                    Some((i, h)) => {
+                        at = i;
+                        q = q.max(h);
+                    }
+                    None => {
+                        whole = false;
+                        break;
+                    }
+                }
+            }
+            if whole {
+                best = Some(best.map_or(q, |b| b.min(q)));
+            }
+        }
+        best
+    };
+    let order: Vec<usize> = (0..k).collect();
+    let mut best = walk(&order);
+    if best.is_none() && k == 2 {
+        best = walk(&[1, 0]);
+    }
+    if best.is_none() && k == 1 && joins.iter().any(|j| phrase[0].contains(j)) {
+        best = Some(0);
+    }
+    best
 }
 
 /// The words a person says for each kind of fact Stara saves, besides the fact itself.
@@ -2374,61 +3239,77 @@ const FACT_WORDS: [(&str, &[&str]); 6] = [
     ("preference:", &[]),
 ];
 
-/// Every way a tag can be said, as words in matching form, each 0 when it is the whole tag or 1
-/// when it is part of it. A name: the whole name, and each of its words alone. A fact Stara saved
+/// Every way a tag can be said, as words, each 0 when it is the whole tag or 1 when it is part of
+/// it. A name: the whole name, and each of its words alone. A fact Stara saved
 /// (`preference:favorite artist=Kaivon`, `allergy:peanut`): what it is about, its value, both
-/// together, and the words for that kind of fact. Anything else: its words.
+/// together, and the words for that kind of fact. A lasting concern (`fear:heights`): what it is
+/// about, and its kind. Anything else: its words. A tag of several words is also its words run
+/// together (bestfriend, arcagi3).
 fn tag_phrases(tag: &str) -> Vec<(Vec<String>, u8)> {
     let words = |s: &str| matching_words(s);
-    if let Some(rest) = IDENTITY.iter().find_map(|p| tag.strip_prefix(p)) {
-        let whole = words(rest);
-        let mut out = vec![(whole.clone(), 0)];
-        if whole.len() > 1 {
-            out.extend(
-                whole
-                    .iter()
-                    .filter(|w| w.chars().count() >= 3 && !COMMON.contains(&w.as_str()))
-                    .map(|w| (vec![w.clone()], 1)),
-            );
+    let mut out: Vec<(Vec<String>, u8)> =
+        if let Some(rest) = IDENTITY.iter().find_map(|p| tag.strip_prefix(p)) {
+            let whole = words(rest);
+            let mut out = vec![(whole.clone(), 0)];
+            if whole.len() > 1 {
+                out.extend(
+                    whole
+                        .iter()
+                        .filter(|w| w.chars().count() >= 3 && !COMMON.contains(&w.as_str()))
+                        .map(|w| (vec![w.clone()], 1)),
+                );
+            }
+            out
+        } else if let Some((prefix, rest)) = ATTRIBUTE
+            .iter()
+            .find_map(|p| tag.strip_prefix(p).map(|r| (*p, r)))
+        {
+            let mut out = Vec::new();
+            match rest.split_once('=') {
+                Some((key, value)) => {
+                    let (key, value) = (words(key), words(value));
+                    out.push(([key.clone(), value.clone()].concat(), 0));
+                    out.push((key, 1));
+                    out.push((value, 1));
+                }
+                None => out.push((words(rest), 0)),
+            }
+            for (p, said) in FACT_WORDS {
+                if p == prefix {
+                    out.extend(said.iter().map(|w| (vec![w.to_string()], 1)));
+                }
+            }
+            out
+        } else if let Some(rest) = [WORD_TAG, MEANS_TAG]
+            .iter()
+            .find_map(|p| tag.strip_prefix(p))
+        {
+            vec![(words(rest), 0)]
+        } else if vocab(tag)
+            && let Some((kind, rest)) = tag.split_once(':')
+        {
+            vec![(words(rest), 0), (words(kind), 1)]
+        } else {
+            vec![(words(tag), 0)]
+        };
+    // Words like the and of never decide a match, unless the tag is made of nothing else.
+    for (w, _) in out.iter_mut() {
+        if w.iter().any(|x| !COMMON.contains(&x.as_str())) {
+            w.retain(|x| !COMMON.contains(&x.as_str()));
         }
-        return out;
     }
-    if let Some((prefix, rest)) = ATTRIBUTE
+    let joined: Vec<(Vec<String>, u8)> = out
         .iter()
-        .find_map(|p| tag.strip_prefix(p).map(|r| (*p, r)))
-    {
-        let mut out = Vec::new();
-        match rest.split_once('=') {
-            Some((key, value)) => {
-                let (key, value) = (words(key), words(value));
-                out.push(([key.clone(), value.clone()].concat(), 0));
-                out.push((key, 1));
-                out.push((value, 1));
-            }
-            None => out.push((words(rest), 0)),
-        }
-        for (p, said) in FACT_WORDS {
-            if p == prefix {
-                out.extend(said.iter().map(|w| (vec![stem(w)], 1)));
-            }
-        }
-        out.retain(|(w, _)| !w.is_empty());
-        return out;
-    }
-    // A lasting concern (`fear:heights`, `grief:mother`, `money:tight`): what it is about, and the
-    // kind of concern on its own.
-    if vocab(tag)
-        && let Some((kind, rest)) = tag.split_once(':')
-    {
-        let mut out = vec![(words(rest), 0), (words(kind), 1)];
-        out.retain(|(w, _)| !w.is_empty());
-        return out;
-    }
-    vec![(words(tag), 0)]
+        .filter(|(w, _)| w.len() > 1)
+        .map(|(w, part)| (vec![w.concat()], *part))
+        .collect();
+    out.extend(joined);
+    out.retain(|(w, _)| !w.is_empty());
+    out
 }
 
 /// Whether the person is asking, with or without a question mark: a question word or a question
-/// opening anywhere it starts a clause, "tell me" or "remind me", or a question mark in any script.
+/// opening at the start of any clause, "tell me" or "remind me", or a question mark in any script.
 fn asking(message: &str) -> bool {
     const OPENERS: [&str; 24] = [
         "who", "whos", "what", "whats", "wat", "when", "where", "wheres", "why", "how", "hows",
@@ -2438,7 +3319,7 @@ fn asking(message: &str) -> bool {
     if ['?', '？', '¿', '؟'].iter().any(|q| message.contains(*q)) {
         return true;
     }
-    let lower = message.to_lowercase();
+    let lower = fold(message);
     if [
         "tell me",
         "remind me",
@@ -2470,14 +3351,17 @@ fn speakable_tag(tag: &str, words: &[String]) -> bool {
             SITUATION_PREFIX,
             APPLIES,
             FILED_OF,
+            ASKED_WORD,
+            MAYBE,
             "op-",
-            "operator-",
             "git-root:",
         ]
         .iter()
         .any(|p| tag.starts_with(p))
-        && tag != LINK_TAG
-        && tag != FILING_TAG
+        && !matches!(
+            tag,
+            "operator-stop" | "operator-permit" | LINK_TAG | FILING_TAG | ASKED_TAG | ANSWERED_TAG
+        )
         && !words.is_empty()
         && words.iter().map(|w| w.chars().count()).sum::<usize>() >= 2
         && !words.iter().all(|w| COMMON.contains(&w.as_str()))
@@ -2490,7 +3374,13 @@ fn build_index(owner: &Owner) {
     let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
     let entry = map.entry(owner.port).or_default();
     entry.building = false;
-    if let Ok((read, counts, words)) = built {
+    if let Ok((read, counts, words, own)) = built {
+        let mut own = own;
+        own.sort_by(|a, b| a.2.cmp(&b.2));
+        entry.personal = own
+            .into_iter()
+            .map(|(w, m, _)| (tokens(&w).join(" "), m))
+            .collect();
         entry.read = read;
         entry.tags = counts
             .into_iter()
@@ -2498,16 +3388,54 @@ fn build_index(owner: &Owner) {
                 tag_phrases(&tag)
                     .into_iter()
                     .filter(|(words, _)| speakable_tag(&tag, words))
-                    .map(|(words, part)| (tag.clone(), words, n, part))
+                    .map(|(words, part)| {
+                        let shapes: Vec<Vec<String>> = words.iter().map(|w| forms(w)).collect();
+                        (tag.clone(), shapes, n, part)
+                    })
                     .collect::<Vec<_>>()
             })
             .collect();
+        // A word of a several-word tag that only a few tags use finds them on its own: test finds
+        // math-test, abuela finds abuela-rosa. A word every other tag uses never decides alone.
+        let mut uses: std::collections::HashMap<String, std::collections::HashSet<String>> =
+            Default::default();
+        for (tag, phrase, _, part) in &entry.tags {
+            if *part == 0 {
+                for word in phrase {
+                    uses.entry(word[0].clone()).or_default().insert(tag.clone());
+                }
+            }
+        }
+        let mut alone: Vec<(String, Vec<Vec<String>>, u64, u8)> = Vec::new();
+        for (tag, phrase, n, part) in &entry.tags {
+            let bare = !IDENTITY
+                .iter()
+                .chain(&ATTRIBUTE)
+                .any(|p| tag.starts_with(p));
+            if *part == 0 && bare && phrase.len() > 1 {
+                for word in phrase {
+                    let few = uses.get(&word[0]).is_some_and(|tags| tags.len() <= 5);
+                    if few && word[0].chars().count() >= 3 && !COMMON.contains(&word[0].as_str()) {
+                        alone.push((tag.clone(), vec![word.clone()], *n, 1));
+                    }
+                }
+            }
+        }
+        entry.tags.extend(alone);
         entry.tag_words = entry
             .tags
             .iter()
-            .flat_map(|(_, w, _, _)| w.iter().cloned())
+            .flat_map(|(_, w, _, _)| w.iter().flatten().cloned())
             .collect();
-        entry.known = words.iter().map(|w| stem(w)).collect();
+        let mut sounds: std::collections::HashMap<String, Vec<String>> = Default::default();
+        for word in &entry.tag_words {
+            let key = sound(word);
+            if key.chars().count() >= 2 {
+                sounds.entry(key).or_default().push(word.clone());
+            }
+        }
+        entry.sounds = sounds;
+        entry.known = words.iter().flat_map(|w| forms(&fold(w))).collect();
         entry.known.extend(entry.tag_words.iter().cloned());
     }
 }
@@ -2525,11 +3453,233 @@ pub fn warm_tag_index(owner: &Owner) {
     }
 }
 
-/// Every tag in the whole store that the message names, in any form: each tag's words appear in
-/// the message in order, whole words, whatever the case, hyphens, plurals, possessives or a typo
-/// in a word the store never uses (artst reads as artist). Joined
-/// with the exact lookups, so a tag saved a moment ago is found too. The most specific come first.
-fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
+/// What Stara asks before she guesses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum Ask {
+    /// A word of the person's own she cannot place: "wait, what's 'gg' mean to you?"
+    Word(String),
+    /// A first name that sounds like a name she knows: "did you mean Kaivon?"
+    Name(String, String),
+}
+
+impl Ask {
+    fn word(&self) -> &str {
+        match self {
+            Ask::Word(w) | Ask::Name(w, _) => w,
+        }
+    }
+}
+
+/// The first thing in the message Stara cannot place by her lists, the person's own words or
+/// anything in the store, and would rather ask about than guess: shorthand (gg, smh, l8r), a term
+/// in capitals or in quotes, or a common first name that sounds like a name she knows.
+fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
+    let indexes = TAG_INDEXES.get_or_init(Default::default);
+    let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+    let e = map.get(&owner.port)?;
+    let placed = |w: &str| {
+        w.chars().count() < 2
+            || w.chars().all(|c| c.is_numeric())
+            || COMMON.contains(&w)
+            || SAID_AS.iter().any(|(s, _)| *s == w)
+            || NICKNAMES
+                .iter()
+                .any(|(n, full)| *n == w || full.split('|').any(|f| f == w))
+            || e.personal.contains_key(w)
+            || e.known.contains(w)
+            || e.tag_words.contains(w)
+            || readings(w, e)
+                .iter()
+                .flatten()
+                .any(|(r, _)| r != w && e.tag_words.contains(r))
+    };
+    // A term in quotes, "the superstack", is asked about whole.
+    let quoted: Vec<String> = message
+        .split(['"', '“', '”'])
+        .skip(1)
+        .step_by(2)
+        .map(|q| tokens(q).join(" "))
+        .filter(|q| !q.is_empty() && q.split(' ').count() <= 3)
+        .collect();
+    for q in quoted {
+        if !e.personal.contains_key(&q) && !q.split(' ').all(&placed) && !e.tag_words.contains(&q) {
+            return Some(Ask::Word(q));
+        }
+    }
+    for original in message.split(|c: char| !c.is_alphanumeric()) {
+        let w = fold(original);
+        let n = w.chars().count();
+        if GIVEN_NAMES.contains(&w.as_str()) && !e.tag_words.contains(&w) {
+            if let Some(alike) = e.sounds.get(&sound(&w))
+                && let Some(name) = alike.iter().find(|a| **a != w)
+            {
+                return Some(Ask::Name(w, name.clone()));
+            }
+            continue;
+        }
+        if placed(&w) {
+            continue;
+        }
+        let vowels = w.chars().filter(|c| "aeiouy".contains(*c)).count();
+        // Shorthand that mixes in a digit starts with a letter (l8r, sk8); 4th, 5pm and 10am do not.
+        let mixed =
+            w.chars().next().is_some_and(char::is_alphabetic) && w.chars().any(char::is_numeric);
+        let capitals = n <= 6 && original.chars().all(|c| c.is_uppercase() || c.is_numeric());
+        let letters = w.chars().all(char::is_alphabetic);
+        if (letters && n <= 5 && vowels == 0) || mixed || (letters && capitals) {
+            return Some(Ask::Word(w));
+        }
+    }
+    None
+}
+
+/// "gg means good game", "actually bsf means my brother", "\"the superstack\" means our final
+/// model": a word (one to three, or quoted) and what it means to the person, said outright at the
+/// start of a short message.
+fn defines(message: &str) -> Option<(String, String)> {
+    let folded = fold(message);
+    if folded.split_whitespace().count() > 14 {
+        return None;
+    }
+    let mut body = folded.trim();
+    for opening in [
+        "actually ",
+        "no ",
+        "nah ",
+        "well ",
+        "btw ",
+        "fyi ",
+        "oh ",
+        "ok ",
+    ] {
+        body = body.strip_prefix(opening).unwrap_or(body);
+    }
+    let (word, meaning) = body
+        .split_once(" means ")
+        .or_else(|| body.split_once(" = "))?;
+    let word = tokens(word);
+    let meaning = meaning
+        .trim()
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_string();
+    let named = !word.is_empty()
+        && word.len() <= 3
+        && word
+            .iter()
+            .all(|w| w == "the" || !COMMON.contains(&w.as_str()));
+    let short = (1..=8).contains(&tokens(&meaning).len());
+    (named && short).then(|| (word.join(" "), meaning))
+}
+
+/// The question Stara asked in this chat that is still open: the word, and the name it may mean.
+fn open_ask(owner: &Owner, history: &[Line]) -> Option<(String, Option<String>)> {
+    if !history.iter().any(|l| l.role == "assistant") {
+        return None;
+    }
+    let newest = |tag: &str| {
+        owner
+            .newest(tag, 1)
+            .ok()
+            .and_then(|v| memories_of(&v).into_iter().next())
+    };
+    let asked = newest(ASKED_TAG)?;
+    let at = |m: &Value| m["createdAt"].as_str().unwrap_or_default().to_string();
+    if newest(ANSWERED_TAG).is_some_and(|a| at(&a) >= at(&asked)) {
+        return None;
+    }
+    let tags: Vec<&str> = asked["tags"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let word = tags.iter().find_map(|t| t.strip_prefix(ASKED_WORD))?;
+    let maybe = tags.iter().find_map(|t| t.strip_prefix(MAYBE));
+    Some((word.to_string(), maybe.map(str::to_string)))
+}
+
+/// What an answer to Stara's question says the word means: "good game", "it means good game",
+/// "yeah" to "did you mean Kaivon?". None when the person moved on instead.
+fn meaning_of(answer: &str, maybe: Option<&str>) -> Option<String> {
+    let folded = fold(answer);
+    let said = tokens(&folded);
+    if let Some(name) = maybe {
+        const YES: [&str; 10] = [
+            "yes", "yeah", "yep", "ya", "yup", "ye", "yess", "correct", "right", "mhm",
+        ];
+        return said
+            .first()
+            .is_some_and(|w| YES.contains(&w.as_str()))
+            .then(|| name.to_string());
+    }
+    let mut meaning = folded
+        .split_once(" means ")
+        .map(|(_, m)| m.to_string())
+        .unwrap_or_else(|| folded.clone());
+    for opening in [
+        "it means ",
+        "means ",
+        "it's ",
+        "its ",
+        "it is ",
+        "like ",
+        "oh ",
+        "lol ",
+    ] {
+        if let Some(rest) = meaning.trim().strip_prefix(opening) {
+            meaning = rest.to_string();
+        }
+    }
+    let meaning = meaning
+        .trim()
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_string();
+    (1..=8).contains(&tokens(&meaning).len()).then_some(meaning)
+}
+
+/// Saves a word of the person's own and what it means to them, and reads it right away.
+fn learn_word(owner: &Owner, persona: &Persona, word: &str, meaning: &str) -> Option<Saved> {
+    let who = persona.user.as_deref().unwrap_or("the user");
+    let memory = format!("To {who}, \"{word}\" means \"{meaning}\".");
+    let tags = vec![
+        format!("{WORD_TAG}{word}"),
+        format!("{MEANS_TAG}{meaning}"),
+        COMPANION_TAG.to_string(),
+    ];
+    let saved = owner.ingest(&memory, "fact", &tags).ok()?;
+    let indexes = TAG_INDEXES.get_or_init(Default::default);
+    let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(e) = map.get_mut(&owner.port) {
+        e.personal
+            .insert(tokens(word).join(" "), meaning.to_string());
+        // The new word's own tags read right away, before the next rebuild.
+        for tag in &tags[..2] {
+            for (words, part) in tag_phrases(tag) {
+                let shapes: Vec<Vec<String>> = words.iter().map(|w| forms(w)).collect();
+                e.tag_words.extend(shapes.iter().flatten().cloned());
+                e.tags.push((tag.clone(), shapes, 1, part));
+            }
+        }
+    }
+    Some(Saved {
+        id: saved["nodeId"].as_str()?.to_string(),
+        memory,
+        tags,
+    })
+}
+
+/// Words that point back at something said before rather than naming it.
+const BACK: [&str; 16] = [
+    "he", "she", "him", "her", "his", "hers", "they", "them", "their", "it", "that", "those",
+    "more", "again", "also", "else",
+];
+
+/// Every tag in the whole store that the message names, however it is written: plurals,
+/// possessives, capitals, accents, shorthand, nicknames, typos, sounds-alike, words run together
+/// or split, a word in between, or a two-word tag in either order. When the message points back
+/// ("what about him", "tell me more") or names nothing, the person's last two messages are read
+/// too. Joined with the exact lookups, so a tag saved a moment ago is found as well. Whole tags
+/// read as typed come first, then the most specific.
+fn whole_store_tags(owner: &Owner, message: &str, history: &[Line]) -> Vec<String> {
     let total = owner
         .health()
         .ok()
@@ -2549,23 +3699,39 @@ fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
     }) {
         warm_tag_index(owner);
     }
-    let said = matching_words(message);
-    // Each match keeps the closest way it was said: a whole tag before part of one.
-    let mut found: Vec<(String, u64, u8)> = Vec::new();
-    {
+    let matched = |text: &str, earlier: bool| -> Vec<(String, u64, u8)> {
         let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(e) = map.get(&owner.port) {
-            let read = readings(&said, e);
-            for (tag, words, n, part) in &e.tags {
-                let hit = read
-                    .windows(words.len())
-                    .any(|run| run.iter().zip(words).all(|(r, w)| r.contains(w)));
-                if !hit {
-                    continue;
-                }
-                match found.iter_mut().find(|(t, _, _)| t == tag) {
-                    Some(f) => f.2 = f.2.min(*part),
-                    None => found.push((tag.clone(), *n, *part)),
+        let Some(e) = map.get(&owner.port) else {
+            return Vec::new();
+        };
+        let read = readings(text, e);
+        let raw: Vec<String> = tokens(text)
+            .into_iter()
+            .filter(|w| !COMMON.contains(&w.as_str()))
+            .collect();
+        let joins: Vec<String> = (2..=3)
+            .flat_map(|n| raw.windows(n).map(|w| w.concat()).collect::<Vec<_>>())
+            .collect();
+        let mut found: Vec<(String, u64, u8)> = Vec::new();
+        for (tag, phrase, n, part) in &e.tags {
+            let Some(q) = reads(&read, phrase, &joins) else {
+                continue;
+            };
+            let rank = (*part).max(q).max(u8::from(earlier));
+            match found.iter_mut().find(|(t, _, _)| t == tag) {
+                Some(f) => f.2 = f.2.min(rank),
+                None => found.push((tag.clone(), *n, rank)),
+            }
+        }
+        found
+    };
+    let mut found = matched(message, false);
+    let points_back = tokens(message).iter().any(|w| BACK.contains(&w.as_str()));
+    if found.is_empty() || points_back {
+        for line in history.iter().rev().filter(|l| l.role == "user").take(2) {
+            for (tag, n, rank) in matched(&line.text, true) {
+                if !found.iter().any(|(t, _, _)| *t == tag) {
+                    found.push((tag, n, rank));
                 }
             }
         }
@@ -2575,12 +3741,57 @@ fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
             found.push((tag, 1, 0));
         }
     }
+    // A name that is also an everyday word (will, may, rose) needs its capital letter, away from
+    // the start of the message.
+    let capitalized: Vec<String> = message
+        .split_whitespace()
+        .skip(1)
+        .filter(|w| w.chars().next().is_some_and(char::is_uppercase))
+        .map(|w| fold(w.trim_matches(|c: char| !c.is_alphanumeric())))
+        .collect();
+    found.retain(|(tag, _, _)| {
+        let Some(name) = tag.strip_prefix("person:") else {
+            return true;
+        };
+        let name = fold(name);
+        !WORD_NAMES.contains(&name.as_str()) || capitalized.contains(&name)
+    });
     found.sort_by(|a, b| {
         a.2.cmp(&b.2)
             .then(a.1.cmp(&b.1))
             .then_with(|| b.0.len().cmp(&a.0.len()))
     });
     found.into_iter().map(|(t, _, _)| t).collect()
+}
+
+/// How many single-letter edits (a letter added, dropped, changed, or two swapped) turn `a` into
+/// `b`, or None when it takes more than `max`.
+fn edits(a: &str, b: &str, max: usize) -> Option<usize> {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().abs_diff(b.len()) > max {
+        return None;
+    }
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = best;
+        }
+    }
+    let n = d[a.len()][b.len()];
+    (n <= max).then_some(n)
 }
 
 fn names(message: &str, name: &str) -> bool {
@@ -2777,7 +3988,7 @@ pub fn turn_gated(
     save: Save,
     persona: &Persona,
 ) -> Result<Turn, OwnerError> {
-    let remember = matches!(save, Save::Save | Save::HoldMoments | Save::Comebacks);
+    let mut remember = matches!(save, Save::Save | Save::HoldMoments | Save::Comebacks);
     let message = message.trim();
     if message.is_empty() || message.chars().count() > MAX_TEXT {
         return Err(error(
@@ -2792,6 +4003,26 @@ pub fn turn_gated(
         });
     }
     let today = clip(today, 64);
+
+    // 0. A word of the person's own: what they just told Stara it means, answering her question or
+    //    saying so outright. It is saved as theirs, and the message itself is not saved again.
+    let mut learned: Option<(String, String)> = defines(message);
+    if learned.is_none()
+        && let Some((word, maybe)) = open_ask(owner, history)
+    {
+        let _ = owner.ingest(
+            &format!("Stara's question about \"{word}\" was answered or let go."),
+            "note",
+            &[ANSWERED_TAG.to_string(), format!("{ASKED_WORD}{word}")],
+        );
+        learned = meaning_of(message, maybe.as_deref()).map(|m| (word, m));
+    }
+    let learned_saved = learned
+        .as_ref()
+        .and_then(|(word, meaning)| learn_word(owner, persona, word, meaning));
+    if learned.is_some() {
+        remember = false;
+    }
 
     // 1. What to remember: exact tags, why it could matter later, and what could matter now.
     let companion = owner
@@ -2851,7 +4082,7 @@ pub fn turn_gated(
     // lists above only hold the most-used tags; this holds none, so a tag one memory carries among a
     // hundred thousand is found as surely as one used every day. The most specific come first.
     let mut spelled_topics = Vec::new();
-    for tag in whole_store_tags(owner, message) {
+    for tag in whole_store_tags(owner, message, history) {
         if IDENTITY.iter().any(|p| tag.starts_with(p)) {
             if !named.contains(&tag) {
                 named.push(tag);
@@ -2862,6 +4093,17 @@ pub fn turn_gated(
     }
     spelled_topics.append(&mut topical);
     let topical = spelled_topics;
+    // A word Stara cannot place, or a name that only sounds like one she knows: she asks once,
+    // and saves nothing she would have had to guess.
+    let ask = if learned.is_none() {
+        needs_asking(owner, message)
+            .filter(|a| owner.count(&format!("{ASKED_WORD}{}", a.word())) == 0)
+    } else {
+        None
+    };
+    if ask.is_some() {
+        remember = false;
+    }
     let known = if known.is_empty() {
         "none".to_string()
     } else {
@@ -3314,8 +4556,24 @@ pub fn turn_gated(
         .skip_while(|m| m["role"] != "user")
         .collect();
     messages.push(json!({"role": "user", "content": message}));
+    let note = match (&learned, &ask) {
+        (Some((word, meaning)), _) => format!(
+            "\n\nJUST LEARNED: to them, \"{word}\" means \"{meaning}\". It is saved as their own \
+             word. Thank them in a few words, then carry on."
+        ),
+        (None, Some(Ask::Word(word))) => format!(
+            "\n\nASK FIRST: they wrote \"{word}\", a word you do not know and must not guess. Say \
+             what you can in a sentence, then ask what \"{word}\" means to them, in one short, \
+             friendly question."
+        ),
+        (None, Some(Ask::Name(word, name))) => format!(
+            "\n\nASK FIRST: they wrote \"{word}\". You know {name}, not {word}. Ask whether they \
+             mean {name}, in one short question."
+        ),
+        _ => String::new(),
+    };
     let system = format!(
-        "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\nMEMORIES:\n{memories}",
+        "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\nMEMORIES:\n{memories}{note}",
         persona.line()
     );
     // A concern that came back: what Stara offers is checked against it before it is shown. Her
@@ -3341,10 +4599,20 @@ pub fn turn_gated(
     if reply.is_empty() {
         return Err(error("ai_bad_response", "The AI returned no reply"));
     }
+    if let Some(ask) = &ask {
+        let mut tags = vec![ASKED_TAG.to_string(), format!("{ASKED_WORD}{}", ask.word())];
+        if let Ask::Name(_, name) = ask {
+            tags.push(format!("{MAYBE}{name}"));
+        }
+        let _ = owner.ingest(
+            &format!("Stara asked what \"{}\" means.", ask.word()),
+            "note",
+            &tags,
+        );
+    }
     Ok(Turn {
         model: ai.model(deep),
         reply,
-        saved,
         save_error,
         came_back,
         bridges,
@@ -3353,6 +4621,9 @@ pub fn turn_gated(
         used: lines.into_iter().map(|(id, _)| id).collect(),
         held,
         save_skipped,
+        saved: saved.or(learned_saved),
+        asked: ask,
+        learned: learned.map(|(word, meaning)| format!("{word} means {meaning}")),
     })
 }
 

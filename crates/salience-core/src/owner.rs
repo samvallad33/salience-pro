@@ -135,7 +135,8 @@ impl Owner {
     }
 
     /// Every tag on every memory in the store, with how many memories carry it; every word any
-    /// memory uses, in lower case; and how many memories were read. Reads the whole store, batch
+    /// memory uses, in lower case; the person's own words (word, meaning, when saved); and how many
+    /// memories were read. Reads the whole store, batch
     /// after batch, eight batches at a time.
     #[allow(clippy::type_complexity)]
     pub fn all_tags(
@@ -145,6 +146,7 @@ impl Owner {
             u64,
             std::collections::HashMap<String, u64>,
             std::collections::HashSet<String>,
+            Vec<(String, String, String)>,
         ),
         OwnerError,
     > {
@@ -185,26 +187,61 @@ impl Owner {
         }
         let mut tags = std::collections::HashMap::new();
         let mut words = std::collections::HashSet::new();
+        // The person's own words: a memory tagged word:X and means:Y, with when it was saved.
+        let mut personal: Vec<(String, String, String)> = Vec::new();
         let mut read = 0;
         for page in &pages {
             for memory in page["memories"].as_array().into_iter().flatten() {
                 read += 1;
-                for word in memory["content"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .split(|c: char| !c.is_alphanumeric())
-                    .filter(|w| !w.is_empty())
-                {
-                    words.insert(word.to_lowercase());
+                // Words the person's own memories use. Receipts, gate stops and Stara's own links
+                // and filings quote raw messages, typos included, so their words are left out.
+                let machine = memory["tags"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(|t| {
+                        ["op-receipt-", "op-permit-", "op-rule-"]
+                            .iter()
+                            .any(|p| t.starts_with(p))
+                            || matches!(
+                                t,
+                                "operator-stop"
+                                    | "operator-permit"
+                                    | "companion-link"
+                                    | "companion-filing"
+                            )
+                    });
+                if !machine {
+                    for word in memory["content"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .split(|c: char| !c.is_alphanumeric())
+                        .filter(|w| !w.is_empty())
+                    {
+                        words.insert(word.to_lowercase());
+                    }
                 }
+                let mut word = None;
+                let mut means = None;
                 for tag in memory["tags"].as_array().into_iter().flatten() {
                     if let Some(tag) = tag.as_str() {
                         *tags.entry(tag.to_string()).or_insert(0) += 1;
+                        if let Some(w) = tag.strip_prefix("word:") {
+                            word = Some(w.to_string());
+                        }
+                        if let Some(m) = tag.strip_prefix("means:") {
+                            means = Some(m.to_string());
+                        }
                     }
+                }
+                if let (Some(w), Some(m)) = (word, means) {
+                    let at = memory["createdAt"].as_str().unwrap_or_default().to_string();
+                    personal.push((w, m, at));
                 }
             }
         }
-        Ok((read.max(total), tags, words))
+        Ok((read.max(total), tags, words, personal))
     }
 
     /// How many memories in the whole store carry exactly this tag; 0 when none does, or when the
