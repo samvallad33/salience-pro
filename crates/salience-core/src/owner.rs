@@ -135,7 +135,8 @@ impl Owner {
     }
 
     /// Every tag on every memory in the store, with how many memories carry it; every word any
-    /// memory uses, in lower case; the person's own words (word, meaning, when saved); and how many
+    /// memory uses, in lower case; the words of the person's own chats and imports; the person's own words
+    /// (word, meaning, when saved); and how many
     /// memories were read. Reads the whole store, batch
     /// after batch, eight batches at a time.
     #[allow(clippy::type_complexity)]
@@ -145,6 +146,7 @@ impl Owner {
         (
             u64,
             std::collections::HashMap<String, u64>,
+            std::collections::HashSet<String>,
             std::collections::HashSet<String>,
             Vec<(String, String, String)>,
         ),
@@ -187,6 +189,8 @@ impl Owner {
         }
         let mut tags = std::collections::HashMap::new();
         let mut words = std::collections::HashSet::new();
+        // Words from the person's own chats with Stara and their imports: how they talk.
+        let mut own = std::collections::HashSet::new();
         // The person's own words: a memory tagged word:X and means:Y, with when it was saved.
         let mut personal: Vec<(String, String, String)> = Vec::new();
         let mut read = 0;
@@ -212,6 +216,12 @@ impl Owner {
                                     | "companion-filing"
                             )
                     });
+                let theirs = memory["tags"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(|t| t == "companion" || t == "imported");
                 if !machine {
                     for word in memory["content"]
                         .as_str()
@@ -219,6 +229,9 @@ impl Owner {
                         .split(|c: char| !c.is_alphanumeric())
                         .filter(|w| !w.is_empty())
                     {
+                        if theirs {
+                            own.insert(word.to_lowercase());
+                        }
                         words.insert(word.to_lowercase());
                     }
                 }
@@ -241,7 +254,7 @@ impl Owner {
                 }
             }
         }
-        Ok((read.max(total), tags, words, personal))
+        Ok((read.max(total), tags, words, own, personal))
     }
 
     /// How many memories in the whole store carry exactly this tag; 0 when none does, or when the

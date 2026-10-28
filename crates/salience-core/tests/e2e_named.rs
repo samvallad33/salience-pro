@@ -674,6 +674,13 @@ fn real_people_typing_reaches_their_memories() {
 fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     let v = Vestige::start("own-words");
     save(&v, "The user plays chess online every night.", &["chess"]);
+    // Another agent's work note uses gg: that is not how the person talks to Stara, so she still
+    // asks what it means to them.
+    save(
+        &v,
+        "Build log: gg, the nightly CI run passed on the runner.",
+        &["ci-log"],
+    );
     save(
         &v,
         "Kaivon is the user's favorite music artist.",

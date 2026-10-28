@@ -2411,6 +2411,10 @@ struct TagIndex {
     known: std::collections::HashSet<String>,
     /// The person's own words and what each means to them, the newest meaning kept.
     personal: std::collections::HashMap<String, String>,
+    /// Every word of the person's own chats with Stara and their imports: a word they already use
+    /// with her is never asked about. Other agents' notes don't count; they are not how the
+    /// person talks.
+    own: std::collections::HashSet<String>,
     building: bool,
 }
 
@@ -3374,7 +3378,8 @@ fn build_index(owner: &Owner) {
     let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
     let entry = map.entry(owner.port).or_default();
     entry.building = false;
-    if let Ok((read, counts, words, own)) = built {
+    if let Ok((read, counts, words, theirs, own)) = built {
+        entry.own = theirs.iter().flat_map(|w| forms(&fold(w))).collect();
         let mut own = own;
         own.sort_by(|a, b| a.2.cmp(&b.2));
         entry.personal = own
@@ -3486,7 +3491,7 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
                 .iter()
                 .any(|(n, full)| *n == w || full.split('|').any(|f| f == w))
             || e.personal.contains_key(w)
-            || e.known.contains(w)
+            || e.own.contains(w)
             || e.tag_words.contains(w)
             || readings(w, e)
                 .iter()
