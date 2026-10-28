@@ -308,6 +308,8 @@ pub fn run() {
     };
     // Stara files each save after the reply, one at a time and never ahead of a turn.
     let filer = salience_core::companion::Filer::start(owner.clone());
+    // Stara starts reading every tag in the whole store now, so the first message already sees it all.
+    salience_core::companion::warm_tag_index(&owner);
     let host = crate::Host {
         owner,
         ai: std::sync::RwLock::new(ai),

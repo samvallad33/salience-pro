@@ -260,6 +260,26 @@ fn a_question_finds_a_tag_only_one_memory_carries_in_a_store_full_of_busier_tags
     assert!(turn.used.contains(&kaivon), "{:?}", turn.used);
     assert!(last_reply_prompt(&seen).contains("Kaivon is the user's favorite music artist"));
 
+    // Any form of the same words finds the same memory: plural, capitals, a possessive.
+    for asked in [
+        "who is my favorite artists",
+        "WHO ARE MY FAVORITE ARTISTS?",
+        "tell me about my favorite artist's music",
+        "what do you know about Kaivon's tattoo",
+    ] {
+        let turn = companion::turn_with(
+            &v.owner,
+            &ai,
+            &[],
+            asked,
+            "Tuesday, October 27, 2026",
+            false,
+            true,
+        )
+        .unwrap();
+        assert!(turn.used.contains(&kaivon), "{asked}: {:?}", turn.used);
+    }
+
     // Typed in lowercase, in a new chat: the name still finds her.
     let turn = companion::turn_with(
         &v.owner,

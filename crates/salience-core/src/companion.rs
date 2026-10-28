@@ -2243,6 +2243,153 @@ fn spelled(owner: &Owner, message: &str) -> Vec<String> {
     found.into_iter().map(|(t, _)| t).collect()
 }
 
+/// Every tag on every memory in one store, with the words each is made of in matching form and how
+/// many memories carry it. Built from the whole store in the background and rebuilt whenever the
+/// store has grown, so a message is matched against all of it, whatever its size.
+#[derive(Default)]
+struct TagIndex {
+    read: u64,
+    tags: Vec<(String, Vec<String>, u64)>,
+    building: bool,
+}
+
+static TAG_INDEXES: std::sync::OnceLock<Mutex<std::collections::HashMap<u16, TagIndex>>> =
+    std::sync::OnceLock::new();
+
+/// A word in matching form: lower case, and a plural or a possessive read as the word itself, so
+/// artist, artists, Artist's and ARTISTS are one word.
+fn stem(word: &str) -> String {
+    let w = word.to_lowercase();
+    let n = w.chars().count();
+    if n > 4 && w.ends_with("ies") {
+        format!("{}y", &w[..w.len() - 3])
+    } else if n > 4
+        && w.ends_with("es")
+        && ["s", "x", "z", "ch", "sh"]
+            .iter()
+            .any(|e| w[..w.len() - 2].ends_with(e))
+    {
+        w[..w.len() - 2].to_string()
+    } else if n > 3 && w.ends_with('s') && !["ss", "us", "is"].iter().any(|e| w.ends_with(e)) {
+        w[..w.len() - 1].to_string()
+    } else {
+        w
+    }
+}
+
+/// The words of a message or a tag in matching form. Hyphens, underscores, apostrophes and spaces
+/// all separate words, and a name's prefix (`person:`, `place:`) is not one of them.
+fn matching_words(text: &str) -> Vec<String> {
+    let text = IDENTITY
+        .iter()
+        .find_map(|p| text.strip_prefix(p))
+        .unwrap_or(text);
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && *w != "s" && *w != "S")
+        .map(stem)
+        .collect()
+}
+
+/// Whether a tag can stand for something the person talks about: not the store's bookkeeping, not
+/// Stara's own markers, and not made only of words like who, is and my.
+fn speakable_tag(tag: &str, words: &[String]) -> bool {
+    !bookkeeping(tag)
+        && !vocab(tag)
+        && !internal(tag)
+        && ![
+            SITUATION_PREFIX,
+            APPLIES,
+            FILED_OF,
+            "op-",
+            "operator-",
+            "git-root:",
+        ]
+        .iter()
+        .any(|p| tag.starts_with(p))
+        && tag != LINK_TAG
+        && tag != FILING_TAG
+        && !words.is_empty()
+        && words.iter().map(|w| w.chars().count()).sum::<usize>() >= 2
+        && !words.iter().all(|w| COMMON.contains(&w.as_str()))
+}
+
+/// Builds or rebuilds one store's index from every memory in it.
+fn build_index(owner: &Owner) {
+    let built = owner.all_tags();
+    let indexes = TAG_INDEXES.get_or_init(Default::default);
+    let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+    let entry = map.entry(owner.port).or_default();
+    entry.building = false;
+    if let Ok((read, counts)) = built {
+        entry.read = read;
+        entry.tags = counts
+            .into_iter()
+            .filter_map(|(tag, n)| {
+                let words = matching_words(&tag);
+                speakable_tag(&tag, &words).then_some((tag, words, n))
+            })
+            .collect();
+    }
+}
+
+/// Starts reading the whole store's tags in the background, so the first message already finds
+/// everything. Safe to call more than once: a build already running is left to finish.
+pub fn warm_tag_index(owner: &Owner) {
+    let indexes = TAG_INDEXES.get_or_init(Default::default);
+    let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+    let entry = map.entry(owner.port).or_default();
+    if !entry.building {
+        entry.building = true;
+        let owner = owner.clone();
+        std::thread::spawn(move || build_index(&owner));
+    }
+}
+
+/// Every tag in the whole store that the message names, in any form: each tag's words appear in
+/// the message in order, whole words, whatever the case, hyphens, plurals or possessives. Joined
+/// with the exact lookups, so a tag saved a moment ago is found too. The most specific come first.
+fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
+    let total = owner
+        .health()
+        .ok()
+        .and_then(|h| h["totalMemories"].as_u64());
+    let indexes = TAG_INDEXES.get_or_init(Default::default);
+    let ready = {
+        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        map.get(&owner.port).is_some_and(|e| !e.tags.is_empty())
+    };
+    if !ready {
+        // The first message after Stara opens: read the whole store now rather than answer
+        // without it.
+        build_index(owner);
+    } else if total.is_some_and(|t| {
+        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        map.get(&owner.port).is_some_and(|e| e.read != t)
+    }) {
+        warm_tag_index(owner);
+    }
+    let said = matching_words(message);
+    let mut found: Vec<(String, u64)> = {
+        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        map.get(&owner.port)
+            .map(|e| {
+                e.tags
+                    .iter()
+                    .filter(|(_, words, _)| said.windows(words.len()).any(|run| run == &words[..]))
+                    .map(|(tag, _, n)| (tag.clone(), *n))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    for tag in spelled(owner, message) {
+        if !found.iter().any(|(t, _)| *t == tag) {
+            found.push((tag, 1));
+        }
+    }
+    found.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.len().cmp(&a.0.len())));
+    found.into_iter().map(|(t, _)| t).collect()
+}
+
 fn names(message: &str, name: &str) -> bool {
     let plain = |s: &str| s.trim().to_lowercase().replace(['-', '_'], " ");
     let (hay, needle) = (plain(message), plain(name));
@@ -2511,7 +2658,7 @@ pub fn turn_gated(
     // lists above only hold the most-used tags; this holds none, so a tag one memory carries among a
     // hundred thousand is found as surely as one used every day. The most specific come first.
     let mut spelled_topics = Vec::new();
-    for tag in spelled(owner, message) {
+    for tag in whole_store_tags(owner, message) {
         if IDENTITY.iter().any(|p| tag.starts_with(p)) {
             if !named.contains(&tag) {
                 named.push(tag);

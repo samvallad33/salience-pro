@@ -134,6 +134,59 @@ impl Owner {
         Ok(stats["counts"]["byTag"].clone())
     }
 
+    /// Every tag on every memory in the store, with how many memories carry it, and how many
+    /// memories were read. Reads the whole store, batch after batch, eight batches at a time.
+    pub fn all_tags(&self) -> Result<(u64, std::collections::HashMap<String, u64>), OwnerError> {
+        const BATCH: u64 = 200;
+        let first = self.send(
+            "GET",
+            &format!("/api/memories?limit={BATCH}&offset=0"),
+            None,
+        )?;
+        let total = first["total"].as_u64().unwrap_or(0);
+        let mut pages = vec![first];
+        let offsets: Vec<u64> = (1..total.div_ceil(BATCH)).map(|k| k * BATCH).collect();
+        let rest: Vec<Result<Value, OwnerError>> = std::thread::scope(|s| {
+            let chunk = offsets.len().div_ceil(8).max(1);
+            let workers: Vec<_> = offsets
+                .chunks(chunk)
+                .map(|part| {
+                    s.spawn(move || {
+                        part.iter()
+                            .map(|o| {
+                                self.send(
+                                    "GET",
+                                    &format!("/api/memories?limit={BATCH}&offset={o}"),
+                                    None,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .flat_map(|w| w.join().unwrap_or_default())
+                .collect()
+        });
+        for page in rest {
+            pages.push(page?);
+        }
+        let mut tags = std::collections::HashMap::new();
+        let mut read = 0;
+        for page in &pages {
+            for memory in page["memories"].as_array().into_iter().flatten() {
+                read += 1;
+                for tag in memory["tags"].as_array().into_iter().flatten() {
+                    if let Some(tag) = tag.as_str() {
+                        *tags.entry(tag.to_string()).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        Ok((read.max(total), tags))
+    }
+
     /// How many memories in the whole store carry exactly this tag; 0 when none does, or when the
     /// handle names something other than a tag.
     pub fn count(&self, tag: &str) -> u64 {
