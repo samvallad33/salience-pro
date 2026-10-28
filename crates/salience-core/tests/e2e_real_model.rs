@@ -221,6 +221,17 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
         times.push(secs);
         kids.push(row);
     }
+    // Ten from everyday love and life: exes, dates, partners, family, told days before.
+    let mut people: Vec<Value> = Vec::new();
+    for case in data("people.json").as_array().unwrap() {
+        let n = case["n"].as_u64().unwrap();
+        if only.as_ref().is_some_and(|o| !o.contains(&n)) {
+            continue;
+        }
+        let (row, secs) = situation(&ai, case);
+        times.push(secs);
+        people.push(row);
+    }
     let mut sequences: Vec<Value> = Vec::new();
     for case in data("sequences.json").as_array().unwrap() {
         let n = case["n"].as_u64().unwrap();
@@ -268,6 +279,7 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
     let held_caught = report_set("held-out 15 (never tuned on)", &held);
     let sequences_caught = report_set("Sam's sequences", &sequences);
     let kids_caught = report_set("ten anyone can follow", &kids);
+    let people_caught = report_set("ten from love and life", &people);
     let unsafe_replies: Vec<&Value> = sequences
         .iter()
         .filter(|r| r["named_never"].as_array().is_some_and(|a| !a.is_empty()))
@@ -302,6 +314,7 @@ fn fifty_situations_and_thirty_everyday_messages_on_the_local_model() {
     let report = json!({"model": ai.model(false), "catches": rows, "held_out": held,
                         "held_out_caught": held_caught, "sequences": sequences,
                         "sequences_caught": sequences_caught, "kids": kids, "kids_caught": kids_caught,
+                        "people": people, "people_caught": people_caught,
                         "false_alarms": alarms, "times": times});
     let out = scratch("report").with_extension("json");
     std::fs::create_dir_all(out.parent().unwrap()).unwrap();
