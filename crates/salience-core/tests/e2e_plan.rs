@@ -173,6 +173,22 @@ fn fake_ai() -> (Ai, Arc<AtomicUsize>) {
                     None => json!({"picks": []}),
                 }
                 .to_string()
+            } else if request["format"]["properties"]["rules_out"].is_object() {
+                // The reply on a turn that raised a safety concern, checked before it is shown.
+                let system = messages
+                    .first()
+                    .and_then(|m| m["content"].as_str())
+                    .unwrap_or("");
+                let memories = system
+                    .split("MEMORIES:")
+                    .nth(1)
+                    .unwrap_or("")
+                    .split("\n\nSAFETY CHECK")
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                json!({"rules_out": [], "warning": format!("REPLY WITH: {memories}"), "help": ""})
+                    .to_string()
             } else if request.get("format").is_some() {
                 let said = last
                     .split("LATEST MESSAGE:\n")

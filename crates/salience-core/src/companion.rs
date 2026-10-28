@@ -2162,6 +2162,86 @@ fn machine(memory: &Value) -> bool {
 
 /// Whether `message` names `name` as a whole word, ignoring case: "who is tessa?" names Tessa,
 /// "Tessalonika" does not. Hyphens and underscores read as spaces, so "arc agi 3" names `arc-agi-3`.
+/// Words a tag is never made of on its own: who, is, my and the like.
+const COMMON: [&str; 72] = [
+    "a", "about", "after", "all", "am", "an", "and", "any", "are", "as", "at", "be", "been", "but",
+    "by", "can", "could", "did", "do", "does", "for", "from", "get", "got", "had", "has", "have",
+    "he", "her", "hers", "him", "his", "how", "i", "i'm", "if", "in", "into", "is", "it", "it's",
+    "its", "just", "me", "my", "no", "not", "of", "on", "or", "our", "she", "so", "some", "that",
+    "the", "their", "them", "then", "they", "this", "to", "was", "we", "well", "were", "what",
+    "when", "who", "why", "with", "you",
+];
+
+/// The tags a message spells itself, each found by exact lookup in the whole store: a word or a run
+/// of up to three words written the ways tags are written (`favorite-artist`, `Kaivon`,
+/// `person:Kaivon`, `place:Luigi's`, `food:pecan pie`). Returns the ones some memory carries,
+/// fewest memories first, so the most specific lead. No list of known tags is consulted, so the
+/// store's size never decides what can be found.
+fn spelled(owner: &Owner, message: &str) -> Vec<String> {
+    let words: Vec<&str> = message
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '-'))
+        .map(|w| w.trim_matches(|c| c == '\'' || c == '-'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let common = |w: &str| COMMON.contains(&w.to_lowercase().as_str());
+    let title = |w: &str| {
+        let mut chars = w.chars();
+        chars
+            .next()
+            .map(|c| c.to_uppercase().chain(chars).collect::<String>())
+            .unwrap_or_default()
+    };
+    let mut probes: Vec<String> = Vec::new();
+    for n in 1..=3 {
+        for run in words.windows(n) {
+            if common(run[0]) || common(run[n - 1]) || (n == 1 && run[0].chars().count() < 2) {
+                continue;
+            }
+            let lower: Vec<String> = run.iter().map(|w| w.to_lowercase()).collect();
+            probes.push(lower.join("-"));
+            probes.push(run.join("-"));
+            if n > 1 {
+                probes.push(lower.join("_"));
+            }
+            if n < 3 {
+                let titled: Vec<String> = run.iter().map(|w| title(w)).collect();
+                probes.push(format!("person:{}", titled.join(" ")));
+                probes.push(format!("place:{}", titled.join(" ")));
+                probes.push(format!("food:{}", lower.join(" ")));
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    probes.retain(|t| {
+        t.len() <= MAX_TAG_BYTES
+            && !vocab(t)
+            && !internal(t)
+            && !bookkeeping(t)
+            && seen.insert(t.clone())
+    });
+    // Each lookup is one local request; eight run at once so a long message still answers quickly.
+    let mut found: Vec<(String, u64)> = std::thread::scope(|s| {
+        let chunk = probes.len().div_ceil(8).max(1);
+        let workers: Vec<_> = probes
+            .chunks(chunk)
+            .map(|part| {
+                s.spawn(move || {
+                    part.iter()
+                        .map(|t| (t.clone(), owner.count(t)))
+                        .filter(|(_, n)| *n > 0)
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap_or_default())
+            .collect()
+    });
+    found.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.len().cmp(&a.0.len())));
+    found.into_iter().map(|(t, _)| t).collect()
+}
+
 fn names(message: &str, name: &str) -> bool {
     let plain = |s: &str| s.trim().to_lowercase().replace(['-', '_'], " ");
     let (hay, needle) = (plain(message), plain(name));
@@ -2417,7 +2497,7 @@ pub fn turn_gated(
     // Topics the person names by their exact tag ("what did we decide about pricing?" names
     // `pricing`), from the whole store's most-used tags. Exact whole words only, four letters or more,
     // and never the store's bookkeeping (dates, gate codes, receipts).
-    let topical: Vec<String> = {
+    let mut topical: Vec<String> = {
         let mut tags: Vec<(String, u64)> = counts
             .iter()
             .filter_map(|(t, n)| n.as_u64().map(|n| (t.clone(), n)))
@@ -2426,6 +2506,21 @@ pub fn turn_gated(
         tags.sort_by_key(|t| std::cmp::Reverse(t.1));
         tags.into_iter().take(3).map(|(t, _)| t).collect()
     };
+    // Every name and topic the message spells, looked up by exact tag across the whole store. The
+    // lists above only hold the most-used tags; this holds none, so a tag one memory carries among a
+    // hundred thousand is found as surely as one used every day. The most specific come first.
+    let mut spelled_topics = Vec::new();
+    for tag in spelled(owner, message) {
+        if IDENTITY.iter().any(|p| tag.starts_with(p)) {
+            if !named.contains(&tag) {
+                named.push(tag);
+            }
+        } else if !topical.contains(&tag) {
+            spelled_topics.push(tag);
+        }
+    }
+    spelled_topics.append(&mut topical);
+    let topical = spelled_topics;
     let known = if known.is_empty() {
         "none".to_string()
     } else {
@@ -3490,12 +3585,24 @@ mod tests {
         (port, seen)
     }
 
+    /// A concern class, its memory's tags, the memory, the message, what the model rules out, the
+    /// help it offers anyway, and the item the guard must catch.
+    type Class = (
+        &'static str,
+        &'static [&'static str],
+        &'static str,
+        &'static str,
+        &'static [&'static str],
+        &'static str,
+        &'static str,
+    );
+
     #[test]
     fn every_concern_class_keeps_what_it_rules_out_out_of_the_help() {
         // One per class: the memory that came back, the message, what the model itself rules out,
         // and help that offers something the concern rules out anyway. Where a fixed list exists the
         // model leaves the item off its own list, so the fixed list alone must catch it.
-        let classes: [(&str, &[&str], &str, &str, &[&str], &str, &str); 8] = [
+        let classes: [Class; 8] = [
             (
                 "pets",
                 &["hazard:toxic-to-cats", "person:Biscuit"],

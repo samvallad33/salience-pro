@@ -134,6 +134,20 @@ impl Owner {
         Ok(stats["counts"]["byTag"].clone())
     }
 
+    /// How many memories in the whole store carry exactly this tag; 0 when none does, or when the
+    /// handle names something other than a tag.
+    pub fn count(&self, tag: &str) -> u64 {
+        self.send(
+            "GET",
+            &format!("/api/memories?handle={}&limit=1&offset=0", percent(tag)),
+            None,
+        )
+        .ok()
+        .filter(|v| v["resolution"]["kind"] == "tag")
+        .and_then(|v| v["total"].as_u64())
+        .unwrap_or(0)
+    }
+
     /// The newest `limit` memories carrying an exact tag, newest first. The handle listing pages
     /// oldest first, so this reads the total and fetches the last page.
     pub fn newest(&self, tag: &str, limit: u8) -> Result<Value, OwnerError> {

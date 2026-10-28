@@ -44,7 +44,6 @@ fn free_port() -> u16 {
 struct Vestige {
     child: Child,
     owner: Owner,
-    dir: PathBuf,
 }
 
 impl Vestige {
@@ -77,7 +76,7 @@ impl Vestige {
             );
             std::thread::sleep(Duration::from_millis(200));
         }
-        Vestige { child, owner, dir }
+        Vestige { child, owner }
     }
 
     fn stop(&mut self) {
@@ -192,6 +191,88 @@ fn a_tag_listing_comes_back_newest_first_even_past_its_first_page() {
         .collect();
     let want: Vec<&str> = ids.iter().rev().take(5).map(String::as_str).collect();
     assert_eq!(got, want);
+}
+
+/// The reply prompt the stand-in AI received last.
+fn last_reply_prompt(seen: &Arc<Mutex<Vec<Value>>>) -> String {
+    seen.lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|r| r.get("format").is_none())
+        .and_then(|r| r["messages"][0]["content"].as_str().map(str::to_string))
+        .expect("a reply request")
+}
+
+#[test]
+fn a_question_finds_a_tag_only_one_memory_carries_in_a_store_full_of_busier_tags() {
+    let v = Vestige::start("whole-store");
+    // 210 busier topics, two memories each, so the store's most-used-tags list never reaches a tag
+    // that one memory carries: the list Stara used to rely on.
+    for k in 0..42 {
+        let tags: Vec<String> = (0..10)
+            .map(|j| format!("topic-{:03}", (k * 5 + j) % 210))
+            .collect();
+        v.owner
+            .ingest(&format!("Work note {k}."), "note", &tags)
+            .unwrap();
+    }
+    // Saved by another agent, with plain tags and no person tag: the shape of Sam's Kaivon memory.
+    let kaivon = v
+        .owner
+        .ingest(
+            "Kaivon is the user's favorite music artist; the user has a Kaivon tattoo.",
+            "fact",
+            &["kaivon".into(), "favorite-artist".into()],
+        )
+        .unwrap()["nodeId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mira = v
+        .owner
+        .ingest(
+            "Mira is the user's climbing partner and lives in Lisbon.",
+            "fact",
+            &["person:Mira".into(), "companion".into()],
+        )
+        .unwrap()["nodeId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let listed = v.owner.tag_counts().unwrap();
+    assert!(
+        listed.get("favorite-artist").is_none() && listed.get("person:Mira").is_none(),
+        "the test needs both tags off the most-used list"
+    );
+    let (ai, seen) = fake_ollama();
+
+    let turn = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "well who is my favorite artist",
+        "Tuesday, October 27, 2026",
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(turn.used.contains(&kaivon), "{:?}", turn.used);
+    assert!(last_reply_prompt(&seen).contains("Kaivon is the user's favorite music artist"));
+
+    // Typed in lowercase, in a new chat: the name still finds her.
+    let turn = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "where does mira live again",
+        "Tuesday, October 27, 2026",
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(turn.used.contains(&mira), "{:?}", turn.used);
+    assert!(last_reply_prompt(&seen).contains("lives in Lisbon"));
 }
 
 #[test]
