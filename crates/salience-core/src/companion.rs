@@ -2173,8 +2173,8 @@ const COMMON: [&str; 72] = [
 ];
 
 /// The tags a message spells itself, each found by exact lookup in the whole store: a word or a run
-/// of up to three words written the ways tags are written (`favorite-artist`, `Kaivon`,
-/// `person:Kaivon`, `place:Luigi's`, `food:pecan pie`). Returns the ones some memory carries,
+/// of up to three words written the ways tags are written (`two-words`, `Name`, `person:Name`,
+/// `place:Two Words`, `food:two words`). Returns the ones some memory carries,
 /// fewest memories first, so the most specific lead. No list of known tags is consulted, so the
 /// store's size never decides what can be found.
 fn spelled(owner: &Owner, message: &str) -> Vec<String> {
