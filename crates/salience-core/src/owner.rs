@@ -134,9 +134,20 @@ impl Owner {
         Ok(stats["counts"]["byTag"].clone())
     }
 
-    /// Every tag on every memory in the store, with how many memories carry it, and how many
-    /// memories were read. Reads the whole store, batch after batch, eight batches at a time.
-    pub fn all_tags(&self) -> Result<(u64, std::collections::HashMap<String, u64>), OwnerError> {
+    /// Every tag on every memory in the store, with how many memories carry it; every word any
+    /// memory uses, in lower case; and how many memories were read. Reads the whole store, batch
+    /// after batch, eight batches at a time.
+    #[allow(clippy::type_complexity)]
+    pub fn all_tags(
+        &self,
+    ) -> Result<
+        (
+            u64,
+            std::collections::HashMap<String, u64>,
+            std::collections::HashSet<String>,
+        ),
+        OwnerError,
+    > {
         const BATCH: u64 = 200;
         let first = self.send(
             "GET",
@@ -173,10 +184,19 @@ impl Owner {
             pages.push(page?);
         }
         let mut tags = std::collections::HashMap::new();
+        let mut words = std::collections::HashSet::new();
         let mut read = 0;
         for page in &pages {
             for memory in page["memories"].as_array().into_iter().flatten() {
                 read += 1;
+                for word in memory["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| !w.is_empty())
+                {
+                    words.insert(word.to_lowercase());
+                }
                 for tag in memory["tags"].as_array().into_iter().flatten() {
                     if let Some(tag) = tag.as_str() {
                         *tags.entry(tag.to_string()).or_insert(0) += 1;
@@ -184,7 +204,7 @@ impl Owner {
                 }
             }
         }
-        Ok((read.max(total), tags))
+        Ok((read.max(total), tags, words))
     }
 
     /// How many memories in the whole store carry exactly this tag; 0 when none does, or when the

@@ -2250,7 +2250,69 @@ fn spelled(owner: &Owner, message: &str) -> Vec<String> {
 struct TagIndex {
     read: u64,
     tags: Vec<(String, Vec<String>, u64)>,
+    /// Every word the tags are made of, in matching form: what a mistyped word is corrected to.
+    tag_words: std::collections::HashSet<String>,
+    /// Every word the store uses anywhere, in matching form: a word found here is never a typo.
+    known: std::collections::HashSet<String>,
     building: bool,
+}
+
+/// How many single-letter edits (a letter added, dropped, changed, or two swapped) turn `a` into
+/// `b`, or None when it takes more than `max`.
+fn edits(a: &str, b: &str, max: usize) -> Option<usize> {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().abs_diff(b.len()) > max {
+        return None;
+    }
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = best;
+        }
+    }
+    let n = d[a.len()][b.len()];
+    (n <= max).then_some(n)
+}
+
+/// Each word of the message with what it can stand for: itself, and when the store never uses it
+/// anywhere, the closest words its tags are made of (one letter off, two for long words). A word
+/// the store already uses is taken as written.
+fn readings(said: &[String], index: &TagIndex) -> Vec<Vec<String>> {
+    said.iter()
+        .map(|w| {
+            let mut read = vec![w.clone()];
+            let n = w.chars().count();
+            if n >= 4 && !index.known.contains(w) && !COMMON.contains(&w.as_str()) {
+                let max = if n >= 8 { 2 } else { 1 };
+                let near: Vec<(usize, &String)> = index
+                    .tag_words
+                    .iter()
+                    .filter_map(|t| edits(w, t, max).map(|d| (d, t)))
+                    .collect();
+                if let Some(best) = near.iter().map(|(d, _)| *d).min() {
+                    read.extend(
+                        near.into_iter()
+                            .filter(|(d, _)| *d == best)
+                            .map(|(_, t)| t.clone()),
+                    );
+                }
+            }
+            read
+        })
+        .collect()
 }
 
 static TAG_INDEXES: std::sync::OnceLock<Mutex<std::collections::HashMap<u16, TagIndex>>> =
@@ -2320,7 +2382,7 @@ fn build_index(owner: &Owner) {
     let mut map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
     let entry = map.entry(owner.port).or_default();
     entry.building = false;
-    if let Ok((read, counts)) = built {
+    if let Ok((read, counts, words)) = built {
         entry.read = read;
         entry.tags = counts
             .into_iter()
@@ -2329,6 +2391,13 @@ fn build_index(owner: &Owner) {
                 speakable_tag(&tag, &words).then_some((tag, words, n))
             })
             .collect();
+        entry.tag_words = entry
+            .tags
+            .iter()
+            .flat_map(|(_, w, _)| w.iter().cloned())
+            .collect();
+        entry.known = words.iter().map(|w| stem(w)).collect();
+        entry.known.extend(entry.tag_words.iter().cloned());
     }
 }
 
@@ -2346,7 +2415,8 @@ pub fn warm_tag_index(owner: &Owner) {
 }
 
 /// Every tag in the whole store that the message names, in any form: each tag's words appear in
-/// the message in order, whole words, whatever the case, hyphens, plurals or possessives. Joined
+/// the message in order, whole words, whatever the case, hyphens, plurals, possessives or a typo
+/// in a word the store never uses (artst reads as artist). Joined
 /// with the exact lookups, so a tag saved a moment ago is found too. The most specific come first.
 fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
     let total = owner
@@ -2373,9 +2443,13 @@ fn whole_store_tags(owner: &Owner, message: &str) -> Vec<String> {
         let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
         map.get(&owner.port)
             .map(|e| {
+                let read = readings(&said, e);
                 e.tags
                     .iter()
-                    .filter(|(_, words, _)| said.windows(words.len()).any(|run| run == &words[..]))
+                    .filter(|(_, words, _)| {
+                        read.windows(words.len())
+                            .any(|run| run.iter().zip(words).all(|(r, w)| r.contains(w)))
+                    })
                     .map(|(tag, _, n)| (tag.clone(), *n))
                     .collect()
             })

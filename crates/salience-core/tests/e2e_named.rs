@@ -260,12 +260,14 @@ fn a_question_finds_a_tag_only_one_memory_carries_in_a_store_full_of_busier_tags
     assert!(turn.used.contains(&kaivon), "{:?}", turn.used);
     assert!(last_reply_prompt(&seen).contains("Kaivon is the user's favorite music artist"));
 
-    // Any form of the same words finds the same memory: plural, capitals, a possessive.
+    // Any form of the same words finds the same memory: plural, capitals, a possessive, a typo.
     for asked in [
         "who is my favorite artists",
         "WHO ARE MY FAVORITE ARTISTS?",
         "tell me about my favorite artist's music",
         "what do you know about Kaivon's tattoo",
+        "who is my favorite artst",
+        "what do you know about kaivn",
     ] {
         let turn = companion::turn_with(
             &v.owner,
@@ -279,6 +281,51 @@ fn a_question_finds_a_tag_only_one_memory_carries_in_a_store_full_of_busier_tags
         .unwrap();
         assert!(turn.used.contains(&kaivon), "{asked}: {:?}", turn.used);
     }
+
+    // A word the store already uses is taken as written, never bent into a nearby tag.
+    let winner = v
+        .owner
+        .ingest(
+            "The user won the chili cook-off this fall.",
+            "event",
+            &["winner".into()],
+        )
+        .unwrap()["nodeId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    v.owner
+        .ingest(
+            "Made pasta for dinner with Mira.",
+            "event",
+            &["cooking".into()],
+        )
+        .unwrap();
+    companion::warm_tag_index(&v.owner);
+    std::thread::sleep(Duration::from_secs(2));
+    let turn = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "what should I make for dinner tonight",
+        "Tuesday, October 27, 2026",
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(!turn.used.contains(&winner), "{:?}", turn.used);
+    // The same index does read a real typo of that tag, so the line above is a real check.
+    let turn = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "who was the winer again",
+        "Tuesday, October 27, 2026",
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(turn.used.contains(&winner), "{:?}", turn.used);
 
     // Typed in lowercase, in a new chat: the name still finds her.
     let turn = companion::turn_with(
