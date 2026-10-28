@@ -2017,7 +2017,8 @@ const REPLY_SYSTEM: &str = "You remember the user through memories saved from yo
 Before replying, ask yourself: does anything I remember change what is safe, kind, or wise here? If so, say it first, gently and briefly, then help.\n\
 A memory marked CAME BACK is one that matters right now, with why. A HEADS-UP opens your reply: one warm, natural sentence about it (\"I remember Leah is pregnant, so...\"), then help. A GENTLE one is a soft check-in, not a warning: acknowledge it kindly, never lecture, and let the user lead.\n\
 Bring up a loss, a fear, recovery or a hard time only when it is marked CAME BACK. Otherwise leave it be.\n\
-CAME BACK, HEADS-UP and GENTLE are notes for you: never write them in your reply.\n\
+A memory marked FILED UNDER a topic was found because the user named that topic: it is about that topic even when its own text never names it, so answer from it.\n\
+CAME BACK, HEADS-UP, GENTLE and FILED UNDER are notes for you: never write them in your reply.\n\
 Talk like a warm, thoughtful friend: short replies, plain words, one question at most.\n\
 Use the recorded memories naturally when they help the user, and prefer their specific, meaningful details over generic sympathy. You do not have to mention a memory every time.\n\
 When the user is deciding or planning something, offer one thoughtful suggestion drawn from what you remember instead of asking them to come up with one.\n\
@@ -2910,13 +2911,15 @@ pub fn turn_gated(
             format!("CAME BACK, {mark} (why: {}): {when}: {content}", pick.why),
         ));
     }
-    // Memories about who and what the message names were read once, above.
-    let mut pool: Vec<(Value, bool)> = about
+    // Memories about who and what the message names were read once, above. Each keeps the tag that
+    // found it, so the reply knows what it is about even when its text never says.
+    let mut pool: Vec<(Value, Option<&String>)> = about
         .iter()
-        .flat_map(|(_, found)| found.iter().take(8).map(|m| (m.clone(), true)))
+        .flat_map(|(tag, found)| found.iter().take(8).map(move |m| (m.clone(), Some(tag))))
         .collect();
-    pool.extend(companion.into_iter().take(6).map(|m| (m, false)));
-    for (m, about) in pool {
+    pool.extend(companion.into_iter().take(6).map(|m| (m, None)));
+    for (m, filed) in pool {
+        let about = filed.is_some();
         let (Some(id), Some(content)) = (m["id"].as_str(), m["content"].as_str()) else {
             continue;
         };
@@ -2938,7 +2941,17 @@ pub fn turn_gated(
             continue;
         }
         let when = day_of(&m, full.as_ref());
-        lines.push((id.into(), format!("{when}: {content}")));
+        let line = match filed {
+            Some(tag) => {
+                let topic = IDENTITY
+                    .iter()
+                    .find_map(|p| tag.strip_prefix(p))
+                    .unwrap_or(tag);
+                format!("{when}: FILED UNDER {topic}: {content}")
+            }
+            None => format!("{when}: {content}"),
+        };
+        lines.push((id.into(), line));
     }
     lines.truncate(MAX_CONTEXT);
 

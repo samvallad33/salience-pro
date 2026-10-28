@@ -276,6 +276,76 @@ fn a_question_finds_a_tag_only_one_memory_carries_in_a_store_full_of_busier_tags
 }
 
 #[test]
+fn a_new_topic_in_the_same_chat_reaches_its_memories_marked_with_that_topic() {
+    let v = Vestige::start("topic-change");
+    // Project notes whose own text never names the project: only their tag says what they are.
+    let mut notes = Vec::new();
+    for text in [
+        "V85 assembly fix landed: the parse gate caught the broken paste before the push.",
+        "V83 scored 0.00 on the hidden set: every game returned zero.",
+        "Qwen deep-doc synthesis: the model identity is locked for the next run.",
+    ] {
+        notes.push(
+            v.owner
+                .ingest(text, "event", &["arc-agi-3".into()])
+                .unwrap()["nodeId"]
+                .as_str()
+                .unwrap()
+                .to_string(),
+        );
+    }
+    v.owner
+        .ingest(
+            "Kaivon is the user's favorite music artist.",
+            "fact",
+            &["kaivon".into(), "favorite-artist".into()],
+        )
+        .unwrap();
+    let (ai, seen) = fake_ollama();
+    let today = "Tuesday, October 27, 2026";
+    let first = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "who is my favorite artist",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    // The subject changes in the same chat.
+    let history = [
+        companion::Line {
+            role: "user".into(),
+            text: "who is my favorite artist".into(),
+        },
+        companion::Line {
+            role: "assistant".into(),
+            text: first.reply.clone(),
+        },
+    ];
+    let turn = companion::turn_with(
+        &v.owner,
+        &ai,
+        &history,
+        "what can you tell me about arc-agi-3",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
+    for id in &notes {
+        assert!(turn.used.contains(id), "{id} not used: {:?}", turn.used);
+    }
+    let prompt = last_reply_prompt(&seen);
+    assert!(
+        prompt.contains("FILED UNDER arc-agi-3: V85 assembly fix landed"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("FILED UNDER arc-agi-3: Qwen deep-doc synthesis"));
+}
+
+#[test]
 fn a_new_chat_answers_who_is_tessa_from_her_existing_memories() {
     let v = Vestige::start("who-is-tessa");
     // Older memories about someone else come first, as in the demo store where Tessa arrived last:
