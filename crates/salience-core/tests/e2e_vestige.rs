@@ -102,7 +102,7 @@ fn judged(prompt: &str) -> Value {
     let candidates = prompt
         .split("CANDIDATES:")
         .nth(1)
-        .and_then(|c| c.split("THIS MESSAGE NEEDS:").next())
+        .and_then(|c| c.split("THIS MESSAGE IS ABOUT:").next())
         .unwrap_or("");
     let number = |cue: &str| {
         candidates
@@ -125,7 +125,7 @@ fn extraction(prompt: &str) -> Value {
     if said("Bangkok Garden") {
         json!({"remember": true, "memory": "The user had dinner with Maya at Bangkok Garden, and she loved the pad thai.", "kind": "event", "tags": ["person:Maya", "place:Bangkok Garden"]})
     } else if said("allergic to peanuts") {
-        json!({"remember": true, "memory": "Maya is allergic to peanuts.", "kind": "fact", "tags": ["person:Maya", "allergy:peanut"]})
+        json!({"remember": true, "memory": "Maya is allergic to peanuts.", "kind": "fact", "tags": ["person:Maya", "allergy:peanut"], "evidence": [{"tag": "allergy:peanut", "quote": "allergic to peanuts"}]})
     } else if said("Planning a dinner") {
         json!({"remember": true, "memory": "The user is planning a dinner for Maya this weekend.", "kind": "event", "tags": ["person:Maya"]})
     } else {
@@ -379,10 +379,16 @@ fn off_the_record_saves_nothing_and_still_replies_from_memory() {
         quiet.reply.contains("Bangkok Garden"),
         "the reply still draws on memory"
     );
-    // Off the record there is no memory step at all: one model call, the reply.
+    // Off the record the memory step still reads the message, so what matters is found and
+    // reaches the reply, while nothing is written: remember, judge, reply.
+    assert!(
+        quiet.reply.contains("CAME BACK, HEADS-UP"),
+        "what matters still comes back off the record: {}",
+        quiet.reply
+    );
     let calls = seen.lock().unwrap();
     assert!(calls.last().unwrap().get("format").is_none());
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 5);
 }
 
 #[test]

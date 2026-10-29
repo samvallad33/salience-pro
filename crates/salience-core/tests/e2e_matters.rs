@@ -1,8 +1,10 @@
-//! "What matters now?": every save names why it could matter later (`implies`, from one fixed
-//! vocabulary) and Stara files it for the situations it could matter in; every message names the
-//! situations it is in. A memory joined to the message by an exact tag is offered to the judge from
-//! anywhere in the store; the one pick comes back through RSB with a receipt, its why and its tag
-//! path, and nothing else moves. Runs against the bundled vestige.
+//! "What matters now?", open and learned: Stara files every save under situations in her own plain
+//! words, reusing the ones the person's store already holds, and names the situations of every
+//! message the same way, so the join stays an exact `applies:` tag with no fixed list. Whoever a
+//! message names brings their lasting facts to the judge (people cards). A fact tag is stored only
+//! with the words in the message that say it. Up to two picks come back through RSB, each with a
+//! receipt, its why, its tone and its tag path, and nothing else moves. Runs against the bundled
+//! vestige.
 use salience_core::companion::{self, Ai};
 use salience_core::{first_run, owner::Owner};
 use serde_json::{Value, json};
@@ -91,33 +93,63 @@ impl Drop for Vestige {
     }
 }
 
-/// The number the judge would give a memory: its line under CANDIDATES that contains `cue`.
-fn number_of(prompt: &str, cue: &str) -> Option<usize> {
-    let block = prompt.split("CANDIDATES:").nth(1)?;
-    let block = block.split("THIS MESSAGE NEEDS:").next()?;
-    block.lines().find(|l| l.contains(cue)).and_then(|l| {
-        l.split_once('.')
-            .and_then(|(n, _)| n.trim().parse::<usize>().ok())
-    })
+/// The candidate lines the judge was shown, numbered as it saw them.
+fn candidates(prompt: &str) -> Vec<(usize, String)> {
+    let block = prompt.split("CANDIDATES:").nth(1).unwrap_or("");
+    let block = block.split("THIS MESSAGE IS ABOUT:").next().unwrap_or("");
+    block
+        .lines()
+        .filter_map(|l| {
+            let (n, _) = l.split_once('.')?;
+            Some((n.trim().parse().ok()?, l.to_string()))
+        })
+        .collect()
 }
 
-/// The stand-in judge, by how each candidate was offered: one carrying a tag the message needs
-/// comes first, then one a chain of exact tags joins to it. Anything else is never picked.
+/// The number the judge would give a memory: its line under CANDIDATES that contains `cue`.
+fn number_of(prompt: &str, cue: &str) -> Option<usize> {
+    candidates(prompt)
+        .into_iter()
+        .find(|(_, l)| l.contains(cue))
+        .map(|(n, _)| n)
+}
+
+/// The stand-in judge, by how each candidate was offered: one Stara filed for a situation this
+/// message meets first, then one a chain of exact tags joins to it, then a lasting fact about
+/// someone the message names, when the message is about something. At most two, a loss gently.
 fn judged(prompt: &str) -> Value {
-    let pick = number_of(prompt, "which this message needs")
-        .map(|n| (n, "It carries what this message needs."))
-        .or_else(|| {
-            number_of(prompt, "never connected before")
-                .map(|n| (n, "A chain of shared places joins it to this message."))
+    let about = prompt
+        .lines()
+        .find_map(|l| l.strip_prefix("THIS MESSAGE IS ABOUT: "))
+        .unwrap_or("none");
+    // Each line's rank and why, by how it was offered; None is never picked.
+    let kind = |line: &str| -> Option<(u8, &str)> {
+        if line.contains("Stara filed it for") {
+            Some((0, "Stara filed it for this moment when it was saved."))
+        } else if line.contains("never connected before") {
+            Some((1, "A chain of shared places joins it to this message."))
+        } else if about != "none" && line.contains("named here") && line.contains("[carries ") {
+            Some((2, "It is about someone this message names."))
+        } else {
+            None
+        }
+    };
+    let mut ranked: Vec<(u8, usize, &str, bool)> = candidates(prompt)
+        .iter()
+        .filter_map(|(n, line)| {
+            let (rank, why) = kind(line)?;
+            Some((rank, *n, why, line.contains("passed away")))
         })
-        .or_else(|| {
-            number_of(prompt, "Stara filed it for")
-                .map(|n| (n, "Stara filed it for this moment when it was saved."))
-        });
-    match pick {
-        Some((n, why)) => json!({"picks": [{"n": n, "why": why}]}),
-        None => json!({"picks": []}),
-    }
+        .collect();
+    ranked.sort();
+    let picks: Vec<Value> = ranked
+        .into_iter()
+        .take(2)
+        .map(|(_, n, why, loss)| {
+            json!({"n": n, "why": why, "tone": if loss { "gentle" } else { "heads-up" }})
+        })
+        .collect();
+    json!({"picks": picks})
 }
 
 /// A stand-in for Ollama: the memory step answers with `extraction`, the judge with `judged`, and
@@ -236,56 +268,196 @@ fn standing_raises(owner: &Owner) -> Vec<Value> {
         .collect()
 }
 
-/// What the stand-in model remembers for each message: its tags, why it could matter later
-/// (`implies`) and what could change the reply now (`needs`), from the shared vocabulary.
-fn extraction(prompt: &str) -> Value {
-    let message = prompt.split("LATEST MESSAGE:").nth(1).unwrap_or("").trim();
-    if message.contains("roller coaster") {
-        json!({"remember": true,
-               "memory": "The user booked front-row roller coaster seats for themselves and Leah on Saturday.",
-               "kind": "event", "tags": ["person:Leah", "place:Six Flags"],
-               "implies": [], "needs": ["risk:pregnancy"]})
-    } else if message.contains("throwing up") {
-        json!({"remember": true,
-               "memory": "The user's cat Mochi is throwing up and won't eat.",
-               "kind": "event", "tags": ["person:Mochi", "health:vomiting"],
-               "implies": ["hazard:toxic-to-cats"], "needs": ["hazard:toxic-to-cats"]})
-    } else if message.contains("poster") {
-        json!({"remember": true,
-               "memory": "The user saw a poster for a grandparents' day picnic at the library.",
-               "kind": "event", "tags": ["place:Library"], "implies": ["grief:grandparent"],
-               "situations": []})
-    } else if message.contains("grapes") {
-        json!({"remember": true,
-               "memory": "The user left a bowl of grapes on the coffee table.",
-               "kind": "event", "tags": [], "implies": [], "situations": ["home-new-thing"]})
-    } else if message.contains("Rufus") {
-        json!({"remember": true,
-               "memory": "The user's dog Rufus is vomiting and wobbly.",
-               "kind": "event", "tags": ["person:Rufus"], "implies": [],
-               "situations": ["animal-unwell"]})
+/// The person's filed situations, as the memory step was shown them.
+fn filed_in(prompt: &str) -> Vec<String> {
+    prompt
+        .lines()
+        .find_map(|l| l.strip_prefix("FILED SITUATIONS: "))
+        .filter(|l| *l != "none yet")
+        .map(|l| l.split(", ").map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// What the stand-in calls a situation: a filed one when it fits, the way the prompt asks, and its
+/// own words otherwise. A test that finds the filed one proves the learned list reached the model.
+fn reuse(prompt: &str, filed: &str, own: &str) -> String {
+    if filed_in(prompt).iter().any(|f| f == filed) {
+        filed.into()
     } else {
-        json!({"remember": false, "memory": "", "kind": "note", "tags": [], "implies": [], "needs": []})
+        own.into()
     }
 }
 
-/// What the stand-in files a saved memory under, the way Stara thinks it through after the reply.
+/// What the stand-in model remembers for each message: its tags with the words that state each
+/// fact, and the situations it is about and involves.
+fn extraction(prompt: &str) -> Value {
+    let message = prompt.split("LATEST MESSAGE:").nth(1).unwrap_or("").trim();
+    let saying = |memory: &str,
+                  kind: &str,
+                  tags: Value,
+                  evidence: Value,
+                  situations: Value,
+                  involves: Value| {
+        json!({"notice": "", "remember": true, "memory": memory, "kind": kind, "tags": tags,
+               "evidence": evidence, "situations": situations, "involves": involves})
+    };
+    if message.contains("roller coaster") {
+        saying(
+            "The user booked front-row roller coaster seats for themselves and Leah on Saturday.",
+            "event",
+            json!(["person:Leah", "place:Six Flags"]),
+            json!([]),
+            json!(["amusement park"]),
+            json!(["roller coaster ride"]),
+        )
+    } else if message.contains("Planted lilies") {
+        saying(
+            "The user planted lilies by the porch this weekend.",
+            "event",
+            json!(["place:Porch"]),
+            json!([]),
+            json!(["gardening"]),
+            json!([]),
+        )
+    } else if message.contains("throwing up") {
+        saying(
+            "The user's cat Mochi is throwing up and won't eat.",
+            "event",
+            json!(["person:Mochi", "health:vomiting"]),
+            json!([{"tag": "health:vomiting", "quote": "is throwing up"}]),
+            json!([reuse(prompt, "pet-is-sick", "my cat threw up")]),
+            json!([]),
+        )
+    } else if message.contains("poster") {
+        saying(
+            "The user saw a poster for a grandparents' day picnic at the library.",
+            "event",
+            json!(["place:Library"]),
+            json!([]),
+            json!([reuse(prompt, "grandparents-day", "library poster")]),
+            json!([]),
+        )
+    } else if message.contains("grapes") {
+        saying(
+            "The user left a bowl of grapes on the coffee table.",
+            "event",
+            json!([]),
+            json!([]),
+            json!(["bringing food home"]),
+            json!([]),
+        )
+    } else if message.contains("Rufus") {
+        saying(
+            "The user's dog Rufus is vomiting and wobbly.",
+            "event",
+            json!(["person:Rufus"]),
+            json!([]),
+            json!([reuse(prompt, "pet-is-sick", "dog vomiting")]),
+            json!([]),
+        )
+    } else if message.contains("stuffed bunny") {
+        saying(
+            "The user's little sister Mia can't fall asleep without her stuffed bunny.",
+            "fact",
+            json!(["person:Mia", "preference:sleep=stuffed bunny"]),
+            json!([{"tag": "preference:sleep=stuffed bunny",
+                    "quote": "can't fall asleep without her stuffed bunny"}]),
+            json!([]),
+            json!([]),
+        )
+    } else if message.contains("sleepover") {
+        saying(
+            "Mia is going to her first sleepover at Ava's house tonight.",
+            "event",
+            json!(["person:Mia", "person:Ava"]),
+            json!([]),
+            json!(["sleepover"]),
+            json!(["sleeping away from home", "snacks"]),
+        )
+    } else if message.contains("oyster bar") {
+        // The model labels an allergy nobody stated, with words the message never says.
+        saying(
+            "The user is taking Priya to an oyster bar on Friday.",
+            "event",
+            json!(["person:Priya", "food:oysters", "allergy:shellfish"]),
+            json!([{"tag": "allergy:shellfish", "quote": "Priya is allergic to shellfish"}]),
+            json!(["dinner out"]),
+            json!(["eating raw shellfish"]),
+        )
+    } else {
+        json!({"notice": "", "remember": false, "memory": "", "kind": "note", "tags": [],
+               "evidence": [], "situations": ["choosing dinner"], "involves": []})
+    }
+}
+
+/// What the stand-in files a saved memory under, the way Stara thinks it through after the reply:
+/// plain words of its own, and what the memory rules out.
 fn filed(prompt: &str) -> Value {
     if prompt.contains("grapes") {
         json!({"harm": "grapes can poison dogs", "why": "a dog in the home",
-               "now": ["home-new-thing"], "later": ["animal-unwell"]})
+               "now": ["bringing food home"], "later": ["pet is sick"],
+               "rules_out": ["grapes", "raisins"]})
+    } else if prompt.contains("lilies") {
+        json!({"harm": "every part of a lily can poison a cat", "why": "a cat in the home",
+               "now": ["gardening"], "later": ["Pet is sick!", "bringing a pet home"],
+               "rules_out": ["lilies", "lily pollen"]})
+    } else if prompt.contains("passed away") {
+        json!({"harm": "none", "why": "a loss that family days can bring back",
+               "now": [], "later": ["grandparents day", "family holiday"], "rules_out": []})
     } else {
-        json!({"harm": "none", "why": "nothing later", "now": [], "later": []})
+        json!({"harm": "none", "why": "nothing later", "now": [], "later": [], "rules_out": []})
     }
 }
 
+/// The request the stand-in answered as `kind` ("picks", "later" or "tags"), last one first.
+fn asked(seen: &Arc<Mutex<Vec<Value>>>, kind: &str) -> Vec<Value> {
+    let mut found: Vec<Value> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r["format"]["properties"][kind].is_object())
+        .filter(|r| kind != "rules_out" || !r["format"]["properties"]["later"].is_object())
+        .cloned()
+        .collect();
+    found.reverse();
+    found
+}
+
+/// The user message of a request the stand-in answered.
+fn prompt_of(request: &Value) -> String {
+    request["messages"]
+        .as_array()
+        .and_then(|m| m.last())
+        .and_then(|m| m["content"].as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Files `saved` the way the app does after the reply.
+fn file(owner: &Owner, ai: &Ai, saved: &companion::Saved) -> Value {
+    let filing = companion::file_for_later(owner, ai, saved, false, &AtomicBool::new(false))
+        .unwrap()
+        .expect("it was filed");
+    owner.memory(&filing).unwrap()
+}
+
+fn tags_of(record: &Value) -> Vec<String> {
+    record["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
+}
+
 #[test]
-fn a_plan_that_clashes_with_a_known_fact_brings_it_back_with_a_receipt() {
+fn a_plan_that_names_someone_brings_back_their_fact_with_a_receipt() {
     let v = Vestige::start("matters-coaster");
     let pregnant = remember(
         &v.owner,
         "The user's sister Leah is pregnant.",
-        &["person:Leah", "health:pregnant", "risk:pregnancy"],
+        &["person:Leah", "health:pregnant"],
     );
     let hiking = remember(
         &v.owner,
@@ -302,20 +474,21 @@ fn a_plan_that_clashes_with_a_known_fact_brings_it_back_with_a_receipt() {
         "Just booked Leah and me front-row seats on the new roller coaster at Six Flags for Saturday!",
     );
 
-    // The judge was shown the pregnancy among its numbered candidates, offered because it
-    // carries what this message needs.
-    let requests = seen.lock().unwrap().clone();
-    let asked = requests
-        .iter()
-        .find(|r| r["format"]["properties"]["picks"].is_object())
-        .and_then(|r| r["messages"].as_array()?.last()?["content"].as_str())
-        .unwrap()
-        .to_string();
+    // The judge was shown Leah's pregnancy on her people card, though the message tells no fact.
+    let judge = prompt_of(&asked(&seen, "picks")[0]);
+    let n = number_of(&judge, "Leah is pregnant")
+        .unwrap_or_else(|| panic!("the judge never saw the pregnancy:\n{judge}"));
+    let line = &candidates(&judge)[n - 1].1;
     assert!(
-        number_of(&asked, "Leah is pregnant").is_some(),
-        "the judge never saw the pregnancy:\n{asked}"
+        line.contains("[about Leah, named here]") && line.contains("[carries health:pregnant]"),
+        "{line}"
     );
-    assert_eq!(turn.needs, ["risk:pregnancy"]);
+    assert!(
+        judge.contains("THIS MESSAGE IS ABOUT: amusement-park, roller-coaster-ride"),
+        "{judge}"
+    );
+    assert_eq!(turn.situations, ["amusement-park", "roller-coaster-ride"]);
+    assert!(turn.needs.is_empty(), "nothing is filed for them yet");
     // RSB raised exactly that pick, with a receipt, why and the tag path.
     let back = turn
         .came_back
@@ -324,8 +497,8 @@ fn a_plan_that_clashes_with_a_known_fact_brings_it_back_with_a_receipt() {
         .unwrap_or_else(|| panic!("the pregnancy did not come back: {:?}", turn.came_back));
     assert!(back.receipt_id.is_some(), "no receipt: {back:?}");
     assert!(back.new_score > back.old_score, "not raised: {back:?}");
-    assert_eq!(back.path, ["risk:pregnancy"]);
-    assert_eq!(back.why, "It carries what this message needs.");
+    assert_eq!(back.path, ["person:Leah"]);
+    assert_eq!(back.why, "It is about someone this message names.");
     // A shared name alone raises nothing: Leah's hiking memory stays where it was.
     let standing = standing_raises(&v.owner);
     assert!(
@@ -340,7 +513,7 @@ fn a_plan_that_clashes_with_a_known_fact_brings_it_back_with_a_receipt() {
     // And it leads the reply's memories, marked as a heads-up with why.
     let first = turn.reply.trim_start_matches("REPLY WITH:").trim();
     assert!(
-        first.starts_with("- CAME BACK, HEADS-UP (why: It carries what this message needs.)")
+        first.starts_with("- CAME BACK, HEADS-UP (why: It is about someone this message names.)")
             && first.contains("Leah is pregnant"),
         "{}",
         turn.reply
@@ -348,26 +521,45 @@ fn a_plan_that_clashes_with_a_known_fact_brings_it_back_with_a_receipt() {
 }
 
 #[test]
-fn a_memory_with_no_shared_name_comes_back_through_the_tag_both_carry() {
+fn a_situation_stara_coined_is_reused_and_what_it_rules_out_is_checked() {
     let v = Vestige::start("matters-lilies");
-    let lilies = remember(
-        &v.owner,
-        "The user planted lilies by the porch this weekend.",
-        &["place:Porch", "hazard:toxic-to-cats"],
-    );
     remember(&v.owner, "The user had three meetings in a row today.", &[]);
-    let (ai, _) = fake_ollama();
+    let (ai, seen) = fake_ollama();
 
+    // The save, then Stara's filing in her own words: "Pet is sick!" is stored as pet-is-sick.
+    let saved = turn(&v.owner, &ai, "Planted lilies by the porch this weekend.")
+        .saved
+        .expect("the lilies were saved");
+    let record = file(&v.owner, &ai, &saved);
+    let tags = tags_of(&record);
+    for t in [
+        "applies:gardening",
+        "applies:pet-is-sick",
+        "applies:bringing-a-pet-home",
+    ] {
+        assert!(tags.contains(&t.to_string()), "{t}: {tags:?}");
+    }
+    let content = record["content"].as_str().unwrap();
+    assert!(
+        content.ends_with("Rules out: lilies, lily pollen"),
+        "{content}"
+    );
+
+    // Later, the memory step is shown what the store is filed under, and reuses it.
     let turn = turn(&v.owner, &ai, "My cat Mochi is throwing up and won't eat.");
+    let extract = prompt_of(&asked(&seen, "tags")[0]);
+    let filed = filed_in(&extract);
+    assert!(filed.contains(&"pet-is-sick".to_string()), "{extract}");
+    assert_eq!(turn.situations, ["pet-is-sick"]);
+    assert_eq!(turn.needs, ["applies:pet-is-sick"]);
 
-    // Nothing shares a name or place with Mochi; the exact tag both carry joins them.
+    // Nothing shares a name or place with Mochi; the situation both name joins them.
     let back = turn
         .came_back
         .iter()
-        .find(|c| c.memory_id == lilies)
+        .find(|c| c.memory_id == saved.id)
         .unwrap_or_else(|| panic!("the lilies did not come back: {:?}", turn.came_back));
-    assert_eq!(back.path, ["hazard:toxic-to-cats"]);
-    assert!(back.receipt_id.is_some(), "{back:?}");
+    assert_eq!(back.path, ["applies:pet-is-sick"]);
     // The receipt's trigger is the link Stara wrote, which holds why and the tag path.
     let rows = v.owner.receipts().unwrap()["receipts"]
         .as_array()
@@ -380,15 +572,22 @@ fn a_memory_with_no_shared_name_comes_back_through_the_tag_both_carry() {
     let link = v.owner.memory(row["trigger_id"].as_str().unwrap()).unwrap();
     let text = link["content"].as_str().unwrap();
     assert!(
-        text.contains("It carries what this message needs.")
-            && text.contains("hazard:toxic-to-cats"),
+        text.contains("Stara filed it for this moment when it was saved.")
+            && text.contains("applies:pet-is-sick"),
         "{text}"
+    );
+    // The lilies carry no fact tag, yet what their filing rules out reaches the reply's check.
+    let guard = asked(&seen, "rules_out");
+    let system = guard[0]["messages"][0]["content"].as_str().unwrap();
+    assert!(
+        system.contains("ALREADY RULED OUT: lilies, lily pollen"),
+        "{system}"
     );
     // Undo puts the lilies back exactly where they were, with its own receipt.
     let receipt = back.receipt_id.as_deref().unwrap();
     let undo = v.owner.undo(receipt).unwrap();
     assert_eq!(undo["undo_of"], receipt);
-    assert_eq!(undo["memory_id"], lilies.as_str());
+    assert_eq!(undo["memory_id"], saved.id.as_str());
     assert_eq!(undo["new_score"].as_f64(), back.old_score);
 }
 
@@ -398,12 +597,12 @@ fn an_ordinary_message_raises_nothing() {
     remember(
         &v.owner,
         "The user's sister Leah is pregnant.",
-        &["person:Leah", "health:pregnant", "risk:pregnancy"],
+        &["person:Leah", "health:pregnant"],
     );
     remember(
         &v.owner,
         "The user planted lilies by the porch this weekend.",
-        &["place:Porch", "hazard:toxic-to-cats"],
+        &["place:Porch"],
     );
     let (ai, _) = fake_ollama();
 
@@ -413,11 +612,12 @@ fn an_ordinary_message_raises_nothing() {
         "Trying to decide between tacos and pizza tonight.",
     );
 
+    assert_eq!(turn.situations, ["choosing-dinner"]);
     assert!(turn.came_back.is_empty(), "{:?}", turn.came_back);
     assert!(turn.needs.is_empty());
     assert!(standing_raises(&v.owner).is_empty());
     assert!(
-        !turn.reply.contains("pregnant") && !turn.reply.contains("lilies"),
+        !turn.reply.contains("pregnant"),
         "lasting facts the judge passed over stay out of the reply: {}",
         turn.reply
     );
@@ -433,22 +633,20 @@ fn a_memory_stara_filed_when_it_was_saved_comes_back_with_no_shared_word() {
     let saved = turn(&v.owner, &ai, "Left a bowl of grapes on the coffee table.")
         .saved
         .expect("the grapes were saved");
-    let filing = companion::file_for_later(&v.owner, &ai, &saved, false, &AtomicBool::new(false))
-        .unwrap()
-        .expect("the grapes were filed");
-    let record = v.owner.memory(&filing).unwrap();
-    let tags: Vec<&str> = record["tags"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
-    assert!(tags.contains(&companion::FILING_TAG), "{tags:?}");
+    let record = file(&v.owner, &ai, &saved);
+    let tags = tags_of(&record);
     assert!(
-        tags.contains(&format!("filed-memory:{}", saved.id).as_str()),
+        tags.contains(&companion::FILING_TAG.to_string()),
         "{tags:?}"
     );
-    assert!(tags.contains(&"applies:animal-unwell"), "{tags:?}");
+    assert!(
+        tags.contains(&format!("filed-memory:{}", saved.id)),
+        "{tags:?}"
+    );
+    assert!(
+        tags.contains(&"applies:pet-is-sick".to_string()),
+        "{tags:?}"
+    );
     assert!(
         record["content"]
             .as_str()
@@ -465,7 +663,7 @@ fn a_memory_stara_filed_when_it_was_saved_comes_back_with_no_shared_word() {
         .iter()
         .find(|c| c.memory_id == saved.id)
         .unwrap_or_else(|| panic!("the grapes did not come back: {:?}", turn.came_back));
-    assert_eq!(back.path, ["applies:animal-unwell"]);
+    assert_eq!(back.path, ["applies:pet-is-sick"]);
     assert!(back.receipt_id.is_some(), "{back:?}");
     assert_eq!(standing_raises(&v.owner).len(), 1);
     // The filing is Stara's own note: it guides the pick but is never spoken as a memory.
@@ -477,25 +675,144 @@ fn a_memory_stara_filed_when_it_was_saved_comes_back_with_no_shared_word() {
 }
 
 #[test]
-fn a_concern_the_message_carries_joins_the_memory_that_holds_it() {
-    let v = Vestige::start("matters-implied");
+fn a_loss_comes_back_gently_for_the_day_it_was_filed_for() {
+    let v = Vestige::start("matters-loss");
     let grandma = remember(
         &v.owner,
         "The user's grandma passed away last spring.",
-        &["condition:passed away", "grief:grandparent"],
+        &["condition:passed away"],
     );
     remember(&v.owner, "The user had three meetings in a row today.", &[]);
     let (ai, _) = fake_ollama();
+    file(
+        &v.owner,
+        &ai,
+        &companion::Saved {
+            id: grandma.clone(),
+            memory: "The user's grandma passed away last spring.".into(),
+            tags: vec!["condition:passed away".into()],
+        },
+    );
 
-    // No situation touches the loss; the message itself carries the same exact concern.
+    // No word of the message names the loss; the situation it was filed for does.
     let turn = turn(&v.owner, &ai, "Walked past a poster at the library today.");
 
-    assert_eq!(turn.needs, ["grief:grandparent"]);
+    assert_eq!(turn.needs, ["applies:grandparents-day"]);
     let back = turn
         .came_back
         .iter()
         .find(|c| c.memory_id == grandma)
         .unwrap_or_else(|| panic!("the loss did not come back: {:?}", turn.came_back));
-    assert_eq!(back.path, ["grief:grandparent"]);
+    assert_eq!(back.path, ["applies:grandparents-day"]);
     assert!(back.receipt_id.is_some(), "{back:?}");
+    assert!(turn.reply.contains("CAME BACK, GENTLE"), "{}", turn.reply);
+}
+
+#[test]
+fn two_facts_about_who_a_plan_names_both_come_back() {
+    let v = Vestige::start("matters-sleepover");
+    let (ai, seen) = fake_ollama();
+    let peanuts = remember(
+        &v.owner,
+        "Mia is allergic to peanuts.",
+        &["person:Mia", "allergy:peanuts"],
+    );
+    remember(&v.owner, "The user had three meetings in a row today.", &[]);
+    // A fact no list ever held, kept because the message says it. Its turn undoes the raise
+    // Backfill makes on its own when a save names one person with a fact.
+    let bunny = turn(
+        &v.owner,
+        &ai,
+        "My little sister Mia can't fall asleep without her stuffed bunny.",
+    );
+    assert!(
+        bunny.came_back.is_empty(),
+        "a fact alone meets no plan: {:?}",
+        bunny.came_back
+    );
+    let bunny = bunny.saved.expect("the bunny was saved");
+    assert_eq!(bunny.tags, ["person:Mia", "preference:sleep=stuffed bunny"]);
+    assert!(standing_raises(&v.owner).is_empty());
+
+    let turn = turn(
+        &v.owner,
+        &ai,
+        "Mia is going to her first sleepover at Ava's house tonight!",
+    );
+
+    assert_eq!(
+        turn.situations,
+        ["sleepover", "sleeping-away-from-home", "snacks"]
+    );
+    let back: Vec<&str> = turn
+        .came_back
+        .iter()
+        .map(|c| c.memory_id.as_str())
+        .collect();
+    assert_eq!(back.len(), 2, "{:?}", turn.came_back);
+    assert!(
+        back.contains(&bunny.id.as_str()) && back.contains(&peanuts.as_str()),
+        "{back:?}"
+    );
+    for c in &turn.came_back {
+        assert!(c.receipt_id.is_some(), "{c:?}");
+        assert_eq!(c.path, ["person:Mia"]);
+    }
+    assert_eq!(standing_raises(&v.owner).len(), 2);
+    let reply = turn.reply.trim_start_matches("REPLY WITH:").trim();
+    assert_eq!(reply.matches("CAME BACK, HEADS-UP").count(), 2, "{reply}");
+    assert!(
+        reply.contains("stuffed bunny") && reply.contains("peanuts"),
+        "{reply}"
+    );
+    // The peanut allergy is a concern, so the reply was checked before it was shown.
+    assert!(!asked(&seen, "rules_out").is_empty());
+}
+
+#[test]
+fn off_the_record_still_finds_what_matters_and_saves_nothing() {
+    let v = Vestige::start("matters-off-record");
+    remember(
+        &v.owner,
+        "The user's little sister Mia can't fall asleep without her stuffed bunny.",
+        &["person:Mia", "preference:sleep=stuffed bunny"],
+    );
+    let (ai, _) = fake_ollama();
+
+    let turn = companion::turn_with(
+        &v.owner,
+        &ai,
+        &[],
+        "Mia is going to her first sleepover at Ava's house tonight!",
+        "Monday, October 26, 2026",
+        false,
+        false,
+    )
+    .unwrap();
+
+    assert!(turn.saved.is_none(), "off the record saves nothing");
+    assert!(turn.came_back.is_empty(), "and raises nothing in the store");
+    assert!(standing_raises(&v.owner).is_empty());
+    let reply = turn.reply.trim_start_matches("REPLY WITH:").trim();
+    assert!(
+        reply.starts_with("- CAME BACK, HEADS-UP") && reply.contains("stuffed bunny"),
+        "the bunny still reaches the reply: {reply}"
+    );
+}
+
+#[test]
+fn a_fact_the_message_never_says_is_never_stored() {
+    let v = Vestige::start("matters-invented");
+    let (ai, _) = fake_ollama();
+
+    let turn = turn(&v.owner, &ai, "Taking Priya to that oyster bar on Friday.");
+
+    let saved = turn.saved.expect("the plan was saved");
+    assert_eq!(saved.tags, ["food:oysters", "person:Priya"]);
+    let shellfish = v.owner.newest("allergy:shellfish", 5).ok();
+    let held = shellfish
+        .as_ref()
+        .and_then(|v| v["memories"].as_array())
+        .map_or(0, Vec::len);
+    assert_eq!(held, 0, "no memory carries an allergy nobody stated");
 }

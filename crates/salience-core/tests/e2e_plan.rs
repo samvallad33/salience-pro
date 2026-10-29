@@ -196,12 +196,26 @@ fn fake_ai() -> (Ai, Arc<AtomicUsize>) {
                     .unwrap_or(&last)
                     .trim();
                 match said.split_once('|') {
-                    Some((memory, tags)) => json!({
-                        "remember": true,
-                        "memory": memory.trim(),
-                        "kind": "fact",
-                        "tags": tags.split(',').map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>(),
-                    }),
+                    Some((memory, tags)) => {
+                        let tags: Vec<&str> = tags
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|t| !t.is_empty())
+                            .collect();
+                        // Each fact is quoted from the message, so Stara keeps it.
+                        let evidence: Vec<Value> = tags
+                            .iter()
+                            .filter(|t| !t.starts_with("person:"))
+                            .map(|t| json!({"tag": t, "quote": memory.trim()}))
+                            .collect();
+                        json!({
+                            "remember": true,
+                            "memory": memory.trim(),
+                            "kind": "fact",
+                            "tags": tags,
+                            "evidence": evidence,
+                        })
+                    }
                     None => json!({"remember": false, "memory": "", "kind": "note", "tags": []}),
                 }
                 .to_string()

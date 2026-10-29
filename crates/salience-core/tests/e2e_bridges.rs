@@ -93,18 +93,29 @@ impl Drop for Vestige {
 /// The number the judge would give a memory: its line under CANDIDATES that contains `cue`.
 fn number_of(prompt: &str, cue: &str) -> Option<usize> {
     let block = prompt.split("CANDIDATES:").nth(1)?;
-    let block = block.split("THIS MESSAGE NEEDS:").next()?;
+    let block = block.split("THIS MESSAGE IS ABOUT:").next()?;
     block.lines().find(|l| l.contains(cue)).and_then(|l| {
         l.split_once('.')
             .and_then(|(n, _)| n.trim().parse::<usize>().ok())
     })
 }
 
-/// The stand-in judge, by how each candidate was offered: one carrying a tag the message needs
-/// comes first, then one a chain of exact tags joins to it. Anything else is never picked.
+/// The stand-in judge, by how each candidate was offered: a lasting fact about someone the message
+/// names comes first, when the message is about something, then one a chain of exact tags joins to
+/// it. Anything else is never picked.
 fn judged(prompt: &str) -> Value {
-    let pick = number_of(prompt, "which this message needs")
-        .map(|n| (n, "It carries what this message needs."))
+    let about = prompt
+        .lines()
+        .find_map(|l| l.strip_prefix("THIS MESSAGE IS ABOUT: "))
+        .unwrap_or("none");
+    let card = |cue: &str| {
+        let n = number_of(prompt, cue)?;
+        let block = prompt.split("CANDIDATES:").nth(1)?;
+        let line = block.lines().find(|l| l.starts_with(&format!("{n}.")))?;
+        (about != "none" && line.contains("[carries ")).then_some(n)
+    };
+    let pick = card("named here")
+        .map(|n| (n, "It is about someone this message names."))
         .or_else(|| {
             number_of(prompt, "never connected before")
                 .map(|n| (n, "A chain of shared places joins it to this message."))
@@ -229,24 +240,27 @@ fn standing_raises(owner: &Owner) -> Vec<Value> {
         .collect()
 }
 
-/// What the stand-in model remembers for each message. Mochi's message needs nothing from the
-/// vocabulary, so only GhostLink's chain can bring the lilies in.
+/// What the stand-in model remembers for each message. Nothing is filed for Mochi's situation,
+/// so only GhostLink's chain can bring the lilies in.
 fn extraction(prompt: &str) -> Value {
     let message = prompt.split("LATEST MESSAGE:").nth(1).unwrap_or("").trim();
     if message.contains("Mochi") {
         json!({"remember": true, "memory": "The user's cat Mochi seems tired and is not eating.",
                "kind": "event", "tags": ["person:Mochi", "health:not eating"],
-               "implies": [], "needs": []})
+               "evidence": [{"tag": "health:not eating", "quote": "won't eat"}],
+               "situations": ["pet is sick"], "involves": []})
     } else if message.contains("roller coaster") {
         json!({"remember": true,
                "memory": "The user booked front-row roller coaster seats for themselves and Leah.",
-               "kind": "event", "tags": ["person:Leah", "place:Six Flags"],
-               "implies": [], "needs": ["risk:pregnancy"]})
+               "kind": "event", "tags": ["person:Leah", "place:Six Flags"], "evidence": [],
+               "situations": ["amusement park"], "involves": ["roller coaster ride"]})
     } else if message.contains("Priya") {
         json!({"remember": true, "memory": "The user is meeting Priya for lunch on Friday.",
-               "kind": "event", "tags": ["person:Priya"], "implies": [], "needs": []})
+               "kind": "event", "tags": ["person:Priya"], "evidence": [],
+               "situations": ["lunch out"], "involves": []})
     } else {
-        json!({"remember": false, "memory": "", "kind": "note", "tags": [], "implies": [], "needs": []})
+        json!({"remember": false, "memory": "", "kind": "note", "tags": [], "evidence": [],
+               "situations": [], "involves": []})
     }
 }
 
@@ -304,7 +318,7 @@ fn a_fact_buried_behind_many_newer_memories_still_comes_back() {
     let pregnant = remember(
         &v.owner,
         "The user's sister Leah is pregnant.",
-        &["person:Leah", "health:pregnant", "risk:pregnancy"],
+        &["person:Leah", "health:pregnant"],
     );
     // Push her far past the newest memories the judge would see by default.
     for k in 0..55 {

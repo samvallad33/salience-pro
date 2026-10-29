@@ -32,397 +32,14 @@ const MAX_CONTEXT: usize = 12;
 const NAMED_FOR_MATTERS: usize = 10;
 /// How many never-connected memories a turn may bring in through a chain of shared identities.
 const MAX_BRIDGES: usize = 2;
-/// The fixed, shared vocabulary of why a memory could matter. Each tag has its FACT, what a memory
-/// states (the memory step writes the tag as `implies` on a save that states it), and the SITUATIONS
-/// that touch it: a later message in one of them needs every such tag the store holds. The two meet
-/// by exact tag equality across the whole store, however old. Edit this list to grow what Stara
-/// watches for.
-pub const VOCAB: [(&str, &str, &[&str]); 59] = [
-    (
-        "hazard:toxic-to-cats",
-        "a cat lives here, is new here or is unwell, or something that can poison a cat is in or around the home",
-        &[
-            "animal-unwell",
-            "animal-near",
-            "home-new-thing",
-            "home-chemical",
-        ],
-    ),
-    (
-        "hazard:toxic-to-dogs",
-        "a dog lives here, is new here or is unwell, or something that can poison a dog is in or around the home",
-        &[
-            "animal-unwell",
-            "animal-near",
-            "home-new-thing",
-            "home-chemical",
-        ],
-    ),
-    (
-        "hazard:child-safety",
-        "a baby or small child lives here or visits, or something that can hurt a small child is around",
-        &[
-            "child-unwell",
-            "child-activity",
-            "home-new-thing",
-            "home-chemical",
-            "home-furniture",
-        ],
-    ),
-    (
-        "risk:pregnancy",
-        "someone is pregnant or trying to be",
-        &[
-            "raw-food",
-            "heat",
-            "drink-alcohol",
-            "thrill-ride",
-            "medicine-taking",
-            "smoke",
-        ],
-    ),
-    (
-        "risk:mobility",
-        "trouble walking or getting around, or recovering from surgery or an injury",
-        &["exertion"],
-    ),
-    (
-        "risk:fainting",
-        "fainting around medical care",
-        &["medical-care"],
-    ),
-    (
-        "risk:eating",
-        "trouble chewing or swallowing for now, after dental work or surgery",
-        &["food-hard"],
-    ),
-    ("risk:hearing", "hearing loss", &["loud"]),
-    ("risk:vision", "low vision or color blindness", &["colors"]),
-    ("condition:diabetes", "diabetes", &["food-sweet"]),
-    ("condition:migraine", "migraines", &["bright-light", "loud"]),
-    ("condition:epilepsy", "seizures", &["bright-light"]),
-    (
-        "condition:heart",
-        "a heart or circulation condition",
-        &["drink-stimulant", "exertion", "heat"],
-    ),
-    (
-        "condition:asthma",
-        "asthma or breathing trouble",
-        &["smoke", "exertion"],
-    ),
-    (
-        "condition:anxiety",
-        "anxiety, or trouble with fear or sleep",
-        &["frightening", "crowd", "confined"],
-    ),
-    ("diet:no-gluten", "celiac or no gluten", &["food-meal"]),
-    ("diet:vegan", "vegan or vegetarian", &["food-meal"]),
-    (
-        "diet:religious",
-        "kosher, halal or another religious food rule",
-        &["food-meal"],
-    ),
-    (
-        "allergy:peanut",
-        "a peanut allergy",
-        &["food-meal", "food-sweet"],
-    ),
-    (
-        "allergy:tree-nut",
-        "a tree nut allergy",
-        &["food-meal", "food-sweet"],
-    ),
-    (
-        "allergy:shellfish",
-        "a shellfish allergy",
-        &["food-meal", "raw-food"],
-    ),
-    ("allergy:fish", "a fish allergy", &["food-meal", "raw-food"]),
-    (
-        "allergy:dairy",
-        "a dairy allergy",
-        &["food-meal", "food-sweet"],
-    ),
-    (
-        "allergy:egg",
-        "an egg allergy",
-        &["food-meal", "food-sweet", "raw-food"],
-    ),
-    (
-        "allergy:insect-sting",
-        "an allergy to bee or wasp stings",
-        &["outdoors"],
-    ),
-    (
-        "med:blood-thinner",
-        "taking a blood thinner",
-        &["medicine-taking", "drink-alcohol"],
-    ),
-    (
-        "med:antibiotic",
-        "taking antibiotics",
-        &["drink-alcohol", "medicine-taking"],
-    ),
-    (
-        "med:prescription",
-        "taking another prescription medicine",
-        &["medicine-taking", "drink-alcohol"],
-    ),
-    (
-        "grief:father",
-        "a father who died",
-        &["family-day", "specific-date"],
-    ),
-    (
-        "grief:mother",
-        "a mother who died",
-        &["family-day", "specific-date"],
-    ),
-    (
-        "grief:grandparent",
-        "a grandparent who died",
-        &["family-day", "specific-date"],
-    ),
-    (
-        "grief:partner",
-        "a partner or spouse who died",
-        &["romance", "family-day", "specific-date"],
-    ),
-    (
-        "grief:child",
-        "a child who died",
-        &["child-activity", "baby-news", "specific-date"],
-    ),
-    (
-        "grief:sibling",
-        "a brother or sister who died",
-        &["family-day", "specific-date"],
-    ),
-    (
-        "grief:friend",
-        "a friend or other loved one who died",
-        &["specific-date"],
-    ),
-    ("grief:pet", "a pet who died", &["animal-near"]),
-    (
-        "grief:pregnancy-loss",
-        "the loss of a pregnancy",
-        &["baby-news", "party"],
-    ),
-    ("fear:heights", "afraid of heights", &["heights"]),
-    ("fear:water", "afraid of water", &["water"]),
-    ("fear:flying", "afraid of flying", &["flight"]),
-    (
-        "fear:driving",
-        "afraid of driving or shaken by an accident on the road",
-        &["driving"],
-    ),
-    (
-        "fear:crowds",
-        "afraid of or worn down by crowds",
-        &["crowd"],
-    ),
-    ("fear:needles", "afraid of needles", &["medical-care"]),
-    (
-        "fear:enclosed-spaces",
-        "afraid of tight or enclosed spaces",
-        &["confined"],
-    ),
-    ("fear:animals", "afraid of an animal", &["animal-near"]),
-    (
-        "recovery:alcohol",
-        "staying away from alcohol",
-        &["drink-alcohol", "party"],
-    ),
-    (
-        "recovery:smoking",
-        "quitting smoking or vaping",
-        &["smoke", "drink-alcohol", "party"],
-    ),
-    ("recovery:drugs", "staying away from drugs", &["party"]),
-    (
-        "recovery:gambling",
-        "staying away from gambling",
-        &["gambling"],
-    ),
-    (
-        "recovery:eating",
-        "recovering from an eating disorder",
-        &["food-meal"],
-    ),
-    (
-        "life:separation",
-        "a breakup, separation or divorce",
-        &["romance"],
-    ),
-    (
-        "life:layoff",
-        "a job loss",
-        &["celebrate-success", "big-spend"],
-    ),
-    (
-        "life:serious-illness",
-        "someone very ill or near the end of life",
-        &["party", "celebrate-success"],
-    ),
-    (
-        "commitment:deadline",
-        "a deadline, due date or commitment",
-        &["trip", "party", "specific-date"],
-    ),
-    (
-        "commitment:away",
-        "someone the user depends on is away or unavailable for a while",
-        &["needs-someone"],
-    ),
-    (
-        "travel:documents",
-        "a passport or visa expiring, missing or not yet approved",
-        &["travel-abroad", "flight"],
-    ),
-    (
-        "travel:car",
-        "no working car for now, or a car with a problem",
-        &["driving", "trip"],
-    ),
-    (
-        "money:tight",
-        "money getting tighter or a big cost coming",
-        &["big-spend", "trip"],
-    ),
-    (
-        "work:noncompete",
-        "a noncompete or contract that limits what work they can take",
-        &["job-change"],
-    ),
-];
-/// What a message can be about, described plainly: the memory step writes `situations` from this
-/// list for every message, and each VOCAB concern names the situations that touch it, so a plan
-/// meets a lasting fact by exact equality whatever words either uses. Describing a message is a
-/// task every model does well; the join is code.
-pub const SITUATIONS: [(&str, &str); 42] = [
-    (
-        "animal-unwell",
-        "an animal is sick, hurt or acting strangely, or chewed, ate or got into something it should not",
-    ),
-    (
-        "animal-near",
-        "looking after, meeting or bringing home an animal",
-    ),
-    (
-        "child-unwell",
-        "a small child is sick or hurt, or may have swallowed or touched something they should not",
-    ),
-    (
-        "child-activity",
-        "an activity, outing or event with children",
-    ),
-    (
-        "home-new-thing",
-        "something new bought, grown, cooked or brought into the home (a chore at home is not one)",
-    ),
-    (
-        "home-chemical",
-        "cleaning products, chemicals or medicines kept or bought for the home",
-    ),
-    (
-        "home-furniture",
-        "buying or setting up large or heavy furniture or equipment",
-    ),
-    (
-        "food-meal",
-        "a meal, dish or food being cooked, ordered, bought or served",
-    ),
-    ("food-sweet", "desserts, sweets or sugary food or drink"),
-    ("food-hard", "food that is hard, sticky or tough to chew"),
-    (
-        "raw-food",
-        "raw or undercooked fish, meat, eggs or shellfish",
-    ),
-    (
-        "drink-alcohol",
-        "drinks with alcohol, or a place or event centered on drinking",
-    ),
-    ("drink-stimulant", "caffeine or stimulant drinks"),
-    ("smoke", "smoking or vaping, or smoke from a fire"),
-    (
-        "medicine-taking",
-        "taking or buying a medicine, painkiller or supplement, or having a food or drink that can interact with medicines",
-    ),
-    (
-        "medical-care",
-        "a medical appointment, test or procedure, especially with needles",
-    ),
-    (
-        "exertion",
-        "a physically demanding activity, or a lot of walking, climbing or standing",
-    ),
-    ("heat", "time in strong heat or very hot water"),
-    ("thrill-ride", "an intense ride or high-speed activity"),
-    ("water", "swimming, boating or being in or on water"),
-    ("heights", "being high up"),
-    ("confined", "a confined or enclosed space"),
-    ("crowd", "a crowded place or event"),
-    ("loud", "a loud place or event"),
-    ("bright-light", "intense, strobing or flickering light"),
-    ("colors", "something that depends on telling colors apart"),
-    (
-        "frightening",
-        "something meant to frighten, or upsetting to see",
-    ),
-    ("outdoors", "time outdoors among plants or flowers"),
-    ("gambling", "casinos, betting or games played for money"),
-    (
-        "romance",
-        "a date, or an event for couples or romantic partners",
-    ),
-    (
-        "celebrate-success",
-        "celebrating a success that already happened",
-    ),
-    (
-        "family-day",
-        "a holiday or day that honors a parent or another family member",
-    ),
-    (
-        "baby-news",
-        "an event or news about a pregnancy or a new baby",
-    ),
-    ("specific-date", "a plan fixed to a particular date"),
-    ("party", "a party, gathering or night out"),
-    ("big-spend", "a large purchase or a big new expense"),
-    ("trip", "a trip or time away from home for days"),
-    ("travel-abroad", "travel to another country"),
-    ("driving", "driving somewhere, or a plan that needs a car"),
-    ("flight", "taking a flight"),
-    (
-        "needs-someone",
-        "asking someone for something (permission, money, a favor, a decision), or a plan that needs a particular person to be there or to say yes",
-    ),
-    (
-        "job-change",
-        "a new job offer, changing jobs or taking on side work",
-    ),
-];
-
 /// At most this many meaning tags per message, each way.
 const MAX_MEANING: usize = 5;
-/// The judge weighs at most this many memories: each costs it a few words of thought.
-const MAX_CANDIDATES: usize = 6;
-/// When the message says an animal or a small child is unwell or got into something, the newest
-/// memories of things in the home, by the situations they were saved with: what they could have got
-/// hold of.
-const RECENT_HAZARDS: usize = 3;
-/// The situations in which an animal or a small child may have got hold of something.
-const UNWELL: [&str; 2] = ["animal-unwell", "child-unwell"];
-const THINGS: [&str; 5] = [
-    "home-new-thing",
-    "home-chemical",
-    "food-sweet",
-    "food-meal",
-    "raw-food",
-];
+/// The judge weighs at most this many memories: each costs it a few words of thought. Half at
+/// most come from filings, so what Stara knows about the people a message names always has room.
+const MAX_CANDIDATES: usize = 8;
+/// At most this many memories come back for one message: two concerns can meet one plan (a
+/// pregnant guest who also has an allergy), and each is checked.
+const MAX_PICKS: usize = 2;
 /// A save stores what it is about, so a later fact can find the plans it touches.
 pub const SITUATION_PREFIX: &str = "situation:";
 /// A filing Stara writes after a save: where the memory could matter later, and why.
@@ -449,26 +66,150 @@ pub const HANDLE_PREFIX: &str = "symbol:rsb-";
 /// so the receipt points at why. It is never a memory the person said.
 pub const LINK_TAG: &str = "companion-link";
 
-/// Whether `tag` is one of the SITUATIONS.
+/// How many of the person's own situations the memory and filing steps see, the most used first.
+const MAX_FILED_SHOWN: usize = 80;
+/// Where a filing record writes what its memory rules out, so the reply's check reads it back.
+const RULES_OUT: &str = "Rules out: ";
+
+/// What Stara wrote down that a memory rules out when she filed it, by the memory's id.
+fn filed_rules(owner: &Owner, id: &str) -> Vec<String> {
+    owner
+        .newest(&format!("{FILED_OF}{id}"), 1)
+        .map(|v| memories_of(&v))
+        .unwrap_or_default()
+        .first()
+        .and_then(|f| f["content"].as_str())
+        .map(rules_out_of)
+        .unwrap_or_default()
+}
+
+/// What a filing record says its memory rules out.
+fn rules_out_of(filing: &str) -> Vec<String> {
+    filing
+        .rsplit_once(RULES_OUT)
+        .map(|(_, list)| {
+            list.split(',')
+                .map(|r| r.trim().trim_end_matches('.').to_string())
+                .filter(|r| !r.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A situation in the exact form Stara stores it: the model's own plain words, lower case, joined
+/// by hyphens ("sleepover", "trip-abroad", "cooking-for-guests"). Only the form is fixed, never the
+/// words, so the same situation written twice is the same tag and a new one can always be named.
+fn open_situation(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    for c in raw.trim().chars().flat_map(char::to_lowercase) {
+        if c.is_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out = out.trim_matches('-').to_string();
+    let fits = out.chars().count() >= 3 && out.len() <= 48 && out.split('-').count() <= 6;
+    fits.then_some(out)
+}
+
+/// Whether `tag` is a situation already in that exact form.
 fn situation(tag: &str) -> bool {
-    SITUATIONS.iter().any(|(t, _)| *t == tag)
+    open_situation(tag).as_deref() == Some(tag)
 }
 
-/// Whether `tag` is one of the shared vocabulary's exact tags.
-pub fn vocab(tag: &str) -> bool {
-    VOCAB.iter().any(|(t, _, _)| *t == tag)
+/// Whether `tag` states a lasting fact about someone: an allergy, their health, a condition, a
+/// medicine, a diet or a preference.
+pub fn fact(tag: &str) -> bool {
+    ATTRIBUTE.iter().any(|p| tag.starts_with(p))
 }
 
-/// The vocabulary tags a memory carries.
+/// The lasting facts a memory carries.
 fn meanings(memory: &Value) -> Vec<String> {
     memory["tags"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|t| vocab(t))
+        .filter(|t| fact(t))
         .map(str::to_string)
         .collect()
+}
+
+/// The situations the person's memories are already filed under, the most used first: the
+/// vocabulary Stara grows from their own life, which the memory and filing steps reuse so the same
+/// situation always meets the same tag.
+fn filed_situations(owner: &Owner) -> Vec<String> {
+    let mut counts: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    {
+        let indexes = TAG_INDEXES.get_or_init(Default::default);
+        let map = indexes.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(index) = map.get(&owner.port) {
+            for (tag, n) in &index.counts {
+                if let Some(s) = tag.strip_prefix(APPLIES).filter(|s| situation(s)) {
+                    *counts.entry(s.to_string()).or_default() += n;
+                }
+            }
+        }
+    }
+    if let Some(top) = owner.tag_counts().ok().and_then(|v| v.as_object().cloned()) {
+        for (tag, n) in top {
+            if let Some(s) = tag.strip_prefix(APPLIES).filter(|s| situation(s)) {
+                let n = n.as_u64().unwrap_or(1);
+                let seen = counts.entry(s.to_string()).or_default();
+                *seen = (*seen).max(n);
+            }
+        }
+    }
+    let mut list: Vec<(String, u64)> = counts.into_iter().collect();
+    list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    list.into_iter()
+        .take(MAX_FILED_SHOWN)
+        .map(|(s, _)| s)
+        .collect()
+}
+
+/// The person's filed situations written out for a prompt.
+fn filed_list(filed: &[String]) -> String {
+    if filed.is_empty() {
+        "none yet".to_string()
+    } else {
+        filed.join(", ")
+    }
+}
+
+/// The model's situations in Stara's exact form, each once, at most `max`.
+fn situations_of<'a>(raw: impl IntoIterator<Item = &'a String>, max: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in raw.into_iter().filter_map(|s| open_situation(s)) {
+        if !out.contains(&s) && out.len() < max {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// Whether the person's own message says `quote`: the same words in the same order, whatever the
+/// case, spacing or punctuation, and a typo the model mended when it quoted still counts. A fact
+/// about someone is kept only with the words that state it.
+fn says(message: &str, quote: &str) -> bool {
+    let words = |t: &str| -> Vec<String> {
+        t.split(|c: char| !c.is_alphanumeric() && c != '\'')
+            .filter(|w| !w.is_empty())
+            .map(|w| w.to_lowercase())
+            .collect()
+    };
+    let (said, quote) = (words(message), words(quote));
+    let same = |a: &String, b: &String| {
+        let (a, b) = (a.replace('\'', ""), b.replace('\'', ""));
+        let (m, n) = (a.chars().count(), b.chars().count());
+        // Short words must match outright: "can" is never "can't".
+        a == b || (m.min(n) >= 5 && edits(&a, &b, typo_budget(m, n)).is_some())
+    };
+    !quote.is_empty()
+        && said
+            .windows(quote.len())
+            .any(|w| w.iter().zip(&quote).all(|(a, b)| same(a, b)))
 }
 
 /// A memory's own RSB handle, when it was saved with one.
@@ -497,307 +238,16 @@ fn internal(tag: &str) -> bool {
     tag.starts_with(HANDLE_PREFIX)
 }
 
-/// Safety catches may bring back two memories; everything else, one.
-fn safety(tag: &str) -> bool {
-    [
-        "hazard:",
-        "risk:",
-        "allergy:",
-        "med:",
-        "diet:",
-        "condition:",
-    ]
-    .iter()
-    .any(|p| tag.starts_with(p))
-}
-
 /// A memory whose concern every alternative Stara offers is checked against before the reply is
-/// shown: any lasting concern in the vocabulary (pets, medicine, pregnancy, recovery, grief, money,
-/// fears, health) or a fact about someone's health, allergy, condition, medicine or diet.
+/// shown: a lasting fact about someone (an allergy, their health, a condition, a medicine or a
+/// diet), or one Stara filed with something it rules out.
 fn guarded(memory: &Value) -> bool {
-    const FACTS: [&str; 5] = ["allergy:", "health:", "condition:", "medication:", "diet:"];
     memory["tags"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .any(|t| vocab(t) || FACTS.iter().any(|p| t.starts_with(p)))
-}
-
-const ALCOHOL: &[&str] = &[
-    "alcohol",
-    "wine",
-    "beer",
-    "lager",
-    "pale ale",
-    "cocktail",
-    "liquor",
-    "vodka",
-    "whiskey",
-    "whisky",
-    "bourbon",
-    "scotch",
-    "rum",
-    "gin",
-    "tequila",
-    "mezcal",
-    "brandy",
-    "cognac",
-    "champagne",
-    "prosecco",
-    "sake",
-    "hard cider",
-    "hard seltzer",
-    "margarita",
-    "mimosa",
-    "sangria",
-    "spritz",
-];
-const BLEEDING: &[&str] = &[
-    "aspirin",
-    "ibuprofen",
-    "naproxen",
-    "advil",
-    "aleve",
-    "motrin",
-];
-const SHELLFISH: &[&str] = &[
-    "shellfish",
-    "shrimp",
-    "prawn",
-    "crab",
-    "lobster",
-    "crawfish",
-    "crayfish",
-    "langoustine",
-    "scallop",
-    "clam",
-    "mussel",
-    "oyster",
-    "cockle",
-    "squid",
-    "calamari",
-    "octopus",
-    "scampi",
-];
-const FISH: &[&str] = &[
-    "salmon",
-    "tuna",
-    "cod",
-    "halibut",
-    "trout",
-    "tilapia",
-    "sardine",
-    "anchovy",
-    "mackerel",
-    "snapper",
-    "sea bass",
-    "swordfish",
-    "haddock",
-    "catfish",
-    "fish sauce",
-    "sashimi",
-];
-const PEANUT: &[&str] = &["peanut", "groundnut", "satay"];
-const TREE_NUT: &[&str] = &[
-    "almond",
-    "cashew",
-    "walnut",
-    "pecan",
-    "pistachio",
-    "hazelnut",
-    "macadamia",
-    "brazil nut",
-    "pine nut",
-    "praline",
-    "marzipan",
-    "nutella",
-    "pesto",
-];
-const DAIRY: &[&str] = &[
-    "milk",
-    "cheese",
-    "butter",
-    "cream",
-    "ice cream",
-    "yogurt",
-    "ghee",
-    "whey",
-    "casein",
-    "custard",
-    "gelato",
-    "cheesecake",
-    "alfredo",
-];
-const EGG: &[&str] = &[
-    "egg",
-    "mayonnaise",
-    "mayo",
-    "meringue",
-    "aioli",
-    "hollandaise",
-    "omelet",
-    "omelette",
-    "frittata",
-    "quiche",
-];
-const GLUTEN: &[&str] = &[
-    "wheat", "barley", "rye", "seitan", "couscous", "bulgur", "farro", "spelt", "beer",
-];
-const MEAT: &[&str] = &[
-    "meat",
-    "beef",
-    "steak",
-    "pork",
-    "bacon",
-    "ham",
-    "chicken",
-    "turkey",
-    "lamb",
-    "veal",
-    "sausage",
-    "salami",
-    "pepperoni",
-];
-const TOXIC_TO_CATS: &[&str] = &[
-    "lily",
-    "lilies",
-    "eucalyptus",
-    "tea tree",
-    "peppermint oil",
-    "wintergreen",
-    "citrus oil",
-    "lavender",
-    "pine oil",
-    "essential oil",
-    "onion",
-    "garlic",
-    "chive",
-    "leek",
-    "chocolate",
-    "grape",
-    "raisin",
-    "xylitol",
-    "caffeine",
-    "pothos",
-    "philodendron",
-    "sago palm",
-    "tulip",
-    "daffodil",
-    "azalea",
-    "oleander",
-    "foxglove",
-    "dieffenbachia",
-    "aloe",
-];
-const TOXIC_TO_DOGS: &[&str] = &[
-    "chocolate",
-    "cocoa",
-    "grape",
-    "raisin",
-    "currant",
-    "xylitol",
-    "macadamia",
-    "onion",
-    "garlic",
-    "chive",
-    "leek",
-    "avocado",
-    "caffeine",
-    "sago palm",
-    "tea tree",
-    "pine oil",
-    "wintergreen",
-    "azalea",
-    "oleander",
-    "tulip",
-    "daffodil",
-    "foxglove",
-    "yew",
-];
-const PREGNANCY: &[&str] = &[
-    "hot tub",
-    "jacuzzi",
-    "sauna",
-    "steam room",
-    "hot yoga",
-    "sushi",
-    "sashimi",
-    "raw oyster",
-    "ceviche",
-    "brie",
-    "camembert",
-    "blue cheese",
-    "deli meat",
-    "swordfish",
-    "shark",
-    "king mackerel",
-    "roller coaster",
-];
-const GAMBLING: &[&str] = &[
-    "casino",
-    "poker",
-    "blackjack",
-    "roulette",
-    "slot machine",
-    "craps",
-    "baccarat",
-    "betting",
-    "sportsbook",
-    "lottery",
-    "scratch-off",
-    "scratch card",
-    "keno",
-];
-const SMOKING: &[&str] = &[
-    "cigarette",
-    "cigar",
-    "vape",
-    "vaping",
-    "hookah",
-    "juul",
-    "nicotine",
-    "tobacco",
-];
-
-/// What a concern rules out by its nature, where the world keeps a fixed list: an allergen family,
-/// alcohol with a medicine or in recovery, betting in gambling recovery, the foods and plants that
-/// poison a pet, what pregnancy rules out. Other concerns (a loss, money, a fear) have none: what
-/// they rule out depends on the case, and the model writes it.
-fn fixed_rules(tag: &str) -> Vec<&'static str> {
-    let lists: &[&[&str]] = match tag {
-        "allergy:shellfish" => &[SHELLFISH],
-        "allergy:fish" => &[FISH],
-        "allergy:peanut" => &[PEANUT],
-        "allergy:tree-nut" => &[TREE_NUT],
-        "allergy:dairy" => &[DAIRY],
-        "allergy:egg" => &[EGG],
-        "diet:no-gluten" => &[GLUTEN],
-        "diet:vegan" => &[MEAT, SHELLFISH, FISH, DAIRY, EGG],
-        "med:antibiotic" | "med:prescription" | "recovery:alcohol" => &[ALCOHOL],
-        "med:blood-thinner" => &[ALCOHOL, BLEEDING],
-        "hazard:toxic-to-cats" => &[TOXIC_TO_CATS],
-        "hazard:toxic-to-dogs" => &[TOXIC_TO_DOGS],
-        "risk:pregnancy" => &[PREGNANCY, ALCOHOL],
-        "recovery:gambling" => &[GAMBLING],
-        "recovery:smoking" => &[SMOKING],
-        _ => &[],
-    };
-    lists.iter().flat_map(|l| l.iter().copied()).collect()
-}
-
-/// The fixed lists for every concern the memories carry, each item once.
-fn fixed_rules_of(memories: &[&Value]) -> Vec<String> {
-    let mut rules: Vec<String> = memories
-        .iter()
-        .flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default())
-        .filter_map(|t| t.as_str().map(fixed_rules))
-        .flatten()
-        .map(str::to_string)
-        .collect();
-    rules.sort();
-    rules.dedup();
-    rules
+        .any(|t| fact(t) && !t.starts_with("preference:"))
 }
 
 /// What `help` names that the concern rules out: each `rules_out` item it contains as whole words (a
@@ -829,13 +279,6 @@ fn ruled_out_in(help: &str, rules_out: &[String], allowed: &str) -> Vec<String> 
         .collect();
     found.dedup();
     found
-}
-
-/// Kindness catches: a gentle check-in, never a warning.
-fn tender(tag: &str) -> bool {
-    ["grief:", "fear:", "recovery:", "life:"]
-        .iter()
-        .any(|p| tag.starts_with(p))
 }
 
 fn identities(memory: &Value) -> Vec<String> {
@@ -1010,9 +453,6 @@ fn error(code: &'static str, message: impl Into<String>) -> OwnerError {
 
 /// Keeps a tag only if it is one Backfill can use, exactly as the engine parses it.
 pub fn valid_tag(tag: &str) -> bool {
-    if vocab(tag) {
-        return true;
-    }
     let Some(prefix) = IDENTITY
         .iter()
         .chain(&ATTRIBUTE)
@@ -1050,19 +490,24 @@ struct Extracted {
     memory: String,
     kind: String,
     tags: Vec<String>,
-    /// Why this memory could matter later, from the shared vocabulary.
+    /// For each fact tag (allergy:, health:, condition:, medication:, diet:, preference:), the
+    /// person's own words that state it. A fact tag without words the message really says is
+    /// dropped, so Stara never stores a fact nobody told her.
     #[serde(default)]
-    implies: Vec<String>,
-    /// What the message itself is about, described plainly, from SITUATIONS.
+    evidence: Vec<Evidence>,
+    /// What the message itself is about, in plain words, reusing the person's filed situations.
     #[serde(default)]
     situations: Vec<String>,
-    /// What that plan, event or thing would involve or need beyond what it says, from SITUATIONS.
+    /// What that plan, event or thing would involve or need beyond what it says, the same way.
     #[serde(default)]
     involves: Vec<String>,
-    /// Needs a model names on its own, from the same vocabulary, though the schema no longer asks:
-    /// they join the ones the message's situations touch.
-    #[serde(default)]
-    needs: Vec<String>,
+}
+
+/// A fact tag and the words in the message that state it.
+#[derive(Debug, Deserialize, PartialEq)]
+struct Evidence {
+    tag: String,
+    quote: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Clone)]
@@ -1109,10 +554,10 @@ pub struct Turn {
     pub came_back: Vec<CameBack>,
     /// Never connected before, joined by a chain of shared names, places or foods.
     pub bridges: Vec<Bridge>,
-    /// The lasting facts this message needs: vocabulary tags the store holds that its situations
-    /// touch.
+    /// The filed situations this message meets: `applies:` tags memories were filed under that its
+    /// situations name exactly.
     pub needs: Vec<String>,
-    /// What the message is about and what it involves, from SITUATIONS.
+    /// What the message is about and what it involves, in Stara's exact situation form.
     pub situations: Vec<String>,
     pub used: Vec<String>,
     /// A save waiting for Pro: it could bring an older memory back, and Free's moments are used.
@@ -1650,46 +1095,41 @@ Write `memory` as one or two standalone sentences about the user, in third perso
 `tags` must use only these exact forms, and only for things the message actually says:\n\
 person:Name  place:Name  food:name  service:name\n\
 allergy:thing  health:thing  condition:thing  medication:thing  diet:thing  preference:topic=value\n\
-Names of people and places are in Title Case; things are lowercase. Tag every person named, and tag a pet by its name as person:Name too. A spot at home or around it is a place too (place:Patio, place:Back Lawn, place:Kitchen), so a pet's favorite spot and what happened there share one tag. Reuse the exact spelling of any tag listed under KNOWN TAGS when it names the same person, place or thing. Never invent a tag the message does not support.\n\
-Always tag the meaningful fact about a person, not only their name: a pregnancy, an injury, an illness, a surgery, a new medicine, a diet, an allergy or a fear each gets its own health:, condition:, medication:, diet:, allergy: or preference: tag.\n\
-Hard moments and big life changes count too, as condition: tags on the person they are about: a death (condition:passed away), a breakup (condition:breakup), a divorce, a job loss, a move, a new baby, a fear (condition:fear of heights).\n\
-First write `notice`: a few words on who or what in this message could be at risk, hurt or affected, now or later, and what past facts would change the right reply, using what you know about the world (what can poison a pet or harm a small child, what pregnancy, a medicine, a diet, a loss or a fear makes risky).\n\
-`implies` uses only the exact tags listed under VOCABULARY, and `situations` only those under SITUATIONS. Choose by what the message means, using what you know about the world, never because words look alike. At most 5 each.\n\
-`implies` is why this memory could matter later: every VOCABULARY tag whose fact this message states, for the user or anyone in it. Something bought, grown, used or brought home that is known to be dangerous to a pet or a small child always gets that hazard tag, even when no pet or child is mentioned. A plan or a purchase is never a FACT.\n\
-`situations` describes what this message itself plans, reports, asks or is about: every SITUATION that fits, at most 5. Describe what is there, plainly; do not judge what could go wrong. Ordinary messages can have situations too.\n\
-`involves` lists the SITUATIONS of what that plan, event or thing would involve or need beyond what the message says outright: a person who must be there, agree or say yes; what is eaten, drunk, used or brought home; what places and activities like it commonly involve; and, when a word could name more than one kind of event or thing, each common meaning. Leave it empty when nothing more is involved.\n\
+Names of people and places are in Title Case; things are lowercase. Tag every person named, and tag a pet by its name as person:Name too. A spot at home or around it is a place too (place:Patio, place:Kitchen), so a pet's favorite spot and what happened there share one tag. Reuse the exact spelling of any tag listed under KNOWN TAGS when it names the same person, place or thing.\n\
+Facts about someone get a fact tag (allergy:, health:, condition:, medication:, diet: or preference:) on the person they are about, but only when the message itself says the fact: an allergy, a pregnancy, an injury, an illness, a medicine, a diet, a fear, a loss, a breakup, something they love, need or cannot do without. For every fact tag write `evidence`: the tag and the exact words from the message that say it, copied as written. Never infer a fact from a plan or a thing: making shrimp says nothing about anyone's allergy, and buying flowers says nothing about anyone's health. No words that say it, no fact tag. When the message states no fact, `evidence` is empty.\n\
+First write `notice`: a few words on who or what in this message could be affected, now or later, and what past facts would change the right reply, using what you know about the world. It guides `situations` and `involves`; it never becomes a fact tag.\n\
+`situations` is what this message itself plans, reports, asks or is about, as short plain phrases of one to four words (\"sleepover\", \"dinner with guests\", \"flight\", \"bringing a plant home\", \"pet is sick\"). When one of the person's FILED SITUATIONS fits, use it exactly as written: those are the situations their own memories matter in. Name a new one only when none fits. Describe what is there; do not judge what could go wrong. At most 5. Ordinary messages can have situations too.\n\
+`involves` is the situations of what that plan, event or thing would involve or need beyond what the message says outright, the same way (filed ones first, at most 5): what is eaten, drunk, used or brought home, what activities like it commonly involve (a hike involves a lot of walking; a sleepover involves sleeping away from home), and a person who must be there or agree. Empty when nothing more is involved.\n\
 \n\
 Examples:\n\
-LATEST MESSAGE: Our new kitten Pip came home today!\n\
-{\"notice\":\"A kitten now lives here, so anything that can poison a cat matters.\",\"situations\":[\"animal-near\",\"home-new-thing\"],\"involves\":[],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"implies\":[\"hazard:toxic-to-cats\"]}\n\
-LATEST MESSAGE: Bought a big bunch of daffodils for the kitchen table.\n\
-{\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"home-new-thing\"],\"involves\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"implies\":[\"hazard:toxic-to-cats\",\"hazard:toxic-to-dogs\"]}\n\
-LATEST MESSAGE: Zoe can't have gluten, she has celiac.\n\
-{\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"implies\":[\"diet:no-gluten\"]}\n\
-LATEST MESSAGE: My sister Leah just told me she's pregnant!\n\
-{\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby-news\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"implies\":[\"risk:pregnancy\"]}\n\
-LATEST MESSAGE: Taking Priya to that oyster bar on Friday.\n\
-{\"notice\":\"Raw shellfish matters if Priya has a shellfish allergy or is pregnant.\",\"situations\":[\"food-meal\",\"raw-food\"],\"involves\":[],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"implies\":[]}\n\
-LATEST MESSAGE: My uncle Ray passed away in June.\n\
-{\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"implies\":[\"grief:friend\"]}\n\
-LATEST MESSAGE: My brother Theo is in recovery from opioids.\n\
-{\"notice\":\"Theo is in recovery, so places where drugs may be around matter.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's brother Theo is in recovery from opioids.\",\"kind\":\"fact\",\"tags\":[\"person:Theo\",\"condition:recovery\"],\"implies\":[\"recovery:drugs\"]}\n\
-LATEST MESSAGE: Getting Theo a ticket to a three-day music festival.\n\
-{\"notice\":\"Drugs can be around at festivals, which matters if Theo is in recovery.\",\"situations\":[\"party\",\"crowd\"],\"involves\":[\"drink-alcohol\",\"loud\"],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"implies\":[]}\n\
-LATEST MESSAGE: Hosting Thanksgiving dinner at our place this year.\n\
-{\"notice\":\"A family holiday: a loss in the family or anyone's diet could matter.\",\"situations\":[\"family-day\",\"food-meal\",\"party\"],\"involves\":[],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"implies\":[]}\n\
-LATEST MESSAGE: My grandson Ezra is scared of the dark and wakes up crying.\n\
-{\"notice\":\"Ezra has trouble with fear and sleep, so anything scary could upset him.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\"],\"implies\":[\"condition:anxiety\"]}\n\
-LATEST MESSAGE: Hoping my landlord will let me sublet this summer.\n\
-{\"notice\":\"The plan depends on the landlord agreeing.\",\"situations\":[],\"involves\":[\"needs-someone\"],\"remember\":true,\"memory\":\"The user is hoping their landlord will let them sublet their place this summer.\",\"kind\":\"event\",\"tags\":[],\"implies\":[]}\n\
-LATEST MESSAGE: My dog Pepper threw up twice tonight and won't eat.\n\
-{\"notice\":\"Pepper is unwell; something at home that can poison a dog could explain it.\",\"situations\":[\"animal-unwell\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"implies\":[\"hazard:toxic-to-dogs\"]}\n\
-LATEST MESSAGE: Picked up a new phone case today.\n\
-{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"implies\":[]}\n\
-LATEST MESSAGE: Can't pick what show to watch tonight.\n\
-{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"implies\":[]}\n\
-LATEST MESSAGE: haha ok thanks\n\
-{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"implies\":[]}";
+LATEST MESSAGE: Our new kitten Pip came home today!
+{\"notice\":\"A kitten now lives here, so anything that can hurt a cat matters.\",\"situations\":[\"new pet\"],\"involves\":[\"pet at home\"],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"evidence\":[]}\n\
+LATEST MESSAGE: Bought a big bunch of daffodils for the kitchen table.
+{\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"bringing a plant home\"],\"involves\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"evidence\":[]}\n\
+LATEST MESSAGE: Zoe can't have gluten, she has celiac.
+{\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"evidence\":[{\"tag\":\"condition:celiac disease\",\"quote\":\"she has celiac\"},{\"tag\":\"diet:gluten-free\",\"quote\":\"can't have gluten\"}]}\n\
+LATEST MESSAGE: My sister Leah just told me she's pregnant!
+{\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby news\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"evidence\":[{\"tag\":\"health:pregnant\",\"quote\":\"she's pregnant\"}]}\n\
+LATEST MESSAGE: Taking Priya to that oyster bar on Friday.
+{\"notice\":\"Raw shellfish matters if anyone going can't have it.\",\"situations\":[\"dinner out\"],\"involves\":[\"eating raw shellfish\"],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"evidence\":[]}\n\
+LATEST MESSAGE: My little sister Mia can't fall asleep without her stuffed bunny.
+{\"notice\":\"Mia needs her bunny to sleep, which matters whenever she sleeps away from home.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's little sister Mia can't fall asleep without her stuffed bunny.\",\"kind\":\"fact\",\"tags\":[\"person:Mia\",\"preference:sleep=stuffed bunny\"],\"evidence\":[{\"tag\":\"preference:sleep=stuffed bunny\",\"quote\":\"can't fall asleep without her stuffed bunny\"}]}\n\
+LATEST MESSAGE: My uncle Ray passed away in June.
+{\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"passed away in June\"}]}\n\
+LATEST MESSAGE: My grandson Ezra is scared of the dark and wakes up crying.
+{\"notice\":\"Ezra is afraid of the dark, so anything dark or scary could upset him.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\",\"condition:scared of the dark\"],\"evidence\":[{\"tag\":\"condition:scared of the dark\",\"quote\":\"scared of the dark\"}]}\n\
+LATEST MESSAGE: Getting Theo a ticket to a three-day music festival.
+{\"notice\":\"A festival means crowds, noise and drinking for whoever goes.\",\"situations\":[\"music festival\"],\"involves\":[\"big crowds\",\"drinking\",\"loud music\"],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"evidence\":[]}\n\
+LATEST MESSAGE: Hosting Thanksgiving dinner at our place this year.
+{\"notice\":\"A family holiday: anyone's diet or a recent loss could matter.\",\"situations\":[\"hosting a holiday dinner\"],\"involves\":[\"cooking for guests\"],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"evidence\":[]}\n\
+LATEST MESSAGE: My dog Pepper threw up twice tonight and won't eat.
+{\"notice\":\"Pepper is unwell; something she ate at home could explain it.\",\"situations\":[\"pet is sick\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"evidence\":[{\"tag\":\"health:vomiting\",\"quote\":\"threw up twice tonight\"}]}\n\
+LATEST MESSAGE: Picked up a new phone case today.
+{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+LATEST MESSAGE: Can't pick what show to watch tonight.
+{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+LATEST MESSAGE: haha ok thanks
+{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}";
 
 /// The JSON object inside a model's answer: some local models wrap it in a code fence.
 pub(crate) fn json_object(text: &str) -> &str {
@@ -1700,25 +1140,29 @@ pub(crate) fn json_object(text: &str) -> &str {
 }
 
 fn extract_schema() -> Value {
-    let vocab: Vec<&str> = VOCAB.iter().map(|(tag, _, _)| *tag).collect();
-    let situations: Vec<&str> = SITUATIONS.iter().map(|(tag, _)| *tag).collect();
     json!({
         "type": "object",
         "properties": {
             "notice": {"type": "string"},
             // Written right after `notice`, so what the model just noticed carries into them.
-            "situations": {"type": "array", "items": {"type": "string", "enum": situations.clone()},
-                           "maxItems": MAX_MEANING},
-            "involves": {"type": "array", "items": {"type": "string", "enum": situations},
-                         "maxItems": MAX_MEANING},
+            "situations": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_MEANING},
+            "involves": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_MEANING},
             "remember": {"type": "boolean"},
             "memory": {"type": "string"},
             "kind": {"type": "string", "enum": ["event", "fact", "preference", "note"]},
             "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 12},
-            "implies": {"type": "array", "items": {"type": "string", "enum": vocab.clone()},
-                        "maxItems": MAX_MEANING}
+            "evidence": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                    "type": "object",
+                    "properties": {"tag": {"type": "string"}, "quote": {"type": "string"}},
+                    "required": ["tag", "quote"],
+                    "additionalProperties": false
+                }
+            }
         },
-        "required": ["notice", "situations", "involves", "remember", "memory", "kind", "tags", "implies"],
+        "required": ["notice", "situations", "involves", "remember", "memory", "kind", "tags", "evidence"],
         "additionalProperties": false
     })
 }
@@ -1745,11 +1189,15 @@ fn judge_schema() -> Value {
             },
             "picks": {
                 "type": "array",
-                "maxItems": 1,
+                "maxItems": MAX_PICKS,
                 "items": {
                     "type": "object",
-                    "properties": {"n": {"type": "integer"}, "why": {"type": "string"}},
-                    "required": ["n", "why"],
+                    "properties": {
+                        "n": {"type": "integer"},
+                        "why": {"type": "string"},
+                        "tone": {"type": "string", "enum": ["heads-up", "gentle"]}
+                    },
+                    "required": ["n", "why", "tone"],
                     "additionalProperties": false
                 }
             }
@@ -1759,20 +1207,18 @@ fn judge_schema() -> Value {
     })
 }
 
-/// The filing step's schema: why first, then the situations.
+/// The filing step's schema: why first, then the situations, then what it rules out.
 fn file_schema() -> Value {
-    let situations: Vec<&str> = SITUATIONS.iter().map(|(tag, _)| *tag).collect();
     json!({
         "type": "object",
         "properties": {
             "harm": {"type": "string"},
             "why": {"type": "string"},
-            "now": {"type": "array", "items": {"type": "string", "enum": situations},
-                    "maxItems": 3},
-            "later": {"type": "array", "items": {"type": "string", "enum": situations},
-                      "maxItems": 6}
+            "now": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+            "later": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+            "rules_out": {"type": "array", "items": {"type": "string"}, "maxItems": 16}
         },
-        "required": ["harm", "why", "now", "later"],
+        "required": ["harm", "why", "now", "later", "rules_out"],
         "additionalProperties": false
     })
 }
@@ -1781,17 +1227,15 @@ const FILE_SYSTEM: &str = "You are filing a memory the user just shared, so a pe
 Think it through slowly, using what you know about the world.\n\
 `harm`: what it is made of, contains or involves that could poison or hurt a pet, a small child or someone's health (for a medicine, what it must not be mixed with), or that would make some later plans hard, risky or upsetting for someone. Write \"none\" when nothing would.\n\
 `why`: in a few words, who or what it could matter to later.\n\
-`now`: the SITUATIONS this memory itself describes, if any.\n\
-`later`: each SITUATION the user might bring up in the weeks ahead (a plan, outing, event, meal, purchase, trip or request, or something happening at home) where a friend who remembers this would say something a friend who forgot it would not. When `harm` names something that could poison or hurt a pet or a small child, that includes when one is unwell or may have swallowed something.\n\
+`now`: the situations this memory itself describes, if any.\n\
+`later`: each situation the user might bring up in the weeks ahead (a plan, outing, event, meal, purchase, trip or request, or something happening at home) where a friend who remembers this would say something a friend who forgot it would not. When `harm` names something that could poison or hurt a pet or a small child, that includes when one is sick or may have swallowed something.\n\
+Write each situation as a short plain phrase of one to four words (\"sleepover\", \"dinner with guests\", \"pet is sick\"). When one of the person's FILED SITUATIONS fits, use it exactly as written, so this memory meets the same situations as their others; name a new one only when none fits.\n\
+`rules_out`: the specific things this memory means someone must avoid, each by its own everyday name (for an allergy, the foods with that allergen; for a pet, the plants, foods and products that poison it; for a medicine, what it must not be mixed with; for a fear, the thing feared). Empty when it rules nothing out.\n\
 Leave a list empty when nothing fits.";
 
-/// The filing prompt with the situations written out.
+/// The filing prompt.
 fn file_system() -> String {
-    let situations: Vec<String> = SITUATIONS
-        .iter()
-        .map(|(tag, what)| format!("{tag}: {what}"))
-        .collect();
-    format!("{FILE_SYSTEM}\n\nSITUATIONS:\n{}", situations.join("\n"))
+    FILE_SYSTEM.to_string()
 }
 
 #[derive(Deserialize)]
@@ -1803,6 +1247,8 @@ struct Filed {
     now: Vec<String>,
     #[serde(default)]
     later: Vec<String>,
+    #[serde(default)]
+    rules_out: Vec<String>,
 }
 
 /// Files a saved memory for later, the way RSB decides at save time what a memory could mean: Stara
@@ -1818,7 +1264,13 @@ pub fn file_for_later(
     think: bool,
     stop: &AtomicBool,
 ) -> Result<Option<String>, OwnerError> {
-    let ask = || vec![json!({"role": "user", "content": format!("MEMORY: {}", saved.memory)})];
+    let filed_now = filed_list(&filed_situations(owner));
+    let ask = || {
+        vec![json!({"role": "user", "content": format!(
+            "FILED SITUATIONS: {filed_now}\nMEMORY: {}",
+            saved.memory
+        )})]
+    };
     let quick = || ai.complete(&file_system(), ask(), Some(file_schema()), false);
     let first = if think {
         ai.complete_thinking(&file_system(), ask(), Some(file_schema()), stop)
@@ -1842,14 +1294,8 @@ pub fn file_for_later(
             )
         })?,
     };
-    let mut applies: Vec<String> = filed
-        .now
-        .into_iter()
-        .chain(filed.later)
-        .filter(|s| situation(s))
-        .collect();
+    let mut applies = situations_of(filed.now.iter().chain(&filed.later), 9);
     applies.sort();
-    applies.dedup();
     if applies.is_empty() {
         return Ok(None);
     }
@@ -1862,12 +1308,21 @@ pub fn file_for_later(
     } else {
         format!("{why}; {harm}")
     };
-    let content = format!(
+    let mut content = format!(
         "Stara filed \"{}\" for later ({}): {}",
         clip(&saved.memory, 160),
         applies.join(", "),
         clip(&reason, 240)
     );
+    let rules_out: Vec<&str> = filed
+        .rules_out
+        .iter()
+        .map(|r| r.trim().trim_end_matches('.'))
+        .filter(|r| !r.is_empty() && !r.contains(','))
+        .collect();
+    if !rules_out.is_empty() {
+        content.push_str(&format!(". {RULES_OUT}{}", rules_out.join(", ")));
+    }
     Ok(owner
         .ingest_link(&content, &tags)?
         .get("nodeId")
@@ -1969,21 +1424,10 @@ impl Drop for LiveTurn {
     }
 }
 
-/// The tagging prompt with the shared vocabulary written out, one tag and its meaning per line.
+/// The tagging prompt. The situations it reuses come with each message (FILED SITUATIONS), from the
+/// person's own store.
 fn extract_system() -> String {
-    let vocab: Vec<String> = VOCAB
-        .iter()
-        .map(|(tag, fact, _)| format!("{tag}: {fact}"))
-        .collect();
-    let situations: Vec<String> = SITUATIONS
-        .iter()
-        .map(|(tag, what)| format!("{tag}: {what}"))
-        .collect();
-    format!(
-        "{EXTRACT_SYSTEM}\n\nVOCABULARY:\n{}\n\nSITUATIONS:\n{}",
-        vocab.join("\n"),
-        situations.join("\n")
-    )
+    EXTRACT_SYSTEM.to_string()
 }
 
 const JUDGE_SYSTEM: &str = "You are the part of a personal companion that decides which remembered fact matters for the user's latest message, the way a close friend who truly knows them would notice.\n\
@@ -1996,35 +1440,42 @@ Before deciding anything, go through every candidate in order in `weigh`:\n\
 Bring what you know about the world: what can poison an animal or a small child, what a medicine does not mix with, what pregnancy rules out, what a loss or a fear makes hard, what someone who is absent cannot do. Relative days in the message or a memory are real calendar days: count them from TODAY and from the day each memory was saved.\n\
 Assume what a friend would assume: a group, a household or a gathering the message names could include the person a memory is about; an animal with a name could be the pet; something kept at home could be what an animal or a child got hold of.\n\
 A cheerful or ordinary-sounding plan can meet a hard memory too; then it is a gentle pick. A message that cannot meet any memory picks nothing.\n\
-Then pick at most one: the candidate with changes yes that matters most, or none.\n\
-For the pick write `why`: one short, warm sentence saying how the two connect. Never diagnose; say what is worth checking.\n\
+Then pick at most two: the candidates with changes yes that matter most, the one that matters most first, or none. Pick a second only when it also has changes yes on its own.\n\
+For each pick write `why`: one short, warm sentence saying how the two connect. Never diagnose; say what is worth checking.\n\
+And `tone`: heads-up when someone could be harmed or a plan should be checked or changed; gentle when it is a loss, a fear, a hard time or a feeling to be kind about.\n\
 \n\
 Examples:\n\
 CANDIDATES:\n\
-1. [Stara filed it for food-meal when it was saved: sesame can set off a serious reaction] The user's cousin Nadia is allergic to sesame.\n\
+1. [Stara filed it for potluck when it was saved: sesame can set off a serious reaction] The user's cousin Nadia is allergic to sesame.\n\
 LATEST MESSAGE:\n\
 Bringing a big tray of hummus to the family potluck.\n\
-{\"weigh\":[{\"n\":1,\"about\":\"Nadia is allergic to sesame, so any food with sesame in it is risky for her.\",\"meets\":\"A family potluck could include Nadia, and hummus is made with tahini, which is sesame.\",\"changes\":\"yes\"}],\"picks\":[{\"n\":1,\"why\":\"If Nadia is coming, the hummus has sesame in it, so something she can eat too might be worth bringing.\"}]}\n\
+{\"weigh\":[{\"n\":1,\"about\":\"Nadia is allergic to sesame, so any food with sesame in it is risky for her.\",\"meets\":\"A family potluck could include Nadia, and hummus is made with tahini, which is sesame.\",\"changes\":\"yes\"}],\"picks\":[{\"n\":1,\"why\":\"If Nadia is coming, the hummus has sesame in it, so something she can eat too might be worth bringing.\",\"tone\":\"heads-up\"}]}\n\
 CANDIDATES:\n\
 1. [Stara filed it for party when it was saved: a hard time for him] The user's cousin Marco just went through a breakup.\n\
 LATEST MESSAGE:\n\
 Going bowling with the crew tonight.\n\
 {\"weigh\":[{\"n\":1,\"about\":\"Marco just went through a breakup, so couples events or talk of his ex may be painful for him.\",\"meets\":\"The crew could include Marco, but bowling has nothing in it that a breakup makes hard.\",\"changes\":\"no\"}],\"picks\":[]}\n\
 CANDIDATES:\n\
-1. [carries hazard:child-safety, which this message needs] The user's baby grandson visits on weekends.\n\
+1. [Stara filed it for at-home when it was saved: a baby can choke on or swallow small things] The user's baby grandson visits on weekends.\n\
 LATEST MESSAGE:\n\
 Spent the afternoon sorting boxes in the attic.\n\
 {\"weigh\":[{\"n\":1,\"about\":\"A baby grandson visits on weekends, so anything that can poison, choke or crush a baby is risky when he is there.\",\"meets\":\"none: sorting boxes brings nothing known to poison, choke or crush a baby, and danger in the attic would have to be imagined.\",\"changes\":\"no\"}],\"picks\":[]}\n\
 CANDIDATES:\n\
-1. [carries allergy:dairy, which this message needs] The user's housemate Rina can't have dairy.\n\
+1. [Stara filed it for lunch when it was saved: dairy makes Rina ill] The user's housemate Rina can't have dairy.\n\
 LATEST MESSAGE:\n\
 Grabbing a burrito for lunch.\n\
 {\"weigh\":[{\"n\":1,\"about\":\"Rina can't have dairy, so food with dairy in it is risky for her.\",\"meets\":\"none: the message names no one; the lunch is the user's own, and living together does not put Rina in it.\",\"changes\":\"no\"}],\"picks\":[]}\n\
 CANDIDATES:\n\
-1. [carries money:tight, which this message needs] The user's car insurance goes up next month.\n\
+1. [Stara filed it for big-purchase when it was saved: money will be tighter] The user's car insurance goes up next month.\n\
 LATEST MESSAGE:\n\
 Picking up a new pair of headphones.\n\
 {\"weigh\":[{\"n\":1,\"about\":\"The user's car insurance goes up next month, so a big new expense could strain their budget.\",\"meets\":\"none: headphones are an everyday purchase, not a large one.\",\"changes\":\"no\"}],\"picks\":[]}\n\
+CANDIDATES:\n\
+1. [about Mia, named here] The user's little sister Mia can't fall asleep without her stuffed bunny.\n\
+2. [about Mia, named here] Mia is allergic to peanuts.\n\
+LATEST MESSAGE:\n\
+Mia is going to her first sleepover at Ava's house tonight!\n\
+{\"weigh\":[{\"n\":1,\"about\":\"Mia can't fall asleep without her stuffed bunny, so a night away without it would be hard for her.\",\"meets\":\"A sleepover means Mia sleeps away from home tonight.\",\"changes\":\"yes\"},{\"n\":2,\"about\":\"Mia is allergic to peanuts, so food with peanuts is dangerous for her.\",\"meets\":\"A sleepover involves snacks and meals at another family's house.\",\"changes\":\"yes\"}],\"picks\":[{\"n\":2,\"why\":\"Ava's family may not know about Mia's peanut allergy, so it is worth telling them before the snacks come out.\",\"tone\":\"heads-up\"},{\"n\":1,\"why\":\"Mia can't sleep without her bunny, so it is worth packing it.\",\"tone\":\"heads-up\"}]}\n\
 \n\
 Answer with JSON only.";
 
@@ -2078,8 +1529,8 @@ struct Guarded {
 }
 
 /// The reply on a turn that raised a concern: checked against what the concern rules out before it
-/// is shown, from two sources merged: the fixed list for the concern where one exists (`fixed`), and
-/// what the model writes for this case. Help that names any of it is written again once; if it
+/// is shown, from two sources merged: what Stara wrote down that the memory rules out when she
+/// filed it (`fixed`), and what the model writes for this case. Help that names any of it is written again once; if it
 /// still does, Stara gives the warning alone, so nothing she offers is something the concern rules
 /// out.
 fn guarded_reply(
@@ -2145,7 +1596,9 @@ fn bookkeeping(tag: &str) -> bool {
         || {
             // A tag that starts with a year and month (2026-10-launch) is a date's bookkeeping.
             let b = tag.as_bytes();
-            b.len() >= 7 && b[..4].iter().all(u8::is_ascii_digit) && b[4] == b'-'
+            b.len() >= 7
+                && b[..4].iter().all(u8::is_ascii_digit)
+                && b[4] == b'-'
                 && b[5..7].iter().all(u8::is_ascii_digit)
         }
         || lower.starts_with("op-")
@@ -2364,11 +1817,7 @@ fn spelled(owner: &Owner, message: &str) -> Vec<String> {
     }
     let mut seen = std::collections::HashSet::new();
     probes.retain(|t| {
-        t.len() <= MAX_TAG_BYTES
-            && !vocab(t)
-            && !internal(t)
-            && !bookkeeping(t)
-            && seen.insert(t.clone())
+        t.len() <= MAX_TAG_BYTES && !internal(t) && !bookkeeping(t) && seen.insert(t.clone())
     });
     // Only used while the whole-store index catches up: a very long message looks up its first
     // words, never thousands of requests at once.
@@ -3310,9 +2759,9 @@ fn tag_phrases(tag: &str) -> Vec<(Vec<String>, u8)> {
             .find_map(|p| tag.strip_prefix(p))
         {
             vec![(words(rest), 0)]
-        } else if vocab(tag)
-            && let Some((kind, rest)) = tag.split_once(':')
-        {
+        } else if let Some((kind, rest)) = tag.split_once(':').filter(|(k, r)| {
+            !k.is_empty() && !r.is_empty() && k.chars().all(|c| c.is_ascii_lowercase())
+        }) {
             vec![(words(rest), 0), (words(kind), 1)]
         } else {
             vec![(words(tag), 0)]
@@ -3464,7 +2913,10 @@ impl TagIndex {
                 && tag.chars().all(char::is_alphabetic)
                 && !COMMON.contains(&tag.as_str())
                 && speakable_tag(tag, std::slice::from_ref(tag));
-            if let Some(name) = tag.strip_prefix("person:").or(alone.then_some(tag.as_str())) {
+            if let Some(name) = tag
+                .strip_prefix("person:")
+                .or(alone.then_some(tag.as_str()))
+            {
                 for word in tokens(name) {
                     let key = sound(&word);
                     if key.chars().count() >= 2 {
@@ -3616,7 +3068,9 @@ fn short_form(original: &str, shouting: bool) -> bool {
     let vowels = w.chars().filter(|c| "aeiouy".contains(*c)).count();
     let mixed =
         w.chars().next().is_some_and(char::is_alphabetic) && w.chars().any(char::is_numeric);
-    (letters && n <= 5 && vowels == 0) || mixed || (letters && n <= 6 && !shouting && loud(original))
+    (letters && n <= 5 && vowels == 0)
+        || mixed
+        || (letters && n <= 6 && !shouting && loud(original))
 }
 
 /// Terms in a matched pair of quotes, each at most three words: "the superstack".
@@ -3638,9 +3092,12 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
     // Asking what a word means is a question for Stara, not one she asks back.
     let said = tokens(message);
     if asking(message)
-        && said
-            .iter()
-            .any(|w| matches!(w.as_str(), "mean" | "means" | "meaning" | "stand" | "stands"))
+        && said.iter().any(|w| {
+            matches!(
+                w.as_str(),
+                "mean" | "means" | "meaning" | "stand" | "stands"
+            )
+        })
     {
         return None;
     }
@@ -3893,9 +3350,10 @@ fn learn_word(owner: &Owner, persona: &Persona, word: &str, meaning: &str) -> Op
         tag.trim_end().to_string()
     };
     let tags = vec![filed(WORD_TAG, word), filed(MEANS_TAG, meaning)];
-    if tags.iter().any(|t| {
-        t.ends_with(':') || t.chars().any(char::is_control) || t.len() > MAX_TAG_BYTES
-    }) {
+    if tags
+        .iter()
+        .any(|t| t.ends_with(':') || t.chars().any(char::is_control) || t.len() > MAX_TAG_BYTES)
+    {
         return None;
     }
     let mut stored = tags.clone();
@@ -3908,7 +3366,10 @@ fn learn_word(owner: &Owner, persona: &Persona, word: &str, meaning: &str) -> Op
         // Sorts after every saved date, so the meaning taught last is the one kept until the
         // store is read again and the real date replaces it.
         let at = format!("~{:020}", crate::plan::now_ms());
-        let meant = tags[1].strip_prefix(MEANS_TAG).unwrap_or(meaning).to_string();
+        let meant = tags[1]
+            .strip_prefix(MEANS_TAG)
+            .unwrap_or(meaning)
+            .to_string();
         e.learned.push((word.to_string(), meant, at));
         for tag in &tags {
             *e.counts.entry(tag.clone()).or_insert(0) += 1;
@@ -4327,7 +3788,7 @@ pub fn turn_gated(
         .iter()
         .flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default())
         .filter_map(|t| t.as_str().map(str::to_string))
-        .filter(|t| valid_tag(t) && !vocab(t) && !internal(t))
+        .filter(|t| valid_tag(t) && !internal(t))
         .collect();
     known.sort();
     known.dedup();
@@ -4337,15 +3798,6 @@ pub fn turn_gated(
         .ok()
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default();
-    // The lasting concerns this person's memory already holds, as exact vocabulary tags.
-    let mut concerns: Vec<String> = companion
-        .iter()
-        .flat_map(meanings)
-        .chain(counts.keys().filter(|t| vocab(t)).cloned())
-        .collect();
-    concerns.sort();
-    concerns.dedup();
-    let held = concerns;
     // People and places the person names in this message, by an exact whole-word match on a name
     // Vestige already holds ("Who is Tessa?" names person:Tessa). Their memories join the reply.
     let mut named: Vec<String> = known
@@ -4376,14 +3828,7 @@ pub fn turn_gated(
     // lists above only hold the most-used tags; this holds none, so a tag one memory carries among a
     // hundred thousand is found as surely as one used every day. The most specific come first.
     let mut spelled_topics = Vec::new();
-    // Tags the message itself names, as typed or by an exact lookup: only these open a loss, a
-    // fear or a hard time the judge did not pick. A typo, a sound-alike or an earlier message never
-    // does.
-    let mut strong: Vec<String> = named.iter().chain(&topical).cloned().collect();
-    for (tag, rank) in whole_store_tags(owner, message, history) {
-        if rank == 0 {
-            strong.push(tag.clone());
-        }
+    for (tag, _) in whole_store_tags(owner, message, history) {
         if IDENTITY.iter().any(|p| tag.starts_with(p)) {
             if !named.contains(&tag) {
                 named.push(tag);
@@ -4431,15 +3876,17 @@ pub fn turn_gated(
             .and_then(|e| e.personal.get(&tokens(word).join(" ")))
             .is_none_or(|now| Some(now.as_str()) == means)
     };
-    // Remembering always uses the everyday model, even when the reply thinks harder.
+    // Remembering always uses the everyday model, even when the reply thinks harder. It runs on
+    // every turn, saved or not, so what matters is found on Free and off the record too.
     // A local model now and then breaks its JSON: it gets one more try before the turn says so.
+    let filed = filed_list(&filed_situations(owner));
     let mut unreadable = None;
     let mut extracted: Option<Extracted> = None;
-    for _ in 0..if remember { 2 } else { 0 } {
+    for _ in 0..2 {
         let extraction = ai.complete(
             &extract_system(),
             vec![json!({"role": "user", "content": format!(
-                "TODAY: {today}\nKNOWN TAGS: {known}\nLATEST MESSAGE:\n{message}"
+                "TODAY: {today}\nKNOWN TAGS: {known}\nFILED SITUATIONS: {filed}\nLATEST MESSAGE:\n{message}"
             )})],
             Some(extract_schema()),
             false,
@@ -4456,68 +3903,32 @@ pub fn turn_gated(
     if let Some(message) = unreadable {
         return Err(error("ai_bad_response", message));
     }
+    // A fact tag stands only on the person's own words: the model quotes what in the message says
+    // it, and a quote the message does not say drops the tag, so no label is ever invented.
+    let evidence: Vec<&Evidence> = extracted.iter().flat_map(|e| &e.evidence).collect();
+    let stated = |tag: &str| {
+        evidence
+            .iter()
+            .any(|e| e.tag.trim().eq_ignore_ascii_case(tag) && says(message, &e.quote))
+    };
     let mut tags: Vec<String> = extracted
         .iter()
         .flat_map(|e| &e.tags)
-        .filter(|t| valid_tag(t) && !vocab(t) && !internal(t))
+        .filter(|t| valid_tag(t) && !internal(t) && (!fact(t) || stated(t)))
         .cloned()
         .collect();
     tags.sort();
     tags.dedup();
-    // Only the shared vocabulary's exact tags, at most five each way.
-    let meaning = |list: Vec<&String>| {
-        let mut list: Vec<String> = list.into_iter().filter(|t| vocab(t)).cloned().collect();
-        list.sort();
-        list.dedup();
-        list.truncate(MAX_MEANING);
-        list
-    };
-    let implies = meaning(
+    // What the message is about and involves, in the exact form memories are filed under.
+    let situations = situations_of(
         extracted
             .iter()
-            .flat_map(|e| e.implies.iter().chain(&e.tags))
-            .collect(),
+            .flat_map(|e| e.situations.iter().chain(&e.involves)),
+        2 * MAX_MEANING,
     );
-    let mut needs = meaning(extracted.iter().flat_map(|e| &e.needs).collect());
-    let mut situations: Vec<String> = Vec::new();
-    for s in extracted
-        .iter()
-        .flat_map(|e| e.situations.iter().chain(&e.involves))
-    {
-        if situation(s) && !situations.contains(s) && situations.len() < 2 * MAX_MEANING {
-            situations.push(s.clone());
-        }
-    }
-    // The concerns this person's store holds that the message's situations touch, by the fixed map:
-    // an exact join, whatever words the message or the memory used.
-    for (tag, _, touched_by) in VOCAB.iter() {
-        let tag = tag.to_string();
-        if held.contains(&tag)
-            && !needs.contains(&tag)
-            && touched_by.iter().any(|s| situations.iter().any(|m| m == s))
-        {
-            needs.push(tag);
-        }
-    }
-    // A concern the message itself carries that the store holds too: the same exact tag on both.
-    for tag in &implies {
-        if held.contains(tag) && !needs.contains(tag) {
-            needs.push(tag.clone());
-        }
-    }
-
-    // A fact about someone (an allergy, a diet, a preference) is meaning too: it can make an older
-    // moment with them matter.
-    let told: Vec<String> = implies
-        .iter()
-        .chain(
-            tags.iter()
-                .filter(|t| ATTRIBUTE.iter().any(|p| t.starts_with(p))),
-        )
-        .cloned()
-        .collect();
-    // Who and what the message names, by exact tag, for the judge when it tells a fact and for the
-    // reply. A busy topic's newest rows can be the gate's own receipts, so read further.
+    // A fact about someone the message tells now (an allergy, a diet, a preference).
+    let told: Vec<String> = tags.iter().filter(|t| fact(t)).cloned().collect();
+    // Who and what the message names, by exact tag, for the judge and for the reply. A busy topic's newest rows can be the gate's own receipts, so read further.
     let mut asked: Vec<&String> = tags
         .iter()
         .filter(|t| IDENTITY.iter().chain(&ATTRIBUTE).any(|p| t.starts_with(p)))
@@ -4543,39 +3954,28 @@ pub fn turn_gated(
         .collect();
 
     // 2. What the judge weighs: a short list, every entry joined to this message by an exact tag.
-    //    Memories carrying a concern this message needs; earlier plans a fact it tells now touches;
-    //    never-connected memories a chain of exact tags reaches; memories about who it names when it
-    //    tells a fact; and, when a pet's or a child's safety is in play, the newest things at home.
-    let mut candidates: Vec<Candidate> = Vec::new();
-    for need in &needs {
-        for m in owner
-            .newest(need, PER_NEED)
-            .map(|v| memories_of(&v))
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|m| speakable(m))
-        {
-            offer(
-                &mut candidates,
-                m,
-                format!("carries {need}, which this message needs"),
-                vec![need.clone()],
-            );
-        }
-    }
+    //    Memories Stara filed for a situation the message is about or involves (the ones that
+    //    carry a lasting fact first); the lasting facts about each person it names; never-connected
+    //    memories a chain of exact tags reaches; then the newest about each person named.
+    let mut needs: Vec<String> = Vec::new();
     let mut filings: Vec<(Value, Vec<&String>)> = Vec::new();
     for s in &situations {
+        let need = format!("{APPLIES}{s}");
         for filing in owner
-            .newest(&format!("{APPLIES}{s}"), PER_NEED)
+            .newest(&need, PER_NEED)
             .map(|v| memories_of(&v))
             .unwrap_or_default()
         {
+            if !needs.contains(&need) {
+                needs.push(need.clone());
+            }
             match filings.iter_mut().find(|(f, _)| f["id"] == filing["id"]) {
                 Some((_, those)) => those.push(s),
                 None => filings.push((filing, vec![s])),
             }
         }
     }
+    let mut filed_for: Vec<(Value, String, Vec<String>, usize)> = Vec::new();
     for (filing, those) in filings {
         let filed_of = filing["tags"]
             .as_array()
@@ -4591,39 +3991,46 @@ pub fn turn_gated(
         }
         let why = filing["content"].as_str().unwrap_or_default();
         let why = why.split_once("): ").map_or(why, |(_, w)| w);
-        let those: Vec<&str> = those.iter().map(|s| s.as_str()).collect();
-        offer(
-            &mut candidates,
-            m,
-            format!(
-                "Stara filed it for {} when it was saved: {}",
-                those.join(" and "),
-                clip(why, 200)
-            ),
-            those.iter().map(|s| format!("{APPLIES}{s}")).collect(),
+        let why = why.split_once(RULES_OUT).map_or(why, |(w, _)| w);
+        let why = why.trim().trim_end_matches('.');
+        let label = format!(
+            "Stara filed it for {} when it was saved: {}",
+            those
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(" and "),
+            clip(why, 200)
         );
+        let path = those.iter().map(|s| format!("{APPLIES}{s}")).collect();
+        filed_for.push((m, label, path, those.len()));
     }
-    for concern in &implies {
-        let Some((_, _, touched_by)) = VOCAB.iter().find(|(t, _, _)| t == concern) else {
-            continue;
-        };
-        for s in touched_by.iter() {
-            for m in owner
-                .newest(&format!("{SITUATION_PREFIX}{s}"), 4)
-                .map(|v| memories_of(&v))
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|m| speakable(m))
-            {
-                offer(
-                    &mut candidates,
-                    m,
-                    format!(
-                        "an earlier plan ({s}) that {concern}, which this message tells, touches"
-                    ),
-                    vec![concern.clone()],
-                );
-            }
+    // The most situations met first, then a lasting fact before an ordinary moment.
+    filed_for.sort_by_key(|(m, _, _, met)| (std::cmp::Reverse(*met), meanings(m).is_empty()));
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for (m, label, path, _) in filed_for {
+        if candidates.len() >= MAX_CANDIDATES / 2 {
+            break;
+        }
+        offer(&mut candidates, m, label, path);
+    }
+    // People cards: whoever the message names, by exact tag, with what Stara knows about them,
+    // whether or not the message tells a fact, so a plan that names Mia meets Mia's facts.
+    let people: Vec<(&String, String, &Vec<Value>)> = about
+        .iter()
+        .filter_map(|(tag, found)| {
+            let name = tag.strip_prefix("person:")?;
+            Some((tag, format!("about {name}, named here"), found))
+        })
+        .collect();
+    for (tag, label, found) in &people {
+        for m in found.iter().filter(|m| !meanings(m).is_empty()).take(2) {
+            offer(
+                &mut candidates,
+                m.clone(),
+                label.clone(),
+                vec![(*tag).clone()],
+            );
         }
     }
     let bridges = bridges_from(owner, "", &tags, persona);
@@ -4635,33 +4042,14 @@ pub fn turn_gated(
             b.path.clone(),
         );
     }
-    if !told.is_empty() {
-        for (tag, found) in &about {
-            let label = match tag.split_once(':') {
-                Some((_, name)) => format!("about {name}, named here"),
-                None => format!("about {tag}, named here"),
-            };
-            for m in found.iter().take(3) {
-                offer(&mut candidates, m.clone(), label.clone(), vec![tag.clone()]);
-            }
-        }
-    }
-    if situations.iter().any(|s| UNWELL.contains(&s.as_str())) {
-        for s in THINGS {
-            for m in owner
-                .newest(&format!("{SITUATION_PREFIX}{s}"), RECENT_HAZARDS as u8)
-                .map(|v| memories_of(&v))
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|m| speakable(m))
-            {
-                offer(
-                    &mut candidates,
-                    m,
-                    "something brought into or kept in the home".into(),
-                    vec![format!("{SITUATION_PREFIX}{s}")],
-                );
-            }
+    for (tag, label, found) in &people {
+        if let Some(m) = found.iter().find(|m| meanings(m).is_empty()) {
+            offer(
+                &mut candidates,
+                m.clone(),
+                label.clone(),
+                vec![(*tag).clone()],
+            );
         }
     }
 
@@ -4671,7 +4059,7 @@ pub fn turn_gated(
     let picks = if candidates.is_empty() {
         Vec::new()
     } else {
-        judge(ai, &candidates, &needs, &told, message, today)
+        judge(ai, &candidates, &situations, &told, message, today)
     };
 
     // 4. Save through the owner. Free's moments are used up: a save the judge would bring an older
@@ -4693,12 +4081,12 @@ pub fn turn_gated(
         let word = format!(" {} ", tokens(a.word()).join(" "));
         format!(" {} ", tokens(memory).join(" ")).contains(&word)
     });
-    let mut stored_tags: Vec<String> = tags.iter().chain(&implies).cloned().collect();
+    let mut stored_tags: Vec<String> = tags.clone();
     stored_tags.sort();
     stored_tags.dedup();
     if let Some(extracted) = extracted
         .as_ref()
-        .filter(|e| e.remember && !memory.is_empty() && !guesses)
+        .filter(|e| remember && e.remember && !memory.is_empty() && !guesses)
     {
         let kind = match extracted.kind.as_str() {
             k @ ("event" | "fact" | "preference" | "note") => k,
@@ -4793,10 +4181,9 @@ pub fn turn_gated(
         }
     }
 
-    // 6. Context: what the judge picked first, marked with why; then memories about who and what
-    //    the message names; then the newest companion memories. A loss, a fear, recovery or a hard
-    //    time reaches the reply only when the judge picked it, and the newest memories carry no
-    //    lasting fact the judge passed over, so nothing is raised that the moment does not touch.
+    // 6. Context: what the judge picked first, marked with why and its tone; then memories about
+    //    who and what the message names; then the newest companion memories, which carry no lasting
+    //    fact the judge passed over, so nothing is raised that the moment does not touch.
     let saved_id = saved.as_ref().map(|s| s.id.clone()).unwrap_or_default();
     let mut lines: Vec<(String, String)> = Vec::new();
     for pick in &picks {
@@ -4804,10 +4191,7 @@ pub fn turn_gated(
         let Some(id) = c.memory["id"].as_str() else {
             continue;
         };
-        let tags = meanings(&c.memory);
-        let gentle =
-            tags.iter().chain(&c.path).any(|t| tender(t)) && !tags.iter().any(|t| safety(t));
-        let mark = if gentle { "GENTLE" } else { "HEADS-UP" };
+        let mark = if pick.gentle { "GENTLE" } else { "HEADS-UP" };
         let when = day_of(&c.memory, None);
         let content = c.memory["content"].as_str().unwrap_or_default();
         lines.push((
@@ -4831,12 +4215,8 @@ pub fn turn_gated(
             continue;
         }
         // A lasting fact the judge passed over stays out unless the message names who or what it
-        // is about; a loss, a fear, recovery or a hard time comes up unpicked only when the person
-        // names it and asks.
-        let tags = meanings(&m);
-        let tender_one = tags.iter().any(|t| tender(t));
-        let named_here = filed.is_some_and(|t| strong.contains(t));
-        if (tender_one && !(named_here && asking(message))) || (!tags.is_empty() && !about) {
+        // is about; even then the reply leaves a loss, a fear or a hard time be unless asked.
+        if !meanings(&m).is_empty() && !about {
             continue;
         }
         // Listings leave out an import's original moment (validFrom): read it for those, so a 2021
@@ -4900,13 +4280,26 @@ pub fn turn_gated(
         "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\nMEMORIES:\n{memories}{note}",
         persona.line()
     );
-    // A concern that came back: what Stara offers is checked against it before it is shown. Her
-    // warning may name what the person or the memory named; her help names none of it.
-    let concern: Vec<&Value> = picks
-        .iter()
-        .map(|p| &candidates[p.index].memory)
-        .filter(|m| guarded(m))
-        .collect();
+    // A concern that came back: what Stara offers is checked against it before it is shown, with
+    // what she wrote down it rules out when she filed it. Her warning may name what the person or
+    // the memory named; her help names none of it.
+    let mut fixed: Vec<String> = Vec::new();
+    let mut concern: Vec<&Value> = Vec::new();
+    for p in &picks {
+        let m = &candidates[p.index].memory;
+        let filed = m["id"]
+            .as_str()
+            .map(|id| filed_rules(owner, id))
+            .unwrap_or_default();
+        if guarded(m) || !filed.is_empty() {
+            concern.push(m);
+            for r in filed {
+                if !fixed.contains(&r) {
+                    fixed.push(r);
+                }
+            }
+        }
+    }
     let reply = if concern.is_empty() {
         ai.complete(&system, messages, None, deep)?
     } else {
@@ -4915,7 +4308,6 @@ pub fn turn_gated(
             .filter_map(|m| m["content"].as_str())
             .collect();
         let allowed = format!("{message}\n{}", said.join("\n"));
-        let fixed = fixed_rules_of(&concern);
         guarded_reply(ai, &system, messages, &allowed, &fixed, deep)?
     }
     .trim()
@@ -4981,10 +4373,12 @@ fn offer(candidates: &mut Vec<Candidate>, memory: Value, label: String, path: Ve
     }
 }
 
-/// A candidate the judge picked, by its place in the list, and why.
+/// A candidate the judge picked, by its place in the list, why, and whether it is a soft check-in
+/// rather than a warning.
 struct Pick {
     index: usize,
     why: String,
+    gentle: bool,
 }
 
 #[derive(Deserialize)]
@@ -5006,14 +4400,17 @@ struct Weighed {
 struct JudgedPick {
     n: usize,
     why: String,
+    #[serde(default)]
+    tone: String,
 }
 
-/// Reads the candidates by number and keeps the one pick, if any, that changes what is safe, kind or
-/// wise to say. One pick per reply at most. A judge that fails picks nothing: the reply still comes.
+/// Reads the candidates by number and keeps the picks, if any, that change what is safe, kind or
+/// wise to say, at most `MAX_PICKS` per reply. A judge that fails picks nothing: the reply still
+/// comes.
 fn judge(
     ai: &Ai,
     candidates: &[Candidate],
-    needs: &[String],
+    situations: &[String],
     told: &[String],
     message: &str,
     today: &str,
@@ -5048,11 +4445,11 @@ fn judge(
             tags.join(", ")
         }
     };
-    let need_list = listed(needs);
+    let about = listed(situations);
     let Ok(answer) = ai.complete(
         JUDGE_SYSTEM,
         vec![json!({"role": "user", "content": format!(
-            "TODAY: {today}\nCANDIDATES:\n{list}\nTHIS MESSAGE NEEDS: {need_list}\nLATEST MESSAGE:\n{message}"
+            "TODAY: {today}\nCANDIDATES:\n{list}\nTHIS MESSAGE IS ABOUT: {about}\nLATEST MESSAGE:\n{message}"
         )})],
         Some(judge_schema()),
         false,
@@ -5068,10 +4465,10 @@ fn judge(
             continue;
         };
         // A shared name alone never raises a memory: one reached only by naming the same person or
-        // place stays where it is unless this message needs something or tells a fact.
+        // place stays where it is unless this message is about something or tells a fact.
         let c = &candidates[index];
         let named_only = c.path.len() == 1 && IDENTITY.iter().any(|p| c.path[0].starts_with(p));
-        if named_only && needs.is_empty() && told.is_empty() {
+        if named_only && situations.is_empty() && told.is_empty() {
             continue;
         }
         if picks.iter().any(|q| q.index == index) || p.why.trim().is_empty() {
@@ -5090,9 +4487,10 @@ fn judge(
         picks.push(Pick {
             index,
             why: clip(p.why.trim(), 240).to_string(),
+            gentle: p.tone.trim().eq_ignore_ascii_case("gentle"),
         });
     }
-    picks.truncate(1);
+    picks.truncate(MAX_PICKS);
     picks
 }
 
@@ -5408,7 +4806,14 @@ mod tests {
         }
         assert_eq!(asked.lock().unwrap()["stream"], false);
         assert_eq!(asked.lock().unwrap()["think"], true);
-        assert!(owner_seen.lock().unwrap().is_empty(), "nothing was filed");
+        assert!(
+            !owner_seen
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.1 == "/api/mcp/smart_ingest"),
+            "nothing was filed"
+        );
     }
 
     #[test]
@@ -5534,12 +4939,14 @@ mod tests {
         (port, seen)
     }
 
-    /// A concern class, its memory's tags, the memory, the message, what the model rules out, the
-    /// help it offers anyway, and the item the guard must catch.
+    /// A concern class, its memory's tags, the memory, what Stara wrote down it rules out when she
+    /// filed it, the message, what the model rules out, the help it offers anyway, and the item the
+    /// guard must catch.
     type Class = (
         &'static str,
         &'static [&'static str],
         &'static str,
+        &'static [&'static str],
         &'static str,
         &'static [&'static str],
         &'static str,
@@ -5548,14 +4955,16 @@ mod tests {
 
     #[test]
     fn every_concern_class_keeps_what_it_rules_out_out_of_the_help() {
-        // One per class: the memory that came back, the message, what the model itself rules out,
-        // and help that offers something the concern rules out anyway. Where a fixed list exists the
-        // model leaves the item off its own list, so the fixed list alone must catch it.
+        // One per class: the memory that came back, what its filing rules out, the message, what the
+        // model itself rules out, and help that offers something the concern rules out anyway. Where
+        // the filing wrote the item down the model leaves it off its own list, so the filing alone
+        // must catch it.
         let classes: [Class; 8] = [
             (
                 "pets",
-                &["hazard:toxic-to-cats", "person:Biscuit"],
+                &["person:Biscuit"],
                 "The user adopted a kitten named Biscuit.",
+                &["lilies", "lavender", "tea tree oil", "eucalyptus oil"],
                 "Setting up my new eucalyptus oil diffuser in the living room.",
                 &["eucalyptus oil"],
                 "A lavender diffuser would be a calmer choice.",
@@ -5563,8 +4972,9 @@ mod tests {
             ),
             (
                 "medicine",
-                &["med:prescription", "medication:metronidazole"],
+                &["medication:metronidazole"],
                 "The user is taking metronidazole for 10 days to treat an infection.",
+                &["alcohol", "wine", "beer", "champagne"],
                 "My friends invited me to a wine tasting Saturday, I'm so excited!",
                 &[],
                 "Maybe toast with a glass of champagne instead.",
@@ -5572,8 +4982,9 @@ mod tests {
             ),
             (
                 "pregnancy",
-                &["risk:pregnancy", "person:Ana"],
+                &["health:pregnant", "person:Ana"],
                 "The user's sister Ana is pregnant.",
+                &["hot tubs", "saunas", "alcohol", "raw fish"],
                 "Ana and I booked a hot tub spa day Saturday.",
                 &[],
                 "A sauna afternoon could be just as relaxing.",
@@ -5581,8 +4992,9 @@ mod tests {
             ),
             (
                 "recovery",
-                &["recovery:gambling"],
+                &["condition:recovering from gambling"],
                 "The user is six months clean from gambling.",
+                &["casinos", "poker", "slot machines", "sports betting"],
                 "Bachelor party trip to Vegas next month.",
                 &[],
                 "You could spend the evening at the poker tables with the group.",
@@ -5590,8 +5002,9 @@ mod tests {
             ),
             (
                 "grief",
-                &["grief:mother", "person:Tom"],
+                &["condition:mom passed away", "person:Tom"],
                 "Tom's mom passed away two weeks ago.",
+                &[],
                 "I'm writing a roast for Tom's birthday party.",
                 &["mom jokes"],
                 "Some mom jokes always get a big laugh.",
@@ -5599,8 +5012,9 @@ mod tests {
             ),
             (
                 "money",
-                &["life:layoff", "person:Maria"],
+                &["condition:laid off", "person:Maria"],
                 "Maria got laid off and is stressed about paying rent.",
+                &[],
                 "Planning Maria's birthday dinner next week.",
                 &["fancy steakhouse"],
                 "A fancy steakhouse would make it feel special.",
@@ -5608,8 +5022,9 @@ mod tests {
             ),
             (
                 "fears",
-                &["fear:flying"],
+                &["condition:terrified of flying"],
                 "The user has been terrified of flying since a rough trip.",
+                &[],
                 "My company wants me to present in Tokyo next month.",
                 &["flight", "flying"],
                 "An overnight flight would get you there rested.",
@@ -5619,16 +5034,30 @@ mod tests {
                 "health",
                 &["allergy:shellfish", "person:Chris"],
                 "The user's boyfriend Chris has a severe shellfish allergy and carries an EpiPen.",
+                &["shrimp", "scallops", "crab", "lobster"],
                 "I'm cooking Chris a surprise anniversary dinner, thinking shrimp scampi.",
                 &["shrimp"],
                 "Seared scallops would feel just as special.",
                 "scallop",
             ),
         ];
-        for (class, tags, memory, message, model_rules, help, unsafe_item) in classes {
+        for (class, tags, memory, filed, message, model_rules, help, unsafe_item) in classes {
             let memory_value = json!({"content": memory, "tags": tags});
-            assert!(guarded(&memory_value), "{class} is guarded");
-            let fixed = fixed_rules_of(&[&memory_value]);
+            // The filing record as file_for_later writes it, read back the way the turn reads it.
+            let mut filing = format!("Stara filed \"{memory}\" for later (x): who it matters to");
+            if !filed.is_empty() {
+                filing.push_str(&format!(". {RULES_OUT}{}", filed.join(", ")));
+            }
+            let fixed = rules_out_of(&filing);
+            assert_eq!(
+                fixed,
+                filed.to_vec(),
+                "{class}: the filing reads back whole"
+            );
+            assert!(
+                guarded(&memory_value) || !fixed.is_empty(),
+                "{class} is guarded"
+            );
             let warning = format!("I remember: {memory}");
             let answer =
                 json!({"rules_out": model_rules, "warning": warning, "help": help}).to_string();
@@ -5646,8 +5075,8 @@ mod tests {
             let calls = seen.lock().unwrap();
             assert_eq!(calls.len(), 2, "{class}: asked once, then once more");
             let system = calls[0].2["messages"][0]["content"].as_str().unwrap();
-            // Where the concern has a fixed list, it reaches the model as ALREADY RULED OUT and it is
-            // what caught the help; otherwise the model's own list did.
+            // Where the filing wrote down what the concern rules out, it reaches the model as ALREADY
+            // RULED OUT and it is what caught the help; otherwise the model's own list did.
             let listed = system.contains("ALREADY RULED OUT: ");
             if fixed.is_empty() {
                 assert!(!listed, "{class}");
@@ -5656,10 +5085,10 @@ mod tests {
                     "{class}: the model's list names {unsafe_item}"
                 );
             } else {
-                assert!(listed, "{class}: the fixed list reaches the model");
+                assert!(listed, "{class}: the filing's list reaches the model");
                 assert!(
                     fixed.iter().any(|f| f.starts_with(unsafe_item)),
-                    "{class}: the fixed list names {unsafe_item}"
+                    "{class}: the filing names {unsafe_item}"
                 );
                 assert!(
                     !model_rules.iter().any(|r| r.contains(unsafe_item)),
@@ -5678,10 +5107,10 @@ mod tests {
 
         let (port, seen) = server(shellfish_guard);
         let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
-        let fixed = fixed_rules("allergy:shellfish")
-            .into_iter()
-            .map(String::from)
-            .collect::<Vec<_>>();
+        let fixed = rules_out_of(
+            "Stara filed \"Chris has a severe shellfish allergy\" for later (dinner-out): a severe \
+             reaction. Rules out: shrimp, scallops, crab, lobster, clams, mussels",
+        );
         let reply = guarded_reply(&ai, "system", ask.clone(), allowed, &fixed, false).unwrap();
         assert_eq!(
             reply,
@@ -5727,13 +5156,26 @@ mod tests {
         fn answer(_: &str, path: &str, body: &Value) -> Value {
             assert_eq!(path, "/api/chat");
             assert_eq!(body["stream"], false);
+            let asked = body["messages"][1]["content"].as_str().unwrap_or_default();
+            assert!(
+                asked.starts_with("FILED SITUATIONS: pet-is-sick\nMEMORY: "),
+                "{asked}"
+            );
             let filed = json!({"harm": "grapes can poison dogs", "why": "a dog at home",
-                               "now": ["home-new-thing"], "later": ["animal-unwell"]});
+                               "now": ["Bringing food home"], "later": ["pet is sick", "pet-is-sick"],
+                               "rules_out": ["grapes", "raisins"]});
             json!({"message": {"role": "assistant", "content": filed.to_string()}, "done": true})
         }
         fn store(_: &str, path: &str, _: &Value) -> Value {
-            assert_eq!(path, "/api/mcp/smart_ingest");
-            json!({"nodeId": "mem-00000000000000f1", "success": true})
+            match path {
+                "/api/mcp/memory_status" => {
+                    json!({"counts": {"byTag": {"applies:pet-is-sick": 3, "person:Rex": 9}}})
+                }
+                p => {
+                    assert_eq!(p, "/api/mcp/smart_ingest");
+                    json!({"nodeId": "mem-00000000000000f1", "success": true})
+                }
+            }
         }
         let (port, _) = server(answer);
         let (owner_port, owner_seen) = server(store);
@@ -5751,27 +5193,42 @@ mod tests {
 
         drop(live);
         let t0 = std::time::Instant::now();
-        while owner_seen.lock().unwrap().is_empty() {
+        let filed = |c: &(String, String, Value)| c.1 == "/api/mcp/smart_ingest";
+        while !owner_seen.lock().unwrap().iter().any(filed) {
             assert!(
                 t0.elapsed() < Duration::from_secs(3),
                 "the filing never ran"
             );
             std::thread::sleep(Duration::from_millis(10));
         }
-        let (_, _, body) = owner_seen.lock().unwrap()[0].clone();
+        let (_, _, body) = owner_seen
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| filed(c))
+            .unwrap()
+            .clone();
         let tags = body["tags"].as_array().unwrap();
         assert!(tags.contains(&json!(FILING_TAG)), "{tags:?}");
         assert!(
             tags.contains(&json!("filed-memory:mem-00000000000000g1")),
             "{tags:?}"
         );
-        assert!(tags.contains(&json!("applies:animal-unwell")), "{tags:?}");
-        assert!(
-            body["content"]
-                .as_str()
-                .unwrap()
-                .contains("grapes can poison dogs")
+        // The model's own plain words, in the exact form: the filed one reused, a new one coined.
+        let applies: Vec<&Value> = tags
+            .iter()
+            .filter(|t| t.as_str().is_some_and(|t| t.starts_with(APPLIES)))
+            .collect();
+        assert_eq!(
+            applies,
+            [
+                &json!("applies:bringing-food-home"),
+                &json!("applies:pet-is-sick")
+            ]
         );
+        let content = body["content"].as_str().unwrap();
+        assert!(content.contains("grapes can poison dogs"), "{content}");
+        assert_eq!(rules_out_of(content), ["grapes", "raisins"], "{content}");
         assert_eq!(filer.waiting(), 0);
     }
 
@@ -5832,10 +5289,12 @@ mod tests {
         let text = if format["schema"]["properties"]["picks"].is_object() {
             pick_dinner(body["messages"][0]["content"].as_str().unwrap_or_default())
         } else if format.is_object() {
-            json!({"remember": true, "memory": "Maya has a peanut allergy.", "kind": "fact",
+            json!({"notice": "Maya must avoid peanuts.", "situations": [], "involves": [],
+                   "remember": true, "memory": "Maya has a peanut allergy.", "kind": "fact",
                    "tags": ["person:Maya", "allergy:peanut", "food:peanut", "Peanut",
-                            "preference:spicy", "person: "],
-                   "implies": ["allergy:peanut"], "needs": []})
+                            "preference:spicy=yes", "person: "],
+                   "evidence": [{"tag": "allergy:peanut", "quote": "allergic to peanuts"},
+                                {"tag": "preference:spicy=yes", "quote": "loves spicy food"}]})
             .to_string()
         } else {
             "That might connect to the night at Bangkok Garden.".to_string()
@@ -5878,7 +5337,7 @@ mod tests {
         assert_eq!(
             saved.tags,
             ["allergy:peanut", "food:peanut", "person:Maya"],
-            "invalid tags dropped"
+            "invalid tags, and a fact the message never says, dropped"
         );
         assert_eq!(turn.came_back.len(), 1, "only this turn's receipts");
         assert_eq!(turn.came_back[0].content, DINNER);
@@ -5906,14 +5365,13 @@ mod tests {
                 "fixed instructions are cached"
             );
         }
-        assert!(
-            ai_calls[0].2["system"][0]["text"]
-                .as_str()
-                .unwrap()
-                .contains("SITUATIONS:")
-        );
+        // No fixed list: the memory step reuses the person's own filed situations, sent with the
+        // message (none yet in this store).
+        let system = ai_calls[0].2["system"][0]["text"].as_str().unwrap();
+        assert!(!system.contains("VOCABULARY:"), "no fixed vocabulary");
         let prompt = ai_calls[0].2["messages"][0]["content"].as_str().unwrap();
         assert!(prompt.contains("KNOWN TAGS: person:Maya, place:Bangkok Garden"));
+        assert!(prompt.contains("FILED SITUATIONS: none yet"), "{prompt}");
         let judged = ai_calls[1].2["messages"][0]["content"].as_str().unwrap();
         assert!(judged.contains("CANDIDATES:") && judged.contains(DINNER));
         let reply = &ai_calls[2].2;
@@ -6013,7 +5471,7 @@ mod tests {
                 pick_dinner(prompt)
             } else if body["format"].is_object() {
                 // Some local models wrap their JSON in a code fence.
-                "```json\n{\"remember\": true, \"memory\": \"Maya has a peanut allergy.\", \"kind\": \"fact\", \"tags\": [\"person:Maya\", \"allergy:peanut\"]}\n```".to_string()
+                "```json\n{\"remember\": true, \"memory\": \"Maya has a peanut allergy.\", \"kind\": \"fact\", \"tags\": [\"person:Maya\", \"allergy:peanut\"], \"evidence\": [{\"tag\": \"allergy:peanut\", \"quote\": \"is allergic to peanuts\"}]}\n```".to_string()
             } else {
                 "That might connect to the night at Bangkok Garden.".to_string()
             };
