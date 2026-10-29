@@ -21,6 +21,15 @@
  let working=$state(false);
  let error=$state('');
  let bringing=$state(false);
+ // Vestige Companion is for adults; someone under 18 is shown where to find support instead.
+ let under18=$state(false);
+ // Whether health details may be saved, chosen with the first thing to remember; null until chosen.
+ let health=$state<boolean|null>(null);
+ /** Starting confirms the person is 18 or older; kept in Rust, which checks it on every turn. */
+ async function adult(next:()=>void){
+  try{await owner.setPrefs({adult:true});}catch{/* Talk asks again if it didn't keep */}
+  next();
+ }
  let panel:HTMLElement|undefined=$state();
  const total=4;
  const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -47,6 +56,7 @@
  }
  function begin(chooseOther=false){
   savePersona({user:name,onboarded:true});
+  if(health!==null)void owner.setPrefs({health}).catch(()=>{});
   emit('goto',{tab:'talk'});
   const first=remember.trim();
   if(chooseOther){
@@ -78,7 +88,16 @@
 
  {#key `${step}:${unlocking}:${bringing}`}
   <div class="screen">
-   {#if step===0&&unlocking}
+   {#if step===0&&under18}
+    <p class="eyebrow">✦ WELCOME</p>
+    {@render headline('Vestige Companion is for adults.')}
+    <p>It’s made for people 18 and older, so it can’t be used here.</p>
+    <p>If you need someone to talk to, you can reach a person any time, free and confidential: call or text 988 in the US, or find a helpline wherever you are.</p>
+    <div class="row">
+     <button class="primary" data-first onclick={()=>void owner.helpOpen('world').catch(()=>{})}>Find a helpline near you</button>
+     <button class="ghost" onclick={()=>under18=false}>Back</button>
+    </div>
+   {:else if step===0&&unlocking}
     <Pro compact onDone={()=>{unlocking=false;void go(1);}}/>
    {:else if step===0}
     <p class="eyebrow">✦ WELCOME</p>
@@ -91,16 +110,16 @@
      <li><i></i>Every AI you use can share this one memory.</li>
     </ol>
     <div class="choices">
-     <button class="choice" data-first onclick={()=>void go(1)}>
+     <button class="choice" data-first onclick={()=>void adult(()=>void go(1))}>
       <b>Start Free</b>
       <span>Experience memory that reconsiders. No card needed.</span>
      </button>
-     <button class="choice pro" onclick={()=>unlocking=true}>
+     <button class="choice pro" onclick={()=>void adult(()=>unlocking=true)}>
       <b>Unlock Salience Pro <em>$20/month</em></b>
       <span>Grow your universe without the Free limits.</span>
      </button>
     </div>
-    <p class="fine">Your memories. Your choices.</p>
+    <p class="fine">Your memories. Your choices. Vestige Companion is for adults: by starting, you confirm you’re 18 or older. Companion chatbots may not be suitable for some minors. <button class="ghost" onclick={()=>under18=true}>I’m under 18</button></p>
 
    {:else if step===1}
     <p class="eyebrow">✦ MEET YOUR COMPANION</p>
@@ -112,6 +131,11 @@
      <input id="ob-name" data-first bind:value={name} oninput={feel} maxlength="40" autocomplete="given-name" placeholder="Your name (optional)"/>
      <label for="ob-remember">Is there anything you’d like me to remember about you? <span>Optional</span></label>
      <textarea id="ob-remember" bind:value={remember} oninput={feel} rows="3" maxlength="1000" placeholder="For example: My sister Maya is allergic to peanuts."></textarea>
+     <p class="ask">Can I remember health details, like allergies, medicines, conditions or a pregnancy, for you and the people you care about? They stay in your Vestige on this Mac, and they’re how I can warn you later.</p>
+     <div class="row" role="group" aria-label="Health details">
+      <button type="button" class="ghost" class:picked={health===true} aria-pressed={health===true} onclick={()=>health=true}>Yes, remember them</button>
+      <button type="button" class="ghost" class:picked={health===false} aria-pressed={health===false} onclick={()=>health=false}>No, leave them out</button>
+     </div>
      <div class="row">
       <button class="primary" type="submit">Continue</button>
       <button class="ghost" type="button" onclick={()=>void go(0)}>Back</button>
@@ -258,6 +282,8 @@
  .ready b{color:#fff}
  .dot{width:7px;height:7px;border-radius:50%;background:#6ff3d6;box-shadow:0 0 10px #6ff3d6}
  .err{color:#ff9b8a}
+ .ask{font-size:14px;color:#e4dff5;margin-top:8px}
+ .ghost.picked{color:#fff;text-decoration-color:#fff;text-shadow:0 0 12px #b48cffcc}
  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
  @media (max-width:900px){.welcome,.welcome::before{width:100%}.welcome{padding:64px 22px 40px}.path{left:22px}}
  @media (prefers-reduced-motion:reduce){.screen,.w,.stars i,.path li.on i{animation:none}}

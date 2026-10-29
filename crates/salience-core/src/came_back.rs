@@ -1,18 +1,9 @@
 //! "✦ Came back": the RSB moment surfaced outside any one AI. Whichever agent
 //! saved the trigger, a new Backfill receipt in the user's store becomes one
-//! notification naming the raised memory and what made it matter.
+//! notification. It never carries a memory's words: an allergy, a loss or a
+//! diagnosis has no place on a lock screen, so the moment itself opens in the app.
 use serde_json::Value;
 use std::collections::HashSet;
-
-const MAX_LINE: usize = 110;
-
-fn clip(s: &str) -> String {
-    let s = s.trim();
-    match s.char_indices().nth(MAX_LINE) {
-        Some((i, _)) => format!("{}…", &s[..i]),
-        None => s.to_string(),
-    }
-}
 
 /// Receipt ids in a `backfill` `receipts` listing.
 pub fn receipt_ids(rows: &[Value]) -> HashSet<String> {
@@ -42,14 +33,11 @@ pub fn fresh<'a>(seen: &HashSet<String>, rows: &'a [Value]) -> Vec<&'a Value> {
     fresh
 }
 
-/// Title and body for one raise; contents come from the owner, ids if missing.
-pub fn note(row: &Value, memory: Option<&str>, trigger: Option<&str>) -> (String, String) {
-    let id = |key: &str| row[key].as_str().unwrap_or_default().to_string();
-    let memory = memory.map(clip).unwrap_or_else(|| id("memory_id"));
-    let trigger = trigger.map(clip).unwrap_or_else(|| id("trigger_id"));
+/// Title and body for one raise, the same words every time: what happened, never what it was about.
+pub fn note() -> (String, String) {
     (
-        "✦ Came back".to_string(),
-        format!("{memory}\nBecause: {trigger}"),
+        "✦ Something came back".to_string(),
+        "A memory matters again. Open Vestige Companion to see which one, and why.".to_string(),
     )
 }
 
@@ -90,25 +78,10 @@ mod tests {
     }
 
     #[test]
-    fn the_note_names_the_memory_and_what_made_it_matter() {
-        let rows = rows();
-        let (title, body) = note(
-            &rows[1],
-            Some("Dinner with Maya at Bangkok Garden; she felt off after."),
-            Some("Maya has a peanut allergy."),
-        );
-        assert_eq!(title, "✦ Came back");
-        assert_eq!(
-            body,
-            "Dinner with Maya at Bangkok Garden; she felt off after.\nBecause: Maya has a peanut allergy."
-        );
-        let (_, fallback) = note(&rows[1], None, None);
-        assert_eq!(
-            fallback,
-            "mem-0000000000000001\nBecause: mem-000000000000000d"
-        );
-        let long = "x".repeat(300);
-        let (_, clipped) = note(&rows[1], Some(&long), Some("y"));
-        assert!(clipped.starts_with(&format!("{}…", "x".repeat(110))));
+    fn the_note_never_carries_what_a_memory_says() {
+        let (title, body) = note();
+        assert_eq!(title, "✦ Something came back");
+        assert!(body.starts_with("A memory matters again."));
+        assert!(!body.contains("mem-") && !body.contains("Because"));
     }
 }

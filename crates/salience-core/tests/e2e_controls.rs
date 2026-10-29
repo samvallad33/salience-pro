@@ -129,6 +129,70 @@ fn undo_restores_the_exact_earlier_stability_with_its_own_receipt() {
 }
 
 #[test]
+fn a_wrong_label_comes_off_and_no_longer_finds_the_memory() {
+    let v = Vestige::start("untag");
+    let tags: Vec<String> = [
+        "person:Priya",
+        "food:oysters",
+        "allergy:shellfish",
+        "companion",
+    ]
+    .iter()
+    .map(|t| t.to_string())
+    .collect();
+    let saved = v
+        .owner
+        .ingest(
+            "The user is taking Priya to an oyster bar on Friday.",
+            "event",
+            &tags,
+        )
+        .unwrap();
+    let old = saved["nodeId"].as_str().unwrap().to_string();
+    let fixed = v.owner.untag(&old, "allergy:shellfish").unwrap();
+    let new_id = fixed["nodeId"].as_str().unwrap().to_string();
+    assert_ne!(new_id, old, "the corrected memory is a successor");
+    let memory = v.owner.memory(&new_id).unwrap();
+    assert_eq!(
+        memory["content"],
+        "The user is taking Priya to an oyster bar on Friday."
+    );
+    let kept: Vec<&str> = memory["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t.as_str())
+        .collect();
+    assert!(!kept.contains(&"allergy:shellfish"), "{kept:?}");
+    assert!(
+        kept.contains(&"person:Priya") && kept.contains(&"food:oysters"),
+        "{kept:?}"
+    );
+    let ids = |tag: &str| -> Vec<String> {
+        v.owner.newest(tag, 10).unwrap()["memories"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| m["id"].as_str().map(str::to_string))
+            .collect()
+    };
+    assert!(
+        ids("allergy:shellfish").is_empty(),
+        "the wrong label finds nothing"
+    );
+    assert_eq!(
+        ids("person:Priya"),
+        std::slice::from_ref(&new_id),
+        "only the corrected memory"
+    );
+    assert!(
+        v.owner.untag(&new_id, "allergy:shellfish").is_err(),
+        "a label it no longer carries"
+    );
+}
+
+#[test]
 fn a_correction_keeps_people_and_places_and_gets_a_new_id() {
     let v = Vestige::start("correct");
     let (dinner, _) = raised(&v);

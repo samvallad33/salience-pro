@@ -44,7 +44,8 @@ export const owner = Object.freeze({
   // One word from the AI answering now: whether its address, model and key work. Nothing is saved.
   // The app's own settings on this Mac (notifications), and its version.
   prefs:async()=>{try{return await invoke<Prefs>('prefs_get');}catch(error){throw coded(error);}},
-  setPrefs:async(notify:boolean)=>{try{return await invoke<Prefs>('prefs_set',{request:{notify}});}catch(error){throw coded(error);}},
+  // Only the choices given change; the rest stay. Health details and the age check are enforced in Rust.
+  setPrefs:async(changes:{notify?:boolean;health?:boolean;adult?:boolean})=>{try{return await invoke<Prefs>('prefs_set',{request:changes});}catch(error){throw coded(error);}},
   aiTest:async()=>{try{return await invoke<AiTest>('ai_test');}catch(error){throw coded(error);}},
   // Every AI on this Mac can write into the same Vestige.
   agents:()=>ownerCall<AgentLink[]>('agents_status'),
@@ -63,6 +64,8 @@ export const owner = Object.freeze({
   // the log; an undo restores the exact earlier stability with its own receipt.
   correct:async(id:string,content:string)=>{try{return await invoke<Corrected>('memory_correct',{request:{id,content}});}catch(error){throw message_(error);}},
   undo:(receiptId:string)=>ownerCall<Record<string,unknown>>('rsb_undo',receiptId),
+  // One wrong label off a memory: saved again without it (a new id); the old version stays in the log.
+  untag:async(id:string,tag:string)=>{try{return await invoke<{nodeId:string}>('memory_untag',{request:{id,tag}});}catch(error){throw message_(error);}},
   // Bring your memories home: the chosen AI proposes memories from passages read on this Mac,
   // then the kept ones are saved oldest first with their original moments.
   // What the person talks about most across the whole store, and one topic's newest memories. Read-only.
@@ -79,6 +82,8 @@ export const owner = Object.freeze({
   proCheckout:async()=>{try{return await invoke<boolean>('pro_checkout');}catch(error){throw coded(error);}},
   // Polar's customer portal (the Pro key and the subscription) or the support email, fixed at build time.
   proOpen:async(which:'portal'|'support')=>{try{return await invoke<boolean>('pro_open',{request:{which}});}catch(error){throw coded(error);}},
+  // Where to reach a person now: the 988 Lifeline's chat (US) or a helpline anywhere. Fixed in Rust.
+  helpOpen:async(which:'988'|'world')=>{try{return await invoke<boolean>('help_open',{request:{which}});}catch(error){throw coded(error);}},
 });
 const message_=message;
 /** The error's words plus its code, so a Free limit reads differently from a failure. */
@@ -96,18 +101,21 @@ export type ImportSaved={saved:number;kept:number;failed:{key:string;reason:stri
 export type ChatLine = {role:'user'|'assistant';text:string};
 /** One memory the judge picked and RSB raised: why it matters now, and the exact tags joining it (a needed tag, a name, or a GhostLink chain). Chats saved before the judge carry neither. */
 export type CameBack = {memory_id:string;content:string;shared_entity:string;reason:string;why?:string;path?:string[];old_score:number|null;new_score:number|null;receipt_id:string|null};
-export type Turn = {model:string;reply:string;saved:{id:string;memory:string;tags:string[]}|null;save_error:string|null;came_back:CameBack[];needs?:string[];used:string[];held?:{memory:string;kind:string;tags:string[];atMs:number}|null;save_skipped?:string|null;
+export type Turn = {model:string;reply:string;saved:{id:string;memory:string;tags:string[]}|null;save_error:string|null;came_back:CameBack[];needs?:string[];used:string[];held?:{memory:string;kind:string;tags:string[];atMs:number;situations?:string[];limit?:string}|null;save_skipped?:string|null;
  /** What Stara asked before guessing: a word of the person's own, or a name that sounds like one she knows. */
  asked?:{Word:string}|{Name:[string,string]}|null;
  /** A word the person just taught her: "gg means good game". */
- learned?:string|null};
+ learned?:string|null;
+ /** The risk the message showed, when Stara put support first: nothing was saved or brought back. */
+ crisis?:string|null};
 export type ProviderKind='anthropic'|'ollama'|'open_ai';
 export type Corrected={nodeId:string;supersedes:string;receiptId:string;newContentPreview?:string};
 export type Seal={memoryId:string;receiptId:string|null;chainValid:boolean;framesVerified:number;segmentsVerified:number;sealedSegmentsVerified:number;gateAllowed:boolean;locallyVerified:boolean;payloadDigest:string};
 export type AgentLink={id:string;name:string;config:string;installed:boolean;connected:boolean;entry:unknown;how:string;note:string};
 export type LocalAi={running:boolean;models:string[]};
 export type AiTest={model:string;reply:string;ms:number};
-export type Prefs={notify:boolean;version:string};
+/** health: null until the person answers whether health details may be saved. adult: they confirmed 18+. */
+export type Prefs={notify:boolean;health:boolean|null;adult:boolean;version:string};
 export type ModelPull={model:string;status:string;completed:number;total:number;done:boolean;error:string|null};
 export type OwnerStatus = {connected:boolean;ai:boolean;name?:string|null;provider?:{kind:ProviderKind;model:string;url:string;hasKey:boolean}|null;health:{status:string;version:string;totalMemories:number;averageRetention:number}|null;error:{code:string;message:string}|null;port:number;dashboard:string;store:string;install:string};
 export type OwnerMemory = {id:string;content:string;nodeType:string;tags:string[];createdAt:string;validFrom?:string|null;retentionStrength:number;source?:string|null;reviewCount?:number;retrievalStrength?:number};

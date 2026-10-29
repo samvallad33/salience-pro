@@ -130,15 +130,7 @@ fn watch_receipts(app: tauri::AppHandle, owner: Owner, prefs: std::path::PathBuf
                         .unwrap_or(false);
                 if let (Some(before), true) = (&seen, away) {
                     for row in came_back::fresh(before, &rows) {
-                        let content = |key: &str| {
-                            row[key]
-                                .as_str()
-                                .and_then(|id| owner.memory(id).ok())
-                                .and_then(|m| m["content"].as_str().map(str::to_string))
-                        };
-                        let (memory, trigger) = (content("memory_id"), content("trigger_id"));
-                        let (title, body) =
-                            came_back::note(row, memory.as_deref(), trigger.as_deref());
+                        let (title, body) = came_back::note();
                         let shown = app.notification().builder().title(title).body(body).show();
                         eprintln!(
                             "came back: {} shown={:?}",
@@ -293,10 +285,16 @@ pub fn run() {
     let watched = owner.clone();
     let served = found.store.clone();
     std::thread::spawn(move || ensure_dashboard(&starter, cli, served));
-    // The environment wins (development); otherwise the key the user saved. The person's saved
-    // choice of AI, or a free model already on this Mac, is applied in setup below.
+    // In development the environment wins; otherwise the key the user saved. A release build never
+    // reads the AI's address or key from the environment, so a launch with VESTIGE_AI_URL set can't
+    // send the saved Claude key anywhere else. The person's saved choice of AI, or a free model
+    // already on this Mac, is applied in setup below.
     let saved_key = crate::KeyStore::load(&Keychain);
-    let env_ai = salience_core::companion::Ai::from_env();
+    let env_ai = if cfg!(debug_assertions) {
+        salience_core::companion::Ai::from_env()
+    } else {
+        salience_core::companion::Ai::standard()
+    };
     let env_ready = env_ai.ready();
     let ai = if env_ready {
         env_ai
@@ -335,7 +333,11 @@ pub fn run() {
             app.manage(crate::SettingsDir(state_root.clone()));
             app.manage(filer);
             let (polar, checkout) = crate::pro_from_build();
-            let plan = crate::PlanState::new(state_root.clone(), polar, checkout);
+            let mut plan = crate::PlanState::new(state_root.clone(), polar, checkout);
+            // Pro is the license beside its own key in the Keychain, never the license file alone.
+            plan.meter = plan
+                .meter
+                .with_key(|| crate::KeyStore::load_for(&Keychain, crate::PRO_ACCOUNT));
             app.manage(plan.clone());
             std::thread::spawn(move || recheck_pro(plan));
             if !env_ready {

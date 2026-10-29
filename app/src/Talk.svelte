@@ -5,7 +5,7 @@
  // matter, Backfill raises it: the cause glows gold, the old orb swells and flies
  // to What came back, and the reply shows the memories it was built from.
  import {onMount,tick} from 'svelte';
- import {owner,type OwnerStatus,type Turn,type ChatLine,type OwnerMemory,type PlanStatus,type Coded} from './lib/desktop/runtime';
+ import {owner,type OwnerStatus,type Turn,type ChatLine,type OwnerMemory,type PlanStatus,type Coded,type Prefs} from './lib/desktop/runtime';
  import AiChooser from './AiChooser.svelte';
  import * as chats from './lib/chats';
  import {prefs,style} from './lib/prefs.svelte';
@@ -20,7 +20,11 @@
  // reveal: seconds before this reply's words start arriving (not persisted).
  // offRecord: said off the record, so never saved to Vestige and never kept on this Mac either.
  // cameHome: a save held for Pro that came home when Pro unlocked (kept even if Pro later ends).
- type Line={role:'user'|'assistant'|'event';text:string;turn?:Turn;error?:string;reveal?:number;event?:ChatEvent;offRecord?:boolean;cameHome?:boolean};
+ type Line={role:'user'|'assistant'|'event'|'notice';text:string;turn?:Turn;error?:string;reveal?:number;event?:ChatEvent;offRecord?:boolean;cameHome?:boolean};
+ // Who the person is talking to, said at the start of every conversation and again after every three
+ // hours of continued talk (New York's AI companion law asks for both; California asks that it be clear).
+ const AI_NOTICE=$derived(`${persona.companion} is an AI: a computer program, not a person, and can’t feel human emotions.`);
+ const NOTICE_EVERY=3*60*60*1000;
  // Stara speaks first, by the names the person chose in onboarding.
  const OPENER=$derived(`Hi${persona.user?` ${persona.user}`:''}, I'm ${persona.companion}. I remember what matters to you, and when something new makes an old moment matter again, I'll bring it back. Tell me about someone in your life: what did you do together lately?`);
 
@@ -31,11 +35,23 @@
  const left=(used:number,limit:number)=>Math.max(0,limit-used);
  const outOfMessages=$derived(free&&!!plan&&plan.messagesUsed>=plan.messagesLimit);
  const refreshPlan=()=>owner.plan().then(p=>plan=p).catch(()=>{});
+ // The person's own choices, kept and enforced in Rust: they confirmed 18+, and whether health
+ // details may be saved (null until they answer). A host without settings leaves both open.
+ let app=$state<Prefs|null>(null);
+ const ageAsked=$derived(!!app&&!app.adult);
+ let under18=$state(false);
+ const healthAsked=$derived(!!app&&app.adult&&app.health===null);
+ async function choose(changes:{health?:boolean;adult?:boolean}){
+  try{app=await owner.setPrefs(changes);}catch{/* the question stays until it's answered */}
+ }
  // Every conversation, kept on this Mac (lib/chats.ts); `lines` is the one open now.
  const opening=chats.load<Line>();
  const openingLines=opening.chats.find(c=>c.id===opening.current)?.lines??[];
  let library=$state(opening);
  let lines=$state<Line[]>(openingLines);
+ // When the AI notice was last shown in this conversation. A new chat shows it at the top; a chat
+ // carried over from before gets it again with the first message of this session.
+ let noticedAt=$state(openingLines.length?0:Date.now());
  // Lines already in the thread when it opened arrive still; only what happens now arrives in light.
  let born=$state(openingLines.length);
  // The list of your chats, shown in place of the thread.
@@ -119,6 +135,19 @@
     onDock:()=>{litRows=[...litRows,id];burst(to(),'violet','small');}});
   },k*170));
  }
+ // A label the person is taking off a memory they just saved: asked once, then saved again without it.
+ let untagging=$state<{line:number;tag:string}|null>(null);
+ let untagError=$state('');
+ async function untag(i:number,tag:string){
+  const l=lines[i];const t=l?.turn;
+  if(!t?.saved)return;
+  untagError='';
+  try{
+   const fixed=await owner.untag(t.saved.id,tag);
+   t.saved={...t.saved,id:fixed.nodeId,tags:t.saved.tags.filter(x=>x!==tag)};
+   lines=[...lines];untagging=null;keep();
+  }catch(e){untagError=e instanceof Error?e.message:String(e);}
+ }
  // Came-back changes the person undid from the conversation, by receipt.
  let undone=$state<string[]>([]);
  // The orientation's example of something coming back: drawn with Talk's own lines, labelled, never saved.
@@ -137,7 +166,7 @@
  // same reason the words of memories (what came back, what was saved) aren't kept either: only their
  // ids, read again from the store, which honors a suppress. With "Keep my chats" off, nothing is kept.
  function stored(l:Line[]):Line[]{
-  return l.filter(x=>x.role!=='event'&&!x.offRecord).map(({reveal:_,...x})=>x.turn?{...x,turn:{...x.turn,
+  return l.filter(x=>x.role!=='event'&&x.role!=='notice'&&!x.offRecord).map(({reveal:_,...x})=>x.turn?{...x,turn:{...x.turn,
    saved:x.turn.saved?{...x.turn.saved,memory:''}:null,
    came_back:x.turn.came_back.map(c=>({...c,content:''}))}}:x);
  }
@@ -151,7 +180,7 @@
   if(busy)return;
   keep();
   if(chats.said(lines)||!current){const c=chats.blank<Line>();library={current:c.id,chats:[c,...library.chats]};}
-  lines=[];born=0;resetView();showChats=false;
+  lines=[];born=0;noticedAt=Date.now();resetView();showChats=false;
   if(prefs.keepChats)chats.save(library);
   void tick().then(()=>input?.focus());
  }
@@ -162,7 +191,7 @@
   const c=library.chats.find(x=>x.id===id);
   if(!c)return;
   library={...library,current:id};
-  lines=c.lines;born=lines.length;resetView();showChats=false;
+  lines=c.lines;born=lines.length;noticedAt=lines.length?0:Date.now();resetView();showChats=false;
   if(prefs.keepChats)chats.save(library);
   void rehydrate();
   const q=query.trim().toLowerCase();
@@ -212,16 +241,16 @@
   }
  }
 
- /** person:Maya -> Maya, allergy:peanut -> peanut allergy, preference:cuisine=thai -> cuisine: thai */
+ /** person:Maya -> Maya, allergy:peanut -> peanut allergy, preference:sleep=stuffed bunny -> sleep: stuffed bunny,
+  *  health:pregnant -> health: pregnant. A name is itself; anything else says what kind of fact it is. */
+ const NAMES=['person','place','food','service','file','symbol'];
  function pretty(tag:string):string{
-  const [kind,...rest]=tag.split(':');const value=rest.join(':');
+  const i=tag.indexOf(':');if(i<0)return tag.replaceAll('-',' ');
+  const kind=tag.slice(0,i),value=tag.slice(i+1).replaceAll('-',' ');
+  if(NAMES.includes(kind))return value;
   if(kind==='allergy')return `${value} allergy`;
-  if(kind==='preference'){const i=value.indexOf('=');if(i<0)return value;const k=value.slice(0,i),v=value.slice(i+1);return /^(topic|thing|item|other|general)$/i.test(k)?v:`${k}: ${v}`;}
-  if(kind==='diet')return `diet: ${value}`;
-  // The shared vocabulary: hazard:toxic-to-cats -> toxic to cats, grief:father -> loss: father.
-  if(kind==='grief')return `loss: ${value.replaceAll('-',' ')}`;
-  if(['hazard','risk','med','fear','recovery','life','commitment','travel','money','work'].includes(kind))return value.replaceAll('-',' ');
-  return value;
+  if(kind==='preference'){const j=value.indexOf('=');return j<0?value:`${value.slice(0,j)}: ${value.slice(j+1)}`;}
+  return `${kind}: ${value}`;
  }
  /** Errors saved before the key could be pasted in the app said to set an env var; say what works now. */
  const note=(e:string)=>e.includes('ANTHROPIC_API_KEY')?'Paste your Anthropic key above to start talking.':e;
@@ -265,8 +294,9 @@
  async function send(){
   const message=draft.trim();
   if(!message||busy)return;
-  const history:ChatLine[]=[{role:'assistant',text:OPENER},...lines.filter(l=>l.role!=='event'&&!l.error).map(l=>({role:l.role as 'user'|'assistant',text:l.text}))];
+  const history:ChatLine[]=[{role:'assistant',text:OPENER},...lines.filter(l=>(l.role==='user'||l.role==='assistant')&&!l.error).map(l=>({role:l.role as 'user'|'assistant',text:l.text}))];
   const quiet=offRecord;
+  if(Date.now()-noticedAt>=NOTICE_EVERY){lines=[...lines,{role:'notice',text:AI_NOTICE}];noticedAt=Date.now();}
   lines=[...lines,{role:'user',text:message,...(quiet?{offRecord:true}:{})}];draft='';busy=true;keep();
   // This turn writes to its own line, wherever that line sits when the answer comes back.
   const mine=lines[lines.length-1];
@@ -306,6 +336,8 @@
    mine.error=err instanceof Error?err.message:String(err);
    // Free's messages are used: the words wait in the composer for when Pro is on.
    if((err as Coded).code==='free_limit_messages'){draft=message;emit('pro',true);}
+   // The age wasn't confirmed: the words wait while the question is answered.
+   if((err as Coded).code==='age_unconfirmed'){draft=message;app=app?{...app,adult:false}:app;}
    status=await owner.status().catch(()=>status);
   }finally{mind.end(savedId);busy=false;keep();void refreshPlan();await scrollDown();}
  }
@@ -321,6 +353,7 @@
  onMount(()=>{
   void owner.status().then(s=>status=s).catch(()=>{});
   void refreshPlan();
+  void owner.prefs().then(p=>app=p).catch(()=>{});
   void rehydrate();
   // While Vestige or the AI isn't ready, keep looking, so the header and the chooser never go stale.
   const recheck=setInterval(()=>{if(!status?.connected||!status.ai)void owner.status().then(s=>status=s).catch(()=>{});},4000);
@@ -333,7 +366,7 @@
    on('newChat',()=>startChat()),
    // Your chats, from the menu.
    on('chats',()=>{showChats=true;}),
-   on('chatsCleared',()=>{const c=chats.blank<Line>();library={current:c.id,chats:[c]};lines=[];born=0;resetView();}),
+   on('chatsCleared',()=>{const c=chats.blank<Line>();library={current:c.id,chats:[c]};lines=[];born=0;noticedAt=Date.now();resetView();}),
    // The first thing the person asked Stara to remember, from onboarding: said as their first message.
    on('firstWords',text=>{draft=text;void tick().then(()=>void send());}),
    on('offRecord',v=>{offRecord=v;}),
@@ -429,9 +462,12 @@
 
 
  <section class="thread" bind:this={thread} aria-live="polite">
+  <p class="ainotice" role="note">{AI_NOTICE}</p>
   <article class="assistant"><span class="avatar" aria-hidden="true"></span><p>{OPENER}</p></article>
   {#each lines as line, i (i)}
-   {#if line.role==='event'}
+   {#if line.role==='notice'}
+    <p class="ainotice" role="note" data-line={i}>{line.text}</p>
+   {:else if line.role==='event'}
     <p class="event {line.event?.kind??''}" data-line={i}
      onpointerenter={(ev)=>linkTo(line.event?.memoryId,ev.currentTarget,line.event?.kind==='other'?'violet':'gold')} onpointerleave={unlink}>
      <span class="spark" aria-hidden="true">✦</span><span>{line.text}</span>
@@ -442,18 +478,22 @@
     <article class="user" data-line={i} class:old={i<born} class:saved={!!t?.saved} class:personal={!!t?.saved&&isPersonal(t.saved.tags)} class:cause={!!t?.came_back.length} class:linked={!!hoverId&&t?.saved?.id===hoverId}
      onpointerenter={(ev)=>{if(t?.saved)linkTo(t.saved.id,ev.currentTarget.querySelector('.text'),t.came_back.length?'gold':'violet');}} onpointerleave={unlink}>
      <p class="text" class:found={!!found&&line.text.toLowerCase().includes(found)}>{line.text}</p>
-     {#if t?.saved}
+     {#if t?.crisis}
+      <div class="chips"><span class="chip">not saved · your safety comes first</span></div>
+     {:else if t?.saved}
       <div class="chips" aria-label="Remembered">
        {#if t.learned}
         <span class="chip lead">learned</span><span class="chip personal" title={t.learned}>{t.learned}</span>
        {:else}
        <span class="chip lead">remembered</span>
-       {#each t.saved.tags as tag}<span class="chip" class:personal={isPersonal([tag])} title={tag}>{pretty(tag)}</span>{:else}<span class="chip">as a note</span>{/each}
+       {#each t.saved.tags as tag}<span class="chip tagged" class:personal={isPersonal([tag])} title={tag}>{pretty(tag)}<button class="untag" aria-label={`Remove ${pretty(tag)} from this memory`} onclick={()=>{untagging={line:i,tag};untagError='';}}>×</button></span>{:else}<span class="chip">as a note</span>{/each}
        {/if}
       </div>
      {:else if t?.held}
-      <!-- Free's moments are used: this could bring an older memory back, so it waits, whole, for Pro. -->
-      <div class="chips"><button class="chip held" onclick={()=>emit('pro',true)} title={t.held.memory}>{line.cameHome?'✦ came home with Pro':'✦ waiting for Pro · could bring something back'}</button></div>
+      <!-- Free can't keep it now (moments or memories used): it waits, whole, for Pro. -->
+      <div class="chips"><button class="chip held" onclick={()=>emit('pro',true)} title={t.held.memory}>{line.cameHome?'✦ came home with Pro':t.held.limit==='memories'?'✦ kept for Pro · Free holds 25 memories':'✦ waiting for Pro · could bring something back'}</button></div>
+     {:else if t?.save_skipped==='health_off'}
+      <div class="chips"><span class="chip">not saved · health details are off{app?.health===null?' until you choose':''}</span></div>
      {:else if t?.save_skipped}
       <div class="chips"><button class="chip" onclick={()=>emit('pro',true)}>not saved · Free holds 25 memories</button></div>
      {:else if t?.save_error}
@@ -466,6 +506,12 @@
      {:else if t}
       <div class="chips"><span class="chip">nothing to remember</span></div>
      {/if}
+     {#if untagging?.line===i && t?.saved}
+      <p class="note ask" role="group" aria-label="Remove a label">Take “{pretty(untagging.tag)}” off this memory? {persona.companion} saves it again without that label; the old version stays in your log.
+       <button class="textlink" onclick={()=>{if(untagging)void untag(i,untagging.tag);}}>remove it</button>
+       <button class="textlink" onclick={()=>{untagging=null;untagError='';}}>keep it</button></p>
+      {#if untagError}<p class="note" role="alert">{untagError}</p>{/if}
+     {/if}
      {#if line.error}<p class="note" role="alert">{note(line.error)}</p>{/if}
     </article>
    {:else}
@@ -473,6 +519,15 @@
      <span class="avatar" aria-hidden="true"></span>
      <div class="said">
       <p class:found={!!found&&line.text.toLowerCase().includes(found)}>{#if line.reveal!=null && !still}{#each words(line.text) as w}<span class="w" style:--d={`${(line.reveal??0)+w.d}s`}>{w.w}</span>{/each}{:else}{plain(line.text)}{/if}</p>
+      {#if line.turn?.crisis}
+       <div class="help" role="note" aria-label="Where to reach a person now">
+        <p class="hlead">{line.turn.crisis==='someone-else'?'You can reach people who help with this, for them and for you, any time, free and confidential:':'You don’t have to carry this alone. You can talk to someone now, any time, free and confidential:'}</p>
+        <p>Call or text <b>988</b>, or <button class="textlink" onclick={()=>void owner.helpOpen('988').catch(()=>{})}>chat with 988</button> <span class="where">US</span></p>
+        <p>Text <b>HOME</b> to <b>741741</b> <span class="where">US</span></p>
+        <p>Anywhere else: <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>find a helpline near you</button></p>
+        <p class="urgent">In danger right now? Call 911 or your local emergency number.</p>
+       </div>
+      {/if}
       {#if line.turn?.came_back.length}
        <!-- Backfill raised older memories for this turn: one small light, not a card per memory. -->
        {@const cb=line.turn.came_back}
@@ -493,6 +548,7 @@
             <p class="cl-why">{c.why}</p>
             {#if c.path&&c.path.length===1&&c.path[0].startsWith('applies:')}<p class="cl-why">Stara filed it for this kind of moment when it was saved.</p>
             {:else if c.path&&c.path.length>1}<p class="cl-why">Joined by {c.path.map(p=>p.includes(':')&&!p.includes(' ')?pretty(p):`“${p}”`).join(' → ')}, never connected before.</p>
+            {:else if c.path&&c.path.length===1&&c.path[0].startsWith('person:')}<p class="cl-why">It’s about {pretty(c.path[0])}, who you named.</p>
             {:else if c.path&&c.path.length===1}<p class="cl-why">Both carry {pretty(c.path[0])}.</p>{/if}
             <p class="cl-why">Something worth checking, not proof that one caused the other.</p>
            {:else}
@@ -589,6 +645,23 @@
   </div>
  {/if}
 
+ {#if ageAsked}
+  <div class="offrecord ask" role="group" aria-label="Your age">
+   {#if under18}
+    <span aria-hidden="true">◌</span> Vestige Companion is made for adults, so {persona.companion} can’t chat with you here. If you need someone to talk to now, call or text 988 in the US, or <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>find a helpline near you</button>.
+   {:else}
+    <span aria-hidden="true">✦</span> Vestige Companion is for adults 18 and older. Companion chatbots may not be suitable for some minors.
+    <button class="textlink" onclick={()=>void choose({adult:true})}>I’m 18 or older</button>
+    <button class="textlink" onclick={()=>under18=true}>I’m under 18</button>
+   {/if}
+  </div>
+ {:else if healthAsked}
+  <div class="offrecord ask" role="group" aria-label="Health details">
+   <span aria-hidden="true">✦</span> Can {persona.companion} remember health details, like allergies, medicines, conditions or a pregnancy, for you and the people you care about? They stay in your Vestige on this Mac, and they’re how {persona.companion} can warn you later.
+   <button class="textlink" onclick={()=>void choose({health:true})}>Yes, remember them</button>
+   <button class="textlink" onclick={()=>void choose({health:false})}>No, leave them out</button>
+  </div>
+ {/if}
  {#if outOfMessages}
   <p class="offrecord limit" role="status"><span aria-hidden="true">✦</span> You’ve used your {plan?.messagesLimit??50} free messages. Everything you’ve saved stays yours.
    <button class="textlink gold" onclick={()=>emit('pro',true)}>Unlock Salience Pro</button></p>
@@ -601,8 +674,9 @@
   <textarea bind:this={input} bind:value={draft} onkeydown={onKey} rows="2" placeholder="Say anything. Vestige remembers what matters." aria-label="Message"
    onfocus={()=>{focused=true;mind.engine?.setTyping(true);heat=Math.max(heat,0.14);warm();}}
    onblur={()=>{focused=false;mind.engine?.setTyping(false);warm();}}></textarea>
-  <button type="submit" disabled={busy||!draft.trim()||outOfMessages}>Send <span aria-hidden="true">↵</span></button>
+  <button type="submit" disabled={busy||!draft.trim()||outOfMessages||ageAsked}>Send <span aria-hidden="true">↵</span></button>
  </form>
+ <p class="helpline">Need to talk to someone now? Call or text 988 in the US · <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>helplines everywhere</button></p>
 </main>
 
 <style>
@@ -714,6 +788,12 @@
  .chip.personal{color:#e6dbff;text-shadow:0 0 10px #b48cff99}
  .chip.warn{color:#ff9b8a;text-transform:none;letter-spacing:0}
  .chip.held{cursor:pointer;color:#ffe7b0;text-shadow:0 0 10px #ffc95a88}
+ /* A label can come off: a small × that shows when the label is pointed at or focused. */
+ .untag{all:unset;cursor:pointer;margin-left:5px;color:#8f84b8;opacity:0;transition:opacity .15s,color .15s}
+ .chip.tagged:hover .untag,.untag:focus-visible{opacity:1}
+ .untag:hover,.untag:focus-visible{color:#fff}
+ .note.ask{color:#e6dcff}
+ .note.ask .textlink{margin-left:8px}
  button.chip:hover{color:#fff}
  .note{margin:4px 16px 0 0;color:#ffb3a6;font-size:12.5px;text-align:right}
 
@@ -767,11 +847,25 @@
  .peek .x{margin-left:auto;text-decoration:none;font-size:16px}
  .peek>.pdot{animation:none;cursor:default}
 
+ /* Who you are talking to: a quiet line at the top of every conversation and every three hours. */
+ .ainotice{align-self:stretch;margin:0;font-size:12px;color:#a9a5c2;text-align:center;letter-spacing:.01em}
+ /* Where to reach a person now: plain lines under a support-first reply, never a box. */
+ .help{display:grid;gap:3px;margin-top:6px;padding-left:12px;border-left:1px solid #9fe6d6aa;color:#e6f7f2;font-size:13.5px}
+ .help p{margin:0;font-size:13.5px;line-height:1.5;color:#e6f7f2}
+ .help b{color:#fff}
+ .help .hlead{color:#c9f2e8}
+ .help .where{font:10px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:#8fbfb3}
+ .help .urgent{color:#ffd9d2}
+ .helpline{margin:2px 0 0;font-size:11.5px;color:#8f89ad}
+ .helpline .textlink{font-size:11.5px}
+
  /* Notices are sentences, not boxes. */
  .offrecord{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px;color:#c9c2e6;font-size:12.5px}
  .offrecord>span{color:#b48cff}
  .offrecord .textlink{margin-left:auto}
  .offrecord.limit{color:#ffe7b0}
+ .offrecord.ask{color:#e6dcff;line-height:1.5}
+ .offrecord.ask .textlink{margin-left:0}
  .offrecord.limit>span{color:#ffd98a;text-shadow:0 0 10px #ffc95a}
 
  /* Where you write: a line of light that warms as you type, a sheen running along it. */

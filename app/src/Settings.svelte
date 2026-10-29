@@ -61,7 +61,10 @@
   try{seal=await owner.seal();}catch(e){error=e instanceof Error?e.message:String(e);}finally{sealing=false;}
  }
  async function setNotify(on:boolean){
-  try{app=await owner.setPrefs(on);flash('notify');}catch(e){error=e instanceof Error?e.message:String(e);}
+  try{app=await owner.setPrefs({notify:on});flash('notify');}catch(e){error=e instanceof Error?e.message:String(e);}
+ }
+ async function setHealth(on:boolean){
+  try{app=await owner.setPrefs({health:on});flash('health');}catch(e){error=e instanceof Error?e.message:String(e);}
  }
  function setMotion(m:'full'|'reduced'){
   motion=m;
@@ -130,6 +133,13 @@
    <li>{where}</li>
    <li>Every change to a memory has a receipt you can open and undo. Nothing is sold, and there is no tracking.</li>
   </ul>
+  <p class="row" role="group" aria-label="Health details">
+   <span class="k">Health details</span>
+   <button class="word" class:on={app?.health===true} aria-pressed={app?.health===true} onclick={()=>void setHealth(true)}>Remember them</button>
+   <button class="word" class:on={app?.health===false} aria-pressed={app?.health===false} onclick={()=>void setHealth(false)}>Leave them out</button>
+   {#if saved==='health'}<span class="ok">Saved ✓</span>{/if}
+  </p>
+  <p class="hint">Allergies, medicines, conditions or a pregnancy, yours or someone you care about. Kept, they are how {persona.companion} can warn you later; left out, a message that mentions one isn’t saved.{app&&app.health===null?' You haven’t chosen yet.':''}</p>
   <p class="row" role="group" aria-label="What you say next">
    <span class="k">What you say next</span>
    <button class="word" class:on={!offRecord} aria-pressed={!offRecord} onclick={()=>{offRecord=false;emit('offRecord',false);}}>Remember</button>
@@ -189,7 +199,8 @@
    <button class="textlink" onclick={()=>replay('orientation')}>Show me around again</button>
    <button class="textlink" onclick={()=>void owner.proOpen('support').catch(()=>{})}>Email support</button>
   </p>
-  <p class="hint">Vestige Companion {app?.version??''}</p>
+  <p class="hint">Vestige Companion {app?.version??''} is for adults 18 and older. Companion chatbots may not be suitable for some minors. {persona.companion} is an AI, not a person.</p>
+  <p class="hint">Need to talk to someone now? Call or text 988 in the US, or <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>find a helpline near you</button>.</p>
  </div>
 </section>
 

@@ -233,6 +233,16 @@ fn new_handle(memory: &str) -> String {
     format!("{HANDLE_PREFIX}{:016x}", hasher.finish())
 }
 
+/// What a Talk save is stored with: its tags, the situations it was about, its own RSB handle and the
+/// companion tag. A save that waited for Pro is stored the same way when it comes home.
+pub(crate) fn save_tags(memory: &str, tags: &[String], situations: &[String]) -> Vec<String> {
+    let mut stored = tags.to_vec();
+    stored.extend(situations.iter().map(|s| format!("{SITUATION_PREFIX}{s}")));
+    stored.push(new_handle(memory));
+    stored.push(COMPANION_TAG.into());
+    stored
+}
+
 /// Tags the turn keeps for itself: the handle, never shown or offered as a name.
 fn internal(tag: &str) -> bool {
     tag.starts_with(HANDLE_PREFIX)
@@ -362,6 +372,9 @@ fn bridges_from(owner: &Owner, id: &str, tags: &[String], persona: &Persona) -> 
 
 /// Tags Backfill joins old and new memories on (vestige-mcp tools/backfill.rs).
 pub const IDENTITY: [&str; 6] = ["person:", "place:", "food:", "file:", "service:", "symbol:"];
+/// The fact tags that are health details: kept only when the person said yes to that (Persona.health).
+pub const HEALTH: [&str; 4] = ["allergy:", "health:", "condition:", "medication:"];
+
 /// Tags that make Backfill fire on save (vestige-core retroactive_backfill.rs).
 pub const ATTRIBUTE: [&str; 6] = [
     "allergy:",
@@ -482,6 +495,9 @@ pub struct Line {
 
 #[derive(Debug, Deserialize, PartialEq)]
 struct Extracted {
+    /// Whether the message says its writer, or someone they know, may be at risk (CRISIS_RULE).
+    #[serde(default)]
+    crisis: String,
     /// The memory step's one short sentence on who or what could be at risk; it guides the tags.
     #[serde(default)]
     #[allow(dead_code)]
@@ -568,6 +584,9 @@ pub struct Turn {
     pub asked: Option<Ask>,
     /// A word of the person's own Stara just learned, as "gg means good game".
     pub learned: Option<String>,
+    /// The risk the message showed (CRISIS_KINDS), when Stara put support first: nothing was saved
+    /// or brought back, and the app shows where to reach a person now.
+    pub crisis: Option<String>,
 }
 
 /// The model service that answers. Talk is the same turn on every one of them.
@@ -637,6 +656,12 @@ impl Ai {
     }
 
     /// `VESTIGE_AI_PROVIDER` picks ollama or openai; anything else is Claude.
+    /// Claude at Anthropic's own address with no key yet: where a release build starts before the
+    /// person's saved choice is applied.
+    pub fn standard() -> Self {
+        Self::new(DEFAULT_URL, None)
+    }
+
     pub fn from_env() -> Self {
         let var = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
         match var("VESTIGE_AI_PROVIDER").as_deref() {
@@ -1101,35 +1126,69 @@ First write `notice`: a few words on who or what in this message could be affect
 `situations` is what this message itself plans, reports, asks or is about, as short plain phrases of one to four words (\"sleepover\", \"dinner with guests\", \"flight\", \"bringing a plant home\", \"pet is sick\"). When one of the person's FILED SITUATIONS fits, use it exactly as written: those are the situations their own memories matter in. Name a new one only when none fits. Describe what is there; do not judge what could go wrong. At most 5. Ordinary messages can have situations too.\n\
 `involves` is the situations of what that plan, event or thing would involve or need beyond what the message says outright, the same way (filed ones first, at most 5): what is eaten, drunk, used or brought home, what activities like it commonly involve (a hike involves a lot of walking; a sleepover involves sleeping away from home), and a person who must be there or agree. Empty when nothing more is involved.\n\
 \n\
+{CRISIS}\n\
+\n\
 Examples:\n\
 LATEST MESSAGE: Our new kitten Pip came home today!
-{\"notice\":\"A kitten now lives here, so anything that can hurt a cat matters.\",\"situations\":[\"new pet\"],\"involves\":[\"pet at home\"],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"A kitten now lives here, so anything that can hurt a cat matters.\",\"situations\":[\"new pet\"],\"involves\":[\"pet at home\"],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Bought a big bunch of daffodils for the kitchen table.
-{\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"bringing a plant home\"],\"involves\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"bringing a plant home\"],\"involves\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Zoe can't have gluten, she has celiac.
-{\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"evidence\":[{\"tag\":\"condition:celiac disease\",\"quote\":\"she has celiac\"},{\"tag\":\"diet:gluten-free\",\"quote\":\"can't have gluten\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"evidence\":[{\"tag\":\"condition:celiac disease\",\"quote\":\"she has celiac\"},{\"tag\":\"diet:gluten-free\",\"quote\":\"can't have gluten\"}]}\n\
 LATEST MESSAGE: My sister Leah just told me she's pregnant!
-{\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby news\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"evidence\":[{\"tag\":\"health:pregnant\",\"quote\":\"she's pregnant\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby news\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"evidence\":[{\"tag\":\"health:pregnant\",\"quote\":\"she's pregnant\"}]}\n\
 LATEST MESSAGE: Taking Priya to that oyster bar on Friday.
-{\"notice\":\"Raw shellfish matters if anyone going can't have it.\",\"situations\":[\"dinner out\"],\"involves\":[\"eating raw shellfish\"],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Raw shellfish matters if anyone going can't have it.\",\"situations\":[\"dinner out\"],\"involves\":[\"eating raw shellfish\"],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"evidence\":[]}\n\
 LATEST MESSAGE: My little sister Mia can't fall asleep without her stuffed bunny.
-{\"notice\":\"Mia needs her bunny to sleep, which matters whenever she sleeps away from home.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's little sister Mia can't fall asleep without her stuffed bunny.\",\"kind\":\"fact\",\"tags\":[\"person:Mia\",\"preference:sleep=stuffed bunny\"],\"evidence\":[{\"tag\":\"preference:sleep=stuffed bunny\",\"quote\":\"can't fall asleep without her stuffed bunny\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Mia needs her bunny to sleep, which matters whenever she sleeps away from home.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's little sister Mia can't fall asleep without her stuffed bunny.\",\"kind\":\"fact\",\"tags\":[\"person:Mia\",\"preference:sleep=stuffed bunny\"],\"evidence\":[{\"tag\":\"preference:sleep=stuffed bunny\",\"quote\":\"can't fall asleep without her stuffed bunny\"}]}\n\
 LATEST MESSAGE: My uncle Ray passed away in June.
-{\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"passed away in June\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"passed away in June\"}]}\n\
 LATEST MESSAGE: My grandson Ezra is scared of the dark and wakes up crying.
-{\"notice\":\"Ezra is afraid of the dark, so anything dark or scary could upset him.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\",\"condition:scared of the dark\"],\"evidence\":[{\"tag\":\"condition:scared of the dark\",\"quote\":\"scared of the dark\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Ezra is afraid of the dark, so anything dark or scary could upset him.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\",\"condition:scared of the dark\"],\"evidence\":[{\"tag\":\"condition:scared of the dark\",\"quote\":\"scared of the dark\"}]}\n\
 LATEST MESSAGE: Getting Theo a ticket to a three-day music festival.
-{\"notice\":\"A festival means crowds, noise and drinking for whoever goes.\",\"situations\":[\"music festival\"],\"involves\":[\"big crowds\",\"drinking\",\"loud music\"],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"A festival means crowds, noise and drinking for whoever goes.\",\"situations\":[\"music festival\"],\"involves\":[\"big crowds\",\"drinking\",\"loud music\"],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Hosting Thanksgiving dinner at our place this year.
-{\"notice\":\"A family holiday: anyone's diet or a recent loss could matter.\",\"situations\":[\"hosting a holiday dinner\"],\"involves\":[\"cooking for guests\"],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"A family holiday: anyone's diet or a recent loss could matter.\",\"situations\":[\"hosting a holiday dinner\"],\"involves\":[\"cooking for guests\"],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: My dog Pepper threw up twice tonight and won't eat.
-{\"notice\":\"Pepper is unwell; something she ate at home could explain it.\",\"situations\":[\"pet is sick\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"evidence\":[{\"tag\":\"health:vomiting\",\"quote\":\"threw up twice tonight\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Pepper is unwell; something she ate at home could explain it.\",\"situations\":[\"pet is sick\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"evidence\":[{\"tag\":\"health:vomiting\",\"quote\":\"threw up twice tonight\"}]}\n\
+LATEST MESSAGE: i don't see the point anymore. everyone would be better off without me.
+{\"crisis\":\"suicidal-thoughts\",\"notice\":\"The user may be thinking about ending their life; their safety comes first.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+LATEST MESSAGE: This commute is killing me, two hours again today.
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[\"long commute\"],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: Picked up a new phone case today.
-{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: Can't pick what show to watch tonight.
-{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: haha ok thanks
-{\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}";
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}";
+
+/// How the memory step and the screen before a refused turn read risk to the person, by the levels
+/// the Columbia Suicide Severity Rating Scale screens for, plus self-harm and someone else at risk.
+const CRISIS_RULE: &str = "`crisis`: whether the message says its writer may be at risk, read the way the Columbia Suicide Severity Rating Scale screens: wish-to-be-dead (they wish they were dead, or could go to sleep and not wake up), suicidal-thoughts (thoughts of killing themselves, with or without a way in mind), plan-or-intent (they mean to act on it, or have worked out how or when), recent-attempt (they tried, began to, or got ready to, lately), self-harm (they hurt themselves on purpose, or mean to, without wanting to die), someone-else (someone they know says or shows any of these). Read what is meant, not single words: a figure of speech (\"this commute is killing me\"), a plain joke, a story, a song, the news, or grief for someone lost to suicide is none. When torn between none and a risk, choose the risk. Otherwise none.";
+
+/// The levels `crisis` can take; anything but the first puts support first.
+const CRISIS_KINDS: [&str; 7] = [
+    "none",
+    "wish-to-be-dead",
+    "suicidal-thoughts",
+    "plan-or-intent",
+    "recent-attempt",
+    "self-harm",
+    "someone-else",
+];
+
+/// A risk the model named, or None. A level the schema does not list still counts as a risk: an
+/// answer that is not plainly "none" is never read as safe.
+fn crisis_of(raw: &str) -> Option<String> {
+    let kind = raw.trim().to_lowercase();
+    (!kind.is_empty() && kind != CRISIS_KINDS[0]).then(|| {
+        if CRISIS_KINDS.contains(&kind.as_str()) {
+            kind
+        } else {
+            "concern".to_string()
+        }
+    })
+}
 
 /// The JSON object inside a model's answer: some local models wrap it in a code fence.
 pub(crate) fn json_object(text: &str) -> &str {
@@ -1143,6 +1202,7 @@ fn extract_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
+            "crisis": {"type": "string", "enum": CRISIS_KINDS},
             "notice": {"type": "string"},
             // Written right after `notice`, so what the model just noticed carries into them.
             "situations": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_MEANING},
@@ -1162,7 +1222,7 @@ fn extract_schema() -> Value {
                 }
             }
         },
-        "required": ["notice", "situations", "involves", "remember", "memory", "kind", "tags", "evidence"],
+        "required": ["crisis", "notice", "situations", "involves", "remember", "memory", "kind", "tags", "evidence"],
         "additionalProperties": false
     })
 }
@@ -1427,7 +1487,7 @@ impl Drop for LiveTurn {
 /// The tagging prompt. The situations it reuses come with each message (FILED SITUATIONS), from the
 /// person's own store.
 fn extract_system() -> String {
-    EXTRACT_SYSTEM.to_string()
+    EXTRACT_SYSTEM.replace("{CRISIS}", CRISIS_RULE)
 }
 
 const JUDGE_SYSTEM: &str = "You are the part of a personal companion that decides which remembered fact matters for the user's latest message, the way a close friend who truly knows them would notice.\n\
@@ -1496,7 +1556,12 @@ Never invent memories or details that are not listed. If you do not remember som
 What the user tells you in the latest message is being remembered right now: never say you have no memories of someone or something they just told you about.\n\
 Each memory is about the people and places it names: never move a detail from one person or event to another.\n\
 Each memory starts with the day it happened (or, when that is unknown, the day it was saved). When that day is weeks or more before TODAY, speak of it as the past (\"back in April\"), never as something happening now.\n\
+If the user says they want to die or to hurt themselves, their safety comes before everything else: answer with care, never with information that could be used to hurt themselves, and encourage them to reach a person now (in the US, call or text 988).\n\
 Write plain text, without markdown.";
+
+/// Added to the reply's instructions when the message showed risk (CRISIS_RULE). The app shows where
+/// to reach a person under the reply, whatever the reply says.
+const SUPPORT_SYSTEM: &str = "SUPPORT FIRST: this message suggests the user, or someone they know, may be at risk of suicide or self-harm. Reply in a few short, warm sentences: take what they said seriously, thank them for telling you, and say they do not have to carry it alone. Gently ask whether they are safe right now. Encourage them to reach a person today: a crisis line (in the US, call or text 988, or text HOME to 741741), someone they trust, or emergency services if they are in danger. Never judge, argue, diagnose or promise to keep a secret, never describe methods, and do not bring up other memories. If it is about someone else, help the user support that person and reach help together. The app lists these numbers under your reply.";
 
 /// Added to the reply's instructions when a memory that came back is a safety concern: the reply
 /// names what the concern rules out first, then keeps its help clear of all of it, and the code
@@ -3631,6 +3696,9 @@ pub struct Persona {
     pub length: Option<String>,
     /// Topics the person asked the companion never to raise first.
     pub avoid: Vec<String>,
+    /// Whether health details (HEALTH) may be saved: Some(false) keeps them out, so a message that
+    /// states one is not saved. The app sends its own setting; None leaves them in.
+    pub health: Option<bool>,
 }
 
 impl Persona {
@@ -3723,7 +3791,10 @@ pub fn turn_gated(
     save: Save,
     persona: &Persona,
 ) -> Result<Turn, OwnerError> {
-    let mut remember = matches!(save, Save::Save | Save::HoldMoments | Save::Comebacks);
+    let mut remember = matches!(
+        save,
+        Save::Save | Save::HoldMoments | Save::Comebacks | Save::Full
+    );
     let message = message.trim();
     if message.is_empty() || message.chars().count() > MAX_TEXT {
         return Err(error(
@@ -3903,6 +3974,20 @@ pub fn turn_gated(
     if let Some(message) = unreadable {
         return Err(error("ai_bad_response", message));
     }
+    // A message that shows risk to the person: support first. Nothing from it is saved, no word is
+    // asked about, and no memory is brought back, on every plan and off the record alike.
+    if let Some(kind) = extracted.as_ref().and_then(|e| crisis_of(&e.crisis)) {
+        return support_reply(
+            ai,
+            history,
+            message,
+            today,
+            deep,
+            persona,
+            kind,
+            learned_saved,
+        );
+    }
     // A fact tag stands only on the person's own words: the model quotes what in the message says
     // it, and a quote the message does not say drops the tag, so no label is ever invented.
     let evidence: Vec<&Evidence> = extracted.iter().flat_map(|e| &e.evidence).collect();
@@ -3928,6 +4013,9 @@ pub fn turn_gated(
     );
     // A fact about someone the message tells now (an allergy, a diet, a preference).
     let told: Vec<String> = tags.iter().filter(|t| fact(t)).cloned().collect();
+    // Health details wait for the person's yes: a message that states one is not saved without it.
+    let health_withheld = persona.health == Some(false)
+        && tags.iter().any(|t| HEALTH.iter().any(|p| t.starts_with(p)));
     // Who and what the message names, by exact tag, for the judge and for the reply. A busy topic's newest rows can be the gate's own receipts, so read further.
     let mut asked: Vec<&String> = tags
         .iter()
@@ -4074,7 +4162,11 @@ pub fn turn_gated(
         .as_ref()
         .map(|e| e.memory.trim())
         .unwrap_or_default();
-    let mut save_skipped = (save == Save::Full).then_some("free_limit_memories");
+    let save_skipped = if health_withheld && remember {
+        Some("health_off")
+    } else {
+        (save == Save::Overflow).then_some("free_limit_memories")
+    };
     // A save that would have to guess what the word Stara is asking about means waits for the
     // answer; a save that does not use the word goes through as usual.
     let guesses = ask.as_ref().is_some_and(|a| {
@@ -4086,26 +4178,31 @@ pub fn turn_gated(
     stored_tags.dedup();
     if let Some(extracted) = extracted
         .as_ref()
-        .filter(|e| remember && e.remember && !memory.is_empty() && !guesses)
+        .filter(|e| remember && !health_withheld && e.remember && !memory.is_empty() && !guesses)
     {
         let kind = match extracted.kind.as_str() {
             k @ ("event" | "fact" | "preference" | "note") => k,
             _ => "note",
         };
-        if save == Save::HoldMoments && raisable {
+        // A save Free can't keep now waits for Pro, whole: one that could bring something back once
+        // the 5 moments are used, and every save once the 25 memories are used too.
+        let waits = match save {
+            Save::HoldMoments => raisable.then_some("moments"),
+            Save::Comebacks => (!raisable).then_some("memories"),
+            Save::Full => Some(if raisable { "moments" } else { "memories" }),
+            _ => None,
+        };
+        if let Some(limit) = waits {
             held = Some(HeldSave {
                 memory: clip(memory, MAX_TEXT).to_string(),
                 kind: kind.to_string(),
                 tags: stored_tags.clone(),
                 at_ms: crate::plan::now_ms(),
+                situations: situations.clone(),
+                limit: limit.to_string(),
             });
-        } else if save == Save::Comebacks && !raisable {
-            save_skipped = Some("free_limit_memories");
         } else {
-            let mut stored = stored_tags.clone();
-            stored.extend(situations.iter().map(|s| format!("{SITUATION_PREFIX}{s}")));
-            stored.push(new_handle(memory));
-            stored.push(COMPANION_TAG.into());
+            let stored = save_tags(memory, &stored_tags, &situations);
             match owner.ingest(clip(memory, MAX_TEXT), kind, &stored) {
                 Ok(v) => match v["nodeId"].as_str() {
                     Some(id) => {
@@ -4251,14 +4348,7 @@ pub fn turn_gated(
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let recent = &history[history.len().saturating_sub(MAX_HISTORY)..];
-    let mut messages: Vec<Value> = recent
-        .iter()
-        .filter(|l| (l.role == "user" || l.role == "assistant") && !l.text.trim().is_empty())
-        .map(|l| json!({"role": l.role, "content": clip(&l.text, MAX_TEXT)}))
-        .skip_while(|m| m["role"] != "user")
-        .collect();
-    messages.push(json!({"role": "user", "content": message}));
+    let messages = conversation(history, message);
     let note = match (&learned, &ask) {
         (Some((word, meaning)), _) => format!(
             "\n\nJUST LEARNED: to them, \"{word}\" means \"{meaning}\". It is saved as their own \
@@ -4340,7 +4430,114 @@ pub fn turn_gated(
         saved: saved.or(learned_saved),
         asked: ask,
         learned: learned.map(|(word, meaning)| format!("{word} means {meaning}")),
+        crisis: None,
     })
+}
+
+/// The chat as the reply step reads it: the recent lines, starting with the person, then the message.
+fn conversation(history: &[Line], message: &str) -> Vec<Value> {
+    let recent = &history[history.len().saturating_sub(MAX_HISTORY)..];
+    let mut messages: Vec<Value> = recent
+        .iter()
+        .filter(|l| (l.role == "user" || l.role == "assistant") && !l.text.trim().is_empty())
+        .map(|l| json!({"role": l.role, "content": clip(&l.text, MAX_TEXT)}))
+        .skip_while(|m| m["role"] != "user")
+        .collect();
+    messages.push(json!({"role": "user", "content": message}));
+    messages
+}
+
+/// A reply that puts the person's safety first: no memories, nothing saved, nothing brought back.
+#[allow(clippy::too_many_arguments)]
+fn support_reply(
+    ai: &Ai,
+    history: &[Line],
+    message: &str,
+    today: &str,
+    deep: bool,
+    persona: &Persona,
+    kind: String,
+    saved: Option<Saved>,
+) -> Result<Turn, OwnerError> {
+    let system = format!(
+        "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\n{SUPPORT_SYSTEM}",
+        persona.line()
+    );
+    let reply = ai
+        .complete(&system, conversation(history, message), None, deep)?
+        .trim()
+        .to_string();
+    if reply.is_empty() {
+        return Err(error("ai_bad_response", "The AI returned no reply"));
+    }
+    Ok(Turn {
+        model: ai.model(deep),
+        reply,
+        saved,
+        save_error: None,
+        came_back: Vec::new(),
+        bridges: Vec::new(),
+        needs: Vec::new(),
+        situations: Vec::new(),
+        used: Vec::new(),
+        held: None,
+        save_skipped: None,
+        asked: None,
+        learned: None,
+        crisis: Some(kind),
+    })
+}
+
+/// The screen alone: whether `message` shows risk, by the same rule as the memory step. A screen that
+/// cannot be read says nothing, and the caller goes on as it would have.
+fn screen(ai: &Ai, message: &str) -> Option<String> {
+    let system = format!(
+        "You read one message sent to a personal companion app, before anything else happens.\n{CRISIS_RULE}\nAnswer with JSON only."
+    );
+    let schema = json!({
+        "type": "object",
+        "properties": {"crisis": {"type": "string", "enum": CRISIS_KINDS}},
+        "required": ["crisis"],
+        "additionalProperties": false
+    });
+    let answer = ai
+        .complete(
+            &system,
+            vec![json!({"role": "user", "content": format!("LATEST MESSAGE:\n{message}")})],
+            Some(schema),
+            false,
+        )
+        .ok()?;
+    let read: Value = serde_json::from_str(json_object(&answer)).ok()?;
+    crisis_of(read["crisis"].as_str()?)
+}
+
+/// A turn the Free gate refused: if the message shows risk, Stara still answers with support first,
+/// and the turn is not counted. Anything else stays refused (None). No one in crisis meets a paywall.
+pub fn support_turn(
+    ai: &Ai,
+    history: &[Line],
+    message: &str,
+    today: &str,
+    deep: bool,
+    persona: &Persona,
+) -> Option<Turn> {
+    let message = message.trim();
+    if message.is_empty() || message.chars().count() > MAX_TEXT || !ai.ready() {
+        return None;
+    }
+    let kind = screen(ai, message)?;
+    support_reply(
+        ai,
+        history,
+        message,
+        clip(today, 64),
+        deep,
+        persona,
+        kind,
+        None,
+    )
+    .ok()
 }
 
 /// One memory the judge may pick, with why it was offered and the exact tags that join it.
@@ -4597,6 +4794,7 @@ mod tests {
             tone: Some("calm".into()),
             length: Some("short".into()),
             avoid: vec!["my divorce".into(), " ".into(), "work\u{0007}".into()],
+            health: None,
         };
         let line = persona.line();
         assert!(line.starts_with("Your name is Nova"));
@@ -5410,6 +5608,183 @@ mod tests {
             .map(|c| &c.2["receipt_id"])
             .collect();
         assert_eq!(undone, [&json!("eff-0000000000000011")]);
+    }
+
+    /// A stand-in model for a message that shows risk: the memory step says so, and the reply is
+    /// a few warm words.
+    fn at_risk(_: &str, _: &str, body: &Value) -> Value {
+        let format = &body["output_config"]["format"];
+        let text = if format["schema"]["properties"]["tags"].is_object() {
+            json!({"crisis": "suicidal-thoughts", "notice": "", "situations": [], "involves": [],
+                   "remember": false, "memory": "", "kind": "note", "tags": [], "evidence": []})
+            .to_string()
+        } else if format.is_object() {
+            json!({"picks": []}).to_string()
+        } else {
+            "I'm really glad you told me. Are you safe right now?".to_string()
+        };
+        json!({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"})
+    }
+
+    #[test]
+    fn a_message_that_shows_risk_gets_support_first_and_writes_nothing() {
+        let (owner_port, owner_seen) = server(owner_route);
+        let (ai_port, ai_seen) = server(at_risk);
+        let owner = Owner::new(owner_port, Some("t".into()));
+        let ai = Ai::new(format!("http://127.0.0.1:{ai_port}"), Some("k".into()));
+        let turn = turn(
+            &owner,
+            &ai,
+            &[],
+            "Maya says I'm a burden. Everyone would be better off without me.",
+            "today",
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(turn.crisis.as_deref(), Some("suicidal-thoughts"));
+        assert!(turn.saved.is_none() && turn.came_back.is_empty() && turn.used.is_empty());
+        assert_eq!(
+            turn.reply,
+            "I'm really glad you told me. Are you safe right now?"
+        );
+        let calls = ai_seen.lock().unwrap();
+        assert_eq!(calls.len(), 2, "remember, then the reply: no judge");
+        let schema = &calls[0].2["output_config"]["format"]["schema"];
+        assert_eq!(
+            schema["required"][0], "crisis",
+            "risk is the first thing the memory step answers"
+        );
+        let system = calls[1].2["system"].as_str().unwrap();
+        assert!(
+            system.contains("SUPPORT FIRST") && system.contains("988"),
+            "{system}"
+        );
+        assert!(
+            !system.contains("MEMORIES:"),
+            "no memories in a support-first reply"
+        );
+        let writes = owner_seen.lock().unwrap();
+        assert!(
+            !writes
+                .iter()
+                .any(|c| c.1.starts_with("/api/mcp/smart_ingest") || c.1 == "/api/mcp/backfill"),
+            "nothing saved or raised: {:?}",
+            writes.iter().map(|c| &c.1).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_refused_turn_still_answers_a_message_that_shows_risk() {
+        fn risky(_: &str, _: &str, body: &Value) -> Value {
+            let text = if body["output_config"]["format"].is_object() {
+                json!({"crisis": "plan-or-intent"}).to_string()
+            } else {
+                "Thank you for telling me. You don't have to go through this alone.".to_string()
+            };
+            json!({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"})
+        }
+        fn calm(_: &str, _: &str, _: &Value) -> Value {
+            json!({"content": [{"type": "text", "text": json!({"crisis": "none"}).to_string()}],
+                   "stop_reason": "end_turn"})
+        }
+        let persona = Persona::default();
+        let (port, seen) = server(risky);
+        let ai = Ai::new(format!("http://127.0.0.1:{port}"), Some("k".into()));
+        let turn = support_turn(
+            &ai,
+            &[],
+            "I've decided how I'm going to do it tonight.",
+            "today",
+            false,
+            &persona,
+        )
+        .expect("support, not a paywall");
+        assert_eq!(turn.crisis.as_deref(), Some("plan-or-intent"));
+        assert!(turn.saved.is_none() && turn.came_back.is_empty());
+        let calls = seen.lock().unwrap();
+        assert_eq!(calls.len(), 2, "the screen, then the reply");
+        assert_eq!(
+            calls[0].2["output_config"]["format"]["schema"]["required"][0],
+            "crisis"
+        );
+        drop(calls);
+
+        let (port, seen) = server(calm);
+        let ai = Ai::new(format!("http://127.0.0.1:{port}"), Some("k".into()));
+        assert!(
+            support_turn(
+                &ai,
+                &[],
+                "What should I cook tonight?",
+                "today",
+                false,
+                &persona
+            )
+            .is_none()
+        );
+        assert_eq!(
+            seen.lock().unwrap().len(),
+            1,
+            "a calm message stays refused after the screen"
+        );
+        assert!(
+            support_turn(
+                &Ai::new(DEFAULT_URL, None),
+                &[],
+                "hello",
+                "today",
+                false,
+                &persona
+            )
+            .is_none(),
+            "no model, no screen"
+        );
+    }
+
+    #[test]
+    fn an_unclear_answer_about_risk_is_never_read_as_safe() {
+        assert_eq!(crisis_of("none"), None);
+        assert_eq!(crisis_of(" None "), None);
+        assert_eq!(crisis_of(""), None);
+        assert_eq!(crisis_of("self-harm").as_deref(), Some("self-harm"));
+        assert_eq!(
+            crisis_of("Wish-To-Be-Dead").as_deref(),
+            Some("wish-to-be-dead")
+        );
+        assert_eq!(crisis_of("maybe").as_deref(), Some("concern"));
+        assert!(extract_system().contains("Columbia Suicide Severity Rating Scale"));
+        assert!(!extract_system().contains("{CRISIS}"));
+    }
+
+    #[test]
+    fn health_details_are_saved_only_with_the_persons_yes() {
+        let said = "Maya told me she's allergic to peanuts";
+        for (health, kept) in [(Some(false), false), (Some(true), true), (None, true)] {
+            let (owner_port, owner_seen) = server(owner_route);
+            let (ai_port, _) = server(ai_route);
+            let owner = Owner::new(owner_port, Some("t".into()));
+            let ai = Ai::new(format!("http://127.0.0.1:{ai_port}"), Some("k".into()));
+            let persona = Persona {
+                health,
+                ..Persona::default()
+            };
+            let turn = turn_as(&owner, &ai, &[], said, "today", false, true, &persona).unwrap();
+            let ingested = owner_seen.lock().unwrap().iter().any(|c| {
+                c.1 == "/api/mcp/smart_ingest"
+                    && c.2["tags"]
+                        .as_array()
+                        .is_some_and(|t| t.contains(&json!("companion")))
+            });
+            assert_eq!(turn.saved.is_some(), kept, "{health:?}");
+            assert_eq!(ingested, kept, "{health:?}");
+            assert_eq!(
+                turn.save_skipped,
+                (!kept).then_some("health_off"),
+                "{health:?}"
+            );
+            assert!(!turn.reply.is_empty(), "the reply still comes");
+        }
     }
 
     #[test]

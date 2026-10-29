@@ -49,7 +49,8 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// A Talk save waiting for Pro because it could bring an older memory back.
+/// A Talk save waiting for Pro: it could bring an older memory back after Free's 5 moments, or Free's
+/// 25 memories are used. Nothing said is lost; it comes home whole when Pro unlocks.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HeldSave {
@@ -57,6 +58,12 @@ pub struct HeldSave {
     pub kind: String,
     pub tags: Vec<String>,
     pub at_ms: i64,
+    /// The situations the message was about, saved with it when it comes home.
+    #[serde(default)]
+    pub situations: Vec<String>,
+    /// Which Free limit it waits on: "moments" or "memories".
+    #[serde(default)]
+    pub limit: String,
 }
 
 /// What this Mac has used on Free, kept beside the app's other settings.
@@ -186,6 +193,19 @@ pub struct License {
     pub benefit_id: Option<String>,
     pub display_key: Option<String>,
     pub email: Option<String>,
+    /// The SHA-256 of the key Polar granted, so the license unlocks only beside that key in the
+    /// Keychain. Licenses from before 0.3.7 have none until their next check binds it.
+    #[serde(default)]
+    pub key_digest: Option<String>,
+}
+
+/// A Pro key as its SHA-256, in hex: what a license keeps instead of the key.
+pub fn key_digest(key: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(key.trim().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 impl License {
@@ -214,9 +234,12 @@ impl License {
             && now - self.validated_at_ms <= OFFLINE_LEASE_MS
     }
 
-    /// Time to ask Polar again: twice a day, or whenever the clock looks wrong.
+    /// Time to ask Polar again: twice a day, whenever the clock looks wrong, and right away for a
+    /// license not yet bound to its key.
     pub fn due(&self, now: i64) -> bool {
-        now - self.validated_at_ms >= RECHECK_MS || now < self.validated_at_ms
+        now - self.validated_at_ms >= RECHECK_MS
+            || now < self.validated_at_ms
+            || self.key_digest.is_none()
     }
 
     /// When Pro stops if Polar can't be reached before then.
@@ -305,6 +328,7 @@ pub fn interpret(value: &Value, benefit: Option<&str>, now: i64) -> Check {
         benefit_id: value["benefit_id"].as_str().map(str::to_string),
         display_key: value["display_key"].as_str().map(str::to_string),
         email: value["customer"]["email"].as_str().map(str::to_string),
+        key_digest: None,
     })
 }
 
@@ -346,7 +370,14 @@ impl Polar {
                 let value: Value = response.body_mut().read_json().map_err(|e| {
                     error("pro_offline", format!("Polar's answer was unreadable: {e}"))
                 })?;
-                Ok(interpret(&value, self.benefit_id.as_deref(), now))
+                // A granted license is bound to the key it was granted for.
+                Ok(match interpret(&value, self.benefit_id.as_deref(), now) {
+                    Check::Granted(mut license) => {
+                        license.key_digest = Some(key_digest(key));
+                        Check::Granted(license)
+                    }
+                    refused => refused,
+                })
             }
             404 => Ok(Check::Refused(
                 "This key isn't active: it may have been cancelled, refunded or mistyped.",
@@ -372,8 +403,10 @@ pub enum Save {
     Save,
     /// The person chose off the record.
     OffRecord,
-    /// Free's 25 memories are used: reply, save nothing.
+    /// Free's 25 memories and its 5 moments are used: every save waits for Pro, whole.
     Full,
+    /// So many saves already wait for Pro (MAX_HELD) that no more can be kept: reply, save nothing.
+    Overflow,
     /// Free's 5 moments are used: a save that could bring something back waits for Pro.
     HoldMoments,
     /// Free's 25 memories are used but not its 5 moments: only a save that would bring an older
@@ -434,7 +467,7 @@ pub fn gate_turn(
     Ok(if !remember {
         Save::OffRecord
     } else if usage.held.len() >= MAX_HELD {
-        Save::Full
+        Save::Overflow
     } else if counts.memories >= FREE_MEMORIES {
         if counts.moments < FREE_MOMENTS {
             Save::Comebacks
@@ -531,6 +564,16 @@ pub fn status(
     }
 }
 
+/// Reads the Pro key from where the app keeps it (the Keychain).
+#[derive(Clone)]
+pub struct KeyReader(pub Arc<dyn Fn() -> Option<String> + Send + Sync>);
+
+impl std::fmt::Debug for KeyReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KeyReader")
+    }
+}
+
 /// This Mac's Free and Pro bookkeeping: the app's commands and the tests run the same code.
 #[derive(Clone, Debug)]
 pub struct Meter {
@@ -538,6 +581,8 @@ pub struct Meter {
     pub dir: PathBuf,
     /// Free turns let through and still running, so two at once can't both take the last reply.
     pending: Arc<Mutex<u32>>,
+    /// Where the Pro key is read from, when the license must sit beside its key.
+    key: Option<KeyReader>,
 }
 
 impl Meter {
@@ -545,11 +590,29 @@ impl Meter {
         Self {
             dir,
             pending: Arc::default(),
+            key: None,
         }
     }
 
+    /// Pro also needs the key it was granted for, read by `read`: a license file written or copied
+    /// by hand unlocks nothing on its own.
+    pub fn with_key(mut self, read: impl Fn() -> Option<String> + Send + Sync + 'static) -> Self {
+        self.key = Some(KeyReader(Arc::new(read)));
+        self
+    }
+
+    /// The license, while the key it was granted for is still where the app keeps it. One from
+    /// before keys were bound needs any key there, and is checked with Polar right away.
     pub fn license(&self) -> Option<License> {
-        License::load(&self.dir)
+        let license = License::load(&self.dir)?;
+        let Some(KeyReader(read)) = &self.key else {
+            return Some(license);
+        };
+        let key = read()?;
+        match &license.key_digest {
+            Some(digest) if *digest != key_digest(&key) => None,
+            _ => Some(license),
+        }
     }
 
     pub fn tier(&self) -> Tier {
@@ -702,6 +765,9 @@ impl Meter {
 #[serde(rename_all = "camelCase")]
 pub struct Released {
     pub saved: Vec<String>,
+    /// The saves that came home, for Stara to file after the unlock.
+    #[serde(skip)]
+    pub filed: Vec<crate::companion::Saved>,
     pub imported: usize,
     pub still_held: usize,
 }
@@ -712,12 +778,18 @@ pub fn release(owner: &Owner, usage: &mut Usage, today: &str) -> Released {
     let mut out = Released::default();
     let mut kept = Vec::new();
     for held in std::mem::take(&mut usage.held) {
-        let mut tags = held.tags.clone();
-        tags.push(COMPANION_TAG.into());
+        // Saved the way Talk saves: its situations, its own RSB handle and the companion tag.
+        let tags = crate::companion::save_tags(&held.memory, &held.tags, &held.situations);
         match owner.ingest(&held.memory, &held.kind, &tags) {
-            Ok(v) if v["nodeId"].as_str().is_some() => out
-                .saved
-                .push(v["nodeId"].as_str().unwrap_or_default().to_string()),
+            Ok(v) if v["nodeId"].as_str().is_some() => {
+                let id = v["nodeId"].as_str().unwrap_or_default().to_string();
+                out.filed.push(crate::companion::Saved {
+                    id: id.clone(),
+                    memory: held.memory.clone(),
+                    tags: held.tags.clone(),
+                });
+                out.saved.push(id);
+            }
             _ => kept.push(held),
         }
     }
@@ -776,6 +848,7 @@ mod tests {
             benefit_id: Some("b".into()),
             display_key: Some("****-ABCD".into()),
             email: None,
+            key_digest: Some(key_digest("SALIENCE-TEST-KEY")),
         }
     }
 
@@ -989,6 +1062,8 @@ mod tests {
             kind: "fact".into(),
             tags: vec!["person:Maya".into(), "allergy:peanuts".into()],
             at_ms: 1,
+            situations: vec!["dinner-out".into()],
+            limit: "moments".into(),
         });
         usage.save(&dir).unwrap();
         // A saved file keeps its count even when the store would allow less or more.
@@ -1037,6 +1112,43 @@ mod tests {
             ..granted(at)
         };
         assert_eq!(tier(Some(&revoked), at), Tier::Free);
+    }
+
+    #[test]
+    fn pro_unlocks_only_beside_the_key_it_was_granted_for() {
+        let dir = scratch("bound-license");
+        let now = now_ms();
+        granted(now).save(&dir).unwrap();
+        let with = |key: Option<&'static str>| {
+            Meter::new(dir.clone()).with_key(move || key.map(str::to_string))
+        };
+        assert_eq!(with(Some("SALIENCE-TEST-KEY")).tier(), Tier::Pro);
+        assert_eq!(
+            with(Some(" SALIENCE-TEST-KEY ")).tier(),
+            Tier::Pro,
+            "spaces around a pasted key"
+        );
+        assert_eq!(
+            with(Some("SALIENCE-OTHER-KEY")).tier(),
+            Tier::Free,
+            "another key"
+        );
+        assert_eq!(
+            with(None).tier(),
+            Tier::Free,
+            "a license file alone unlocks nothing"
+        );
+        // A license from before keys were bound: Pro beside any key until the next check, which is due now.
+        let older = License {
+            key_digest: None,
+            ..granted(now)
+        };
+        older.save(&dir).unwrap();
+        assert_eq!(with(Some("SALIENCE-ANY")).tier(), Tier::Pro);
+        assert!(older.due(now), "checked with Polar right away");
+        assert_eq!(with(None).tier(), Tier::Free);
+        assert_eq!(key_digest("abc").len(), 64);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

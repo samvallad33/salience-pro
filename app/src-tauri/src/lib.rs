@@ -254,6 +254,24 @@ async fn memory_correct(
     blocking(move || owner.correct(&request.id, &request.content)).await
 }
 
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UntagRequest {
+    pub id: String,
+    pub tag: String,
+}
+
+/// Takes one wrong label off a memory: the same words are saved again without it, and the
+/// mislabeled version is hidden from every read (its bytes stay in the log).
+#[tauri::command]
+async fn memory_untag(
+    request: UntagRequest,
+    state: tauri::State<'_, Host>,
+) -> Result<Value, OwnerError> {
+    let owner = state.owner.clone();
+    blocking(move || owner.untag(&request.id, &request.tag)).await
+}
+
 /// What the person talks about most, across their whole store: tag counts, read-only.
 #[tauri::command]
 async fn universe_topics(state: tauri::State<'_, Host>) -> Result<Value, OwnerError> {
@@ -425,6 +443,13 @@ async fn companion_turn<R: tauri::Runtime>(
         .map_err(|_| refused("AI settings are unavailable"))?
         .clone();
     let plan = app.try_state::<PlanState>().map(|s| s.inner().clone());
+    // The person's own choices on this Mac. A test host keeps no settings and is treated as adult
+    // with health details allowed.
+    let settings = app.try_state::<SettingsDir>().map(|d| d.0.clone());
+    let adult = settings.as_deref().is_none_or(adult_confirmed);
+    let health = settings
+        .as_deref()
+        .map(|dir| health_consent(dir) == Some(true));
     let filer = app
         .try_state::<std::sync::Arc<companion::Filer>>()
         .map(|f| f.inner().clone());
@@ -450,13 +475,33 @@ async fn companion_turn<R: tauri::Runtime>(
             tone,
             length,
             avoid,
+            health,
         };
+        // Vestige Companion is for adults. A message that shows risk is still answered with
+        // support first, whoever sent it.
+        if !adult {
+            return companion::support_turn(&ai, &history, &message, &today, deep, &persona)
+                .ok_or_else(|| OwnerError {
+                    code: "age_unconfirmed",
+                    message: "Vestige Companion is for adults 18 and older. Confirm your age to start talking.".into(),
+                });
+        }
         let turn = match plan {
             None => companion::turn_as(
                 &owner, &ai, &history, &message, &today, deep, remember, &persona,
             ),
             Some(plan) => {
-                let (tier, save) = plan.meter.begin_turn(&owner, remember)?;
+                // A refused Free turn is still screened: a message that shows risk gets support
+                // first and is not counted, so no one in crisis meets a paywall.
+                let (tier, save) = match plan.meter.begin_turn(&owner, remember) {
+                    Ok(gate) => gate,
+                    Err(refusal) => {
+                        return companion::support_turn(
+                            &ai, &history, &message, &today, deep, &persona,
+                        )
+                        .ok_or(refusal);
+                    }
+                };
                 let turn = companion::turn_gated(
                     &owner, &ai, &history, &message, &today, deep, save, &persona,
                 );
@@ -585,8 +630,22 @@ async fn pro_activate<R: tauri::Runtime>(
         }
     };
     state.keys.save_for(PRO_ACCOUNT, &key).map_err(refused)?;
+    let filer = app
+        .try_state::<std::sync::Arc<companion::Filer>>()
+        .map(|f| f.inner().clone());
+    let ai = state
+        .ai
+        .read()
+        .map_err(|_| refused("AI settings are unavailable"))?
+        .clone();
     blocking(move || {
         let released = plan.meter.unlock(&owner, &license, &request.today)?;
+        // What came home is filed like any save, after the unlock answers.
+        if let Some(filer) = &filer {
+            for saved in &released.filed {
+                filer.file(saved.clone(), ai.clone());
+            }
+        }
         Ok(ProUnlocked {
             status: plan.status(&owner)?,
             released,
@@ -654,6 +713,21 @@ async fn pro_open(request: OpenRequest) -> Result<bool, OwnerError> {
     }
     .ok_or_else(|| refused("That page isn't set up in this build yet"))?;
     open_external(&url).map_err(|e| refused(format!("Couldn't open it: {e}")))?;
+    Ok(true)
+}
+
+/// Opens one of the crisis services the app lists under a support-first reply and in Talk. The
+/// addresses are fixed here, never sent by the page.
+#[tauri::command]
+async fn help_open(request: OpenRequest) -> Result<bool, OwnerError> {
+    let url = match request.which.as_str() {
+        // The 988 Suicide & Crisis Lifeline's own chat (US), and ThroughLine's directory of free
+        // helplines in more than 175 countries.
+        "988" => "https://988lifeline.org/chat/",
+        "world" => "https://findahelpline.com/",
+        _ => return Err(refused("That page isn't one the app opens")),
+    };
+    open_external(url).map_err(|e| refused(format!("Couldn't open your browser: {e}")))?;
     Ok(true)
 }
 
@@ -962,31 +1036,58 @@ fn ai_provider_set<R: tauri::Runtime>(
     Ok(ready)
 }
 
-/// Whether a moment that comes back while the window is away shows a macOS notification. The app's
-/// own choice, kept in `prefs.json` beside `ai.json`; on unless the person turned it off.
-pub fn notify_enabled(dir: &std::path::Path) -> bool {
+/// The app's own choices on this Mac, kept in `prefs.json` beside `ai.json`.
+fn prefs_of(dir: &std::path::Path) -> Value {
     std::fs::read_to_string(dir.join("prefs.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v["notify"].as_bool())
-        .unwrap_or(true)
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
+}
+
+/// Whether a moment that comes back while the window is away shows a notification; on unless the
+/// person turned it off.
+pub fn notify_enabled(dir: &std::path::Path) -> bool {
+    prefs_of(dir)["notify"].as_bool().unwrap_or(true)
+}
+
+/// Whether health details may be saved: Some(true) after the person's yes, Some(false) after their
+/// no, None while they haven't been asked.
+pub fn health_consent(dir: &std::path::Path) -> Option<bool> {
+    prefs_of(dir)["health"].as_bool()
+}
+
+/// Whether the person confirmed they are 18 or older.
+pub fn adult_confirmed(dir: &std::path::Path) -> bool {
+    prefs_of(dir)["adult"].as_bool() == Some(true)
 }
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PrefsRequest {
-    pub notify: bool,
+    #[serde(default)]
+    pub notify: Option<bool>,
+    #[serde(default)]
+    pub health: Option<bool>,
+    #[serde(default)]
+    pub adult: Option<bool>,
 }
 
 /// The app's own settings on this Mac, and its version, for the Settings page.
 #[tauri::command(async)]
 fn prefs_get<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Value, OwnerError> {
     use tauri::Manager;
-    let notify = app
-        .try_state::<SettingsDir>()
-        .map(|d| notify_enabled(&d.0))
-        .unwrap_or(true);
-    Ok(json!({"notify": notify, "version": app.package_info().version.to_string()}))
+    let dir = app.try_state::<SettingsDir>().map(|d| d.0.clone());
+    let (notify, health, adult) = match &dir {
+        Some(dir) => (
+            notify_enabled(dir),
+            health_consent(dir),
+            adult_confirmed(dir),
+        ),
+        None => (true, None, false),
+    };
+    Ok(json!({"notify": notify, "health": health, "adult": adult,
+              "version": app.package_info().version.to_string()}))
 }
 
 #[tauri::command(async)]
@@ -998,13 +1099,19 @@ fn prefs_set<R: tauri::Runtime>(
     let dir = app
         .try_state::<SettingsDir>()
         .ok_or_else(|| refused("Settings aren't kept in this window"))?;
+    // Only what changed is written; every other choice stays as it was.
+    let mut next = prefs_of(&dir.0);
+    for (key, value) in [
+        ("notify", request.notify),
+        ("health", request.health),
+        ("adult", request.adult),
+    ] {
+        if let Some(value) = value {
+            next[key] = json!(value);
+        }
+    }
     std::fs::create_dir_all(&dir.0)
-        .and_then(|_| {
-            std::fs::write(
-                dir.0.join("prefs.json"),
-                json!({"notify": request.notify}).to_string(),
-            )
-        })
+        .and_then(|_| std::fs::write(dir.0.join("prefs.json"), next.to_string()))
         .map_err(|e| refused(format!("Couldn't save that setting: {e}")))?;
     prefs_get(app)
 }
@@ -1192,6 +1299,7 @@ pub fn configure_owner<R: tauri::Runtime>(
             agents_connect,
             memory_seal,
             memory_correct,
+            memory_untag,
             rsb_undo,
             import_propose,
             import_save,
@@ -1203,6 +1311,7 @@ pub fn configure_owner<R: tauri::Runtime>(
             pro_refresh,
             pro_sign_out,
             pro_checkout,
-            pro_open
+            pro_open,
+            help_open
         ])
 }

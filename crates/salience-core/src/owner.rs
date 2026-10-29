@@ -404,6 +404,43 @@ impl Owner {
         self.tool("receipt", json!({"action": "get", "receipt_id": id}))
     }
 
+    /// The person's removal of one wrong label: the same words saved again with every tag but
+    /// `tag`, linked as superseding the memory, and the mislabeled version hidden from every read
+    /// (its bytes stay in the log; nothing is erased). The label no longer finds the memory.
+    pub fn untag(&self, id: &str, tag: &str) -> Result<Value, OwnerError> {
+        let id = memory_id(id)?;
+        let memory = self.memory(id)?;
+        let content = memory["content"].as_str().unwrap_or_default();
+        let tags: Vec<&str> = memory["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if content.trim().is_empty() || !tags.contains(&tag) {
+            return Err(error("not_found", "That memory doesn't carry that label"));
+        }
+        let kept: Vec<&str> = tags.into_iter().filter(|t| *t != tag).collect();
+        let node_type = memory["nodeType"].as_str().unwrap_or("note");
+        let saved = self.tool(
+            "smart_ingest",
+            json!({"content": content, "node_type": node_type, "tags": kept, "forceCreate": true,
+                   "source": "Corrected by the person in Vestige Companion",
+                   "links": [{"kind": "supersedes", "to": id}]}),
+        )?;
+        if saved["nodeId"].as_str().is_none() {
+            return Err(error(
+                "not_saved",
+                "Vestige didn't save the corrected memory",
+            ));
+        }
+        self.tool(
+            "suppress",
+            json!({"id": id, "reason": format!("The person removed the label {tag}; the corrected memory supersedes it")}),
+        )?;
+        Ok(saved)
+    }
+
     /// The person's correction of one memory: a successor with the new words and the same tags.
     /// The old version is retired, never erased, and the successor has a new id.
     pub fn correct(&self, id: &str, content: &str) -> Result<Value, OwnerError> {

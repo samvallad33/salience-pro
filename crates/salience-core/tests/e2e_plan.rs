@@ -526,7 +526,7 @@ fn the_twenty_sixth_memory_waits_and_imports_fill_only_the_free_slots() {
         .id
         .clone();
     assert_eq!(v.companion_total(), 25);
-    // Past 25, a plain memory isn't saved.
+    // Past 25, a plain memory waits for Pro, whole: nothing said is lost.
     let full = talk(
         &meter,
         &v,
@@ -534,13 +534,19 @@ fn the_twenty_sixth_memory_waits_and_imports_fill_only_the_free_slots() {
         "Ana's studio is on 4th street. | person:Ana",
     )
     .unwrap();
-    assert!(full.saved.is_none() && full.held.is_none());
-    assert_eq!(full.save_skipped, Some("free_limit_memories"));
+    let kept = full
+        .held
+        .as_ref()
+        .expect("a plain memory past 25 waits for Pro");
+    assert!(full.saved.is_none() && full.save_skipped.is_none());
+    assert_eq!(kept.limit, "memories");
+    assert!(kept.memory.contains("4th street"));
     assert_eq!(
         v.companion_total(),
         25,
         "nothing plain past 25 reaches the owner"
     );
+    assert_eq!(status(&meter, &v).held, 1);
     // But no moment has come yet, so one that would bring something back still goes through.
     let comeback = talk(
         &meter,
