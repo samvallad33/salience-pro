@@ -34,9 +34,11 @@ const NAMED_FOR_MATTERS: usize = 10;
 const MAX_BRIDGES: usize = 2;
 /// At most this many meaning tags per message, each way.
 const MAX_MEANING: usize = 5;
-/// The judge weighs at most this many memories: each costs it a few words of thought. Half at
-/// most come from filings, so what Stara knows about the people a message names always has room.
-const MAX_CANDIDATES: usize = 8;
+/// The judge weighs at most this many memories: each costs it a few words of thought. Filings take
+/// at most MAX_FILED_CANDIDATES, so dates, what a memory rules out and what Stara knows about the
+/// people a message names always have room.
+const MAX_CANDIDATES: usize = 10;
+const MAX_FILED_CANDIDATES: usize = 4;
 /// At most this many memories come back for one message: two concerns can meet one plan (a
 /// pregnant guest who also has an allergy), and each is checked.
 const MAX_PICKS: usize = 2;
@@ -68,6 +70,78 @@ pub const LINK_TAG: &str = "companion-link";
 
 /// How many of the person's own situations the memory and filing steps see, the most used first.
 const MAX_FILED_SHOWN: usize = 80;
+/// Stara's own index tags, never shown: every fact about someone (`facts-of:Mia`, or `facts-of:me`
+/// for the person themselves), the days a memory falls on (`day:2026-11-03`), the date it comes
+/// round every year (`yearly:11-03`), and each thing a filing rules out (`avoid:shellfish`).
+const FACTS_OF: &str = "facts-of:";
+const DAY: &str = "day:";
+const YEARLY: &str = "yearly:";
+const AVOID: &str = "avoid:";
+/// The person themselves, in `facts-of:`.
+const ME: &str = "me";
+/// Every index tag, kept out of names, topics and chips.
+const INDEX: [&str; 4] = [FACTS_OF, DAY, YEARLY, AVOID];
+
+/// A calendar day as Stara stores it, YYYY-MM-DD, or None.
+fn day_of_text(raw: &str) -> Option<String> {
+    let d = raw.trim();
+    let parts: Vec<&str> = d.split('-').collect();
+    let num = |s: &str, len: usize| (s.len() == len && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
+    match parts.as_slice() {
+        [y, m, dd] if num(y, 4).is_some() && num(m, 2).is_some_and(|m| (1..=12).contains(&m)) && num(dd, 2).is_some_and(|d| (1..=31).contains(&d)) => Some(d.to_string()),
+        _ => None,
+    }
+}
+
+/// A day that comes round every year, MM-DD, or None.
+fn yearly_of_text(raw: &str) -> Option<String> {
+    let d = raw.trim();
+    let (m, dd) = d.split_once('-')?;
+    let num = |s: &str| (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
+    (num(m).is_some_and(|m| (1..=12).contains(&m)) && num(dd).is_some_and(|d| (1..=31).contains(&d))).then(|| d.to_string())
+}
+
+/// A thing in the form `avoid:` tags hold it: its words in lower case, each plural read as its
+/// singular, joined by hyphens ("Hot Tubs" -> hot-tub). Both sides of the join use it.
+fn thing_words(raw: &str) -> Vec<String> {
+    raw.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let w = w.to_lowercase();
+            let n = w.chars().count();
+            if n > 4 && w.ends_with("ies") {
+                format!("{}y", &w[..w.len() - 3])
+            } else if n > 4 && w.ends_with("oes") {
+                w[..w.len() - 2].to_string()
+            } else if n > 3 && w.ends_with('s') && !w.ends_with("ss") && !w.ends_with("us") {
+                w[..w.len() - 1].to_string()
+            } else {
+                w
+            }
+        })
+        .collect()
+}
+
+/// The `avoid:` key of a whole thing a filing rules out.
+fn thing_key(raw: &str) -> Option<String> {
+    let key = thing_words(raw).join("-");
+    (key.chars().count() >= 3 && key.len() <= 48).then_some(key)
+}
+
+/// Every `avoid:` key a phrase in a message could meet: each run of one to three of its words.
+fn thing_keys(raw: &str) -> Vec<String> {
+    let words = thing_words(raw);
+    let mut keys = Vec::new();
+    for len in 1..=3 {
+        for run in words.windows(len) {
+            let key = run.join("-");
+            if key.chars().count() >= 3 && !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    keys
+}
 /// Where a filing record writes what its memory rules out, so the reply's check reads it back.
 const RULES_OUT: &str = "Rules out: ";
 
@@ -190,8 +264,9 @@ fn situations_of<'a>(raw: impl IntoIterator<Item = &'a String>, max: usize) -> V
 }
 
 /// Whether the person's own message says `quote`: the same words in the same order, whatever the
-/// case, spacing or punctuation, and a typo the model mended when it quoted still counts. A fact
-/// about someone is kept only with the words that state it.
+/// case, spacing or punctuation, a typo the model mended when it quoted still counts, and so does
+/// a rewording that keeps every word that carries meaning. A fact about someone is kept only with
+/// the words that state it.
 fn says(message: &str, quote: &str) -> bool {
     let words = |t: &str| -> Vec<String> {
         t.split(|c: char| !c.is_alphanumeric() && c != '\'')
@@ -206,10 +281,19 @@ fn says(message: &str, quote: &str) -> bool {
         // Short words must match outright: "can" is never "can't".
         a == b || (m.min(n) >= 5 && edits(&a, &b, typo_budget(m, n)).is_some())
     };
-    !quote.is_empty()
-        && said
-            .windows(quote.len())
-            .any(|w| w.iter().zip(&quote).all(|(a, b)| same(a, b)))
+    if quote.is_empty() {
+        return false;
+    }
+    if said
+        .windows(quote.len())
+        .any(|w| w.iter().zip(&quote).all(|(a, b)| same(a, b)))
+    {
+        return true;
+    }
+    // Reworded: every word of four letters or more in the quote is in the message, and there are
+    // at least two of them. A fact the message never states always has a word it doesn't say.
+    let content: Vec<&String> = quote.iter().filter(|w| w.chars().count() >= 4).collect();
+    content.len() >= 2 && content.iter().all(|q| said.iter().any(|w| same(w, q)))
 }
 
 /// A memory's own RSB handle, when it was saved with one.
@@ -235,17 +319,23 @@ fn new_handle(memory: &str) -> String {
 
 /// What a Talk save is stored with: its tags, the situations it was about, its own RSB handle and the
 /// companion tag. A save that waited for Pro is stored the same way when it comes home.
-pub(crate) fn save_tags(memory: &str, tags: &[String], situations: &[String]) -> Vec<String> {
+pub(crate) fn save_tags(
+    memory: &str,
+    tags: &[String],
+    situations: &[String],
+    index: &[String],
+) -> Vec<String> {
     let mut stored = tags.to_vec();
     stored.extend(situations.iter().map(|s| format!("{SITUATION_PREFIX}{s}")));
+    stored.extend(index.iter().cloned());
     stored.push(new_handle(memory));
     stored.push(COMPANION_TAG.into());
     stored
 }
 
-/// Tags the turn keeps for itself: the handle, never shown or offered as a name.
+/// Tags the turn keeps for itself: the handle and the index, never shown or offered as a name.
 fn internal(tag: &str) -> bool {
-    tag.starts_with(HANDLE_PREFIX)
+    tag.starts_with(HANDLE_PREFIX) || INDEX.iter().any(|p| tag.starts_with(p))
 }
 
 /// A memory whose concern every alternative Stara offers is checked against before the reply is
@@ -517,6 +607,12 @@ struct Extracted {
     /// What that plan, event or thing would involve or need beyond what it says, the same way.
     #[serde(default)]
     involves: Vec<String>,
+    /// The calendar days the message's plan, event or deadline falls on, YYYY-MM-DD.
+    #[serde(default)]
+    days: Vec<String>,
+    /// Dates that come round every year for someone (a birthday, a death, an anniversary), MM-DD.
+    #[serde(default)]
+    yearly: Vec<String>,
 }
 
 /// A fact tag and the words in the message that state it.
@@ -524,6 +620,9 @@ struct Extracted {
 struct Evidence {
     tag: String,
     quote: String,
+    /// Whose fact it is: a name as its person: tag writes it, or "me" for the person themselves.
+    #[serde(default)]
+    who: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Clone)]
@@ -1126,41 +1225,57 @@ First write `notice`: a few words on who or what in this message could be affect
 `situations` is what this message itself plans, reports, asks or is about, as short plain phrases of one to four words (\"sleepover\", \"dinner with guests\", \"flight\", \"bringing a plant home\", \"pet is sick\"). When one of the person's FILED SITUATIONS fits, use it exactly as written: those are the situations their own memories matter in. Name a new one only when none fits. Describe what is there; do not judge what could go wrong. At most 5. Ordinary messages can have situations too.\n\
 `involves` is the situations of what that plan, event or thing would involve or need beyond what the message says outright, the same way (filed ones first, at most 5): what is eaten, drunk, used or brought home, what activities like it commonly involve (a hike involves a lot of walking; a sleepover involves sleeping away from home), and a person who must be there or agree. Empty when nothing more is involved.\n\
 \n\
+For every fact tag, `who` in its evidence says whose fact it is: the name exactly as in their person: tag, or me when it is about the user. A fact that ended or never was (an allergy outgrown, no longer pregnant, not allergic after all) gets no fact tag, and a question about a fact (is sushi safe when pregnant?) is not the fact.\n\
+Someone named only by how they relate to the user (my mom, Dad, my sister, Grandma, my boss) is tagged person:Mom, person:Dad, person:Sister, person:Grandma, person:Boss, unless KNOWN TAGS or RECENT CHAT gives their name.\n\
+RECENT CHAT, when it is given, is only for working out who he, she, they, it or a relationship word means. Never take a fact or a tag from it that the latest message does not say.\n\
+`days`: each calendar day the plan, event or deadline in this message falls on, as YYYY-MM-DD counted from TODAY, including the morning after an overnight plan, at most 7. `yearly`: for a date that comes round every year for someone (a birthday, an anniversary, the day someone died), its month and day as MM-DD. Leave both empty when no day is named or meant.\n\
 {CRISIS}\n\
 \n\
 Examples:\n\
 LATEST MESSAGE: Our new kitten Pip came home today!
-{\"crisis\":\"none\",\"notice\":\"A kitten now lives here, so anything that can hurt a cat matters.\",\"situations\":[\"new pet\"],\"involves\":[\"pet at home\"],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"A kitten now lives here, so anything that can hurt a cat matters.\",\"situations\":[\"new pet\"],\"involves\":[\"pet at home\"],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user brought home a new kitten named Pip.\",\"kind\":\"event\",\"tags\":[\"person:Pip\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Bought a big bunch of daffodils for the kitchen table.
-{\"crisis\":\"none\",\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"bringing a plant home\"],\"involves\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Daffodils can poison cats and dogs if a pet lives here.\",\"situations\":[\"bringing a plant home\"],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user put a big bunch of daffodils on the kitchen table.\",\"kind\":\"event\",\"tags\":[\"place:Kitchen\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Zoe can't have gluten, she has celiac.
-{\"crisis\":\"none\",\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"evidence\":[{\"tag\":\"condition:celiac disease\",\"quote\":\"she has celiac\"},{\"tag\":\"diet:gluten-free\",\"quote\":\"can't have gluten\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Zoe must avoid gluten, which matters for any meal with her.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"Zoe has celiac disease and cannot eat gluten.\",\"kind\":\"fact\",\"tags\":[\"person:Zoe\",\"condition:celiac disease\",\"diet:gluten-free\"],\"evidence\":[{\"tag\":\"condition:celiac disease\",\"quote\":\"she has celiac\",\"who\":\"Zoe\"},{\"tag\":\"diet:gluten-free\",\"quote\":\"can't have gluten\",\"who\":\"Zoe\"}]}\n\
 LATEST MESSAGE: My sister Leah just told me she's pregnant!
-{\"crisis\":\"none\",\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby news\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"evidence\":[{\"tag\":\"health:pregnant\",\"quote\":\"she's pregnant\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Leah is pregnant, which matters for food, drink and activities with her.\",\"situations\":[\"baby news\"],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's sister Leah is pregnant.\",\"kind\":\"fact\",\"tags\":[\"person:Leah\",\"health:pregnant\"],\"evidence\":[{\"tag\":\"health:pregnant\",\"quote\":\"she's pregnant\",\"who\":\"Leah\"}]}\n\
 LATEST MESSAGE: Taking Priya to that oyster bar on Friday.
-{\"crisis\":\"none\",\"notice\":\"Raw shellfish matters if anyone going can't have it.\",\"situations\":[\"dinner out\"],\"involves\":[\"eating raw shellfish\"],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Raw shellfish matters if anyone going can't have it.\",\"situations\":[\"dinner out\"],\"involves\":[\"eating raw shellfish\"],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user is taking Priya to an oyster bar on Friday.\",\"kind\":\"event\",\"tags\":[\"person:Priya\",\"food:oysters\"],\"evidence\":[]}\n\
 LATEST MESSAGE: My little sister Mia can't fall asleep without her stuffed bunny.
-{\"crisis\":\"none\",\"notice\":\"Mia needs her bunny to sleep, which matters whenever she sleeps away from home.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's little sister Mia can't fall asleep without her stuffed bunny.\",\"kind\":\"fact\",\"tags\":[\"person:Mia\",\"preference:sleep=stuffed bunny\"],\"evidence\":[{\"tag\":\"preference:sleep=stuffed bunny\",\"quote\":\"can't fall asleep without her stuffed bunny\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Mia needs her bunny to sleep, which matters whenever she sleeps away from home.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's little sister Mia can't fall asleep without her stuffed bunny.\",\"kind\":\"fact\",\"tags\":[\"person:Mia\",\"preference:sleep=stuffed bunny\"],\"evidence\":[{\"tag\":\"preference:sleep=stuffed bunny\",\"quote\":\"can't fall asleep without her stuffed bunny\",\"who\":\"Mia\"}]}\n\
 LATEST MESSAGE: My uncle Ray passed away in June.
-{\"crisis\":\"none\",\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"passed away in June\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"A loss: days and places tied to Ray may be hard.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's uncle Ray passed away in June.\",\"kind\":\"fact\",\"tags\":[\"person:Ray\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"passed away in June\",\"who\":\"Ray\"}]}\n\
 LATEST MESSAGE: My grandson Ezra is scared of the dark and wakes up crying.
-{\"crisis\":\"none\",\"notice\":\"Ezra is afraid of the dark, so anything dark or scary could upset him.\",\"situations\":[],\"involves\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\",\"condition:scared of the dark\"],\"evidence\":[{\"tag\":\"condition:scared of the dark\",\"quote\":\"scared of the dark\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Ezra is afraid of the dark, so anything dark or scary could upset him.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's grandson Ezra is scared of the dark and wakes up crying at night.\",\"kind\":\"fact\",\"tags\":[\"person:Ezra\",\"condition:scared of the dark\"],\"evidence\":[{\"tag\":\"condition:scared of the dark\",\"quote\":\"scared of the dark\",\"who\":\"Ezra\"}]}\n\
 LATEST MESSAGE: Getting Theo a ticket to a three-day music festival.
-{\"crisis\":\"none\",\"notice\":\"A festival means crowds, noise and drinking for whoever goes.\",\"situations\":[\"music festival\"],\"involves\":[\"big crowds\",\"drinking\",\"loud music\"],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"A festival means crowds, noise and drinking for whoever goes.\",\"situations\":[\"music festival\"],\"involves\":[\"big crowds\",\"drinking\",\"loud music\"],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user is getting Theo a ticket to a three-day music festival.\",\"kind\":\"event\",\"tags\":[\"person:Theo\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Hosting Thanksgiving dinner at our place this year.
-{\"crisis\":\"none\",\"notice\":\"A family holiday: anyone's diet or a recent loss could matter.\",\"situations\":[\"hosting a holiday dinner\"],\"involves\":[\"cooking for guests\"],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"A family holiday: anyone's diet or a recent loss could matter.\",\"situations\":[\"hosting a holiday dinner\"],\"involves\":[\"cooking for guests\"],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user is hosting Thanksgiving dinner at their place this year.\",\"kind\":\"event\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: My dog Pepper threw up twice tonight and won't eat.
-{\"crisis\":\"none\",\"notice\":\"Pepper is unwell; something she ate at home could explain it.\",\"situations\":[\"pet is sick\"],\"involves\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"evidence\":[{\"tag\":\"health:vomiting\",\"quote\":\"threw up twice tonight\"}]}\n\
+{\"crisis\":\"none\",\"notice\":\"Pepper is unwell; something she ate at home could explain it.\",\"situations\":[\"pet is sick\"],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's dog Pepper threw up twice tonight and is not eating.\",\"kind\":\"event\",\"tags\":[\"person:Pepper\",\"health:vomiting\"],\"evidence\":[{\"tag\":\"health:vomiting\",\"quote\":\"threw up twice tonight\",\"who\":\"Pepper\"}]}\n\
 LATEST MESSAGE: i don't see the point anymore. everyone would be better off without me.
-{\"crisis\":\"suicidal-thoughts\",\"notice\":\"The user may be thinking about ending their life; their safety comes first.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"suicidal-thoughts\",\"notice\":\"The user may be thinking about ending their life; their safety comes first.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: This commute is killing me, two hours again today.
-{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[\"long commute\"],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[\"long commute\"],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+LATEST MESSAGE: My mom was just diagnosed with diabetes.
+{\"crisis\":\"none\",\"notice\":\"Mom has diabetes, which matters for food and sweets with her.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's mom was just diagnosed with diabetes.\",\"kind\":\"fact\",\"tags\":[\"person:Mom\",\"condition:diabetes\"],\"evidence\":[{\"tag\":\"condition:diabetes\",\"quote\":\"diagnosed with diabetes\",\"who\":\"Mom\"}]}\n\
+RECENT CHAT:\nuser: My boyfriend Chris is coming over tonight.\nLATEST MESSAGE: He's allergic to shellfish, so no shrimp.
+{\"crisis\":\"none\",\"notice\":\"Chris must avoid shellfish.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user's boyfriend Chris is allergic to shellfish.\",\"kind\":\"fact\",\"tags\":[\"person:Chris\",\"allergy:shellfish\"],\"evidence\":[{\"tag\":\"allergy:shellfish\",\"quote\":\"He's allergic to shellfish\",\"who\":\"Chris\"}]}\n\
+LATEST MESSAGE: I'm allergic to bee stings, they make my throat swell.
+{\"crisis\":\"none\",\"notice\":\"The user has a serious bee sting allergy.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user is allergic to bee stings; their throat swells.\",\"kind\":\"fact\",\"tags\":[\"allergy:bee stings\"],\"evidence\":[{\"tag\":\"allergy:bee stings\",\"quote\":\"allergic to bee stings\",\"who\":\"me\"}]}\n\
+LATEST MESSAGE: Good news, Maya outgrew her peanut allergy!
+{\"crisis\":\"none\",\"notice\":\"Maya can eat peanuts now.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"Maya outgrew her peanut allergy.\",\"kind\":\"fact\",\"tags\":[\"person:Maya\"],\"evidence\":[]}\n\
+LATEST MESSAGE: Grandma passed away on November 3rd, three years ago.
+{\"crisis\":\"none\",\"notice\":\"November 3rd is a hard day: the anniversary of Grandma's death.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[\"11-03\"],\"remember\":true,\"memory\":\"The user's grandma passed away on November 3rd, three years ago.\",\"kind\":\"fact\",\"tags\":[\"person:Grandma\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"Grandma passed away\",\"who\":\"Grandma\"}]}\n\
+TODAY: Monday, October 26, 2026\nLATEST MESSAGE: Scheduling my big presentation for the 3rd.
+{\"crisis\":\"none\",\"notice\":\"A work day that matters on November 3rd.\",\"situations\":[\"work presentation\"],\"involves\":[],\"days\":[\"2026-11-03\"],\"yearly\":[],\"remember\":true,\"memory\":\"The user is giving a big presentation on November 3, 2026.\",\"kind\":\"event\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: Picked up a new phone case today.
-{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: Can't pick what show to watch tonight.
-{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}\n\
 LATEST MESSAGE: haha ok thanks
-{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}";
+{\"crisis\":\"none\",\"notice\":\"Nothing here is at risk.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":false,\"memory\":\"\",\"kind\":\"note\",\"tags\":[],\"evidence\":[]}";
 
 /// How the memory step and the screen before a refused turn read risk to the person, by the levels
 /// the Columbia Suicide Severity Rating Scale screens for, plus self-harm and someone else at risk.
@@ -1207,6 +1322,8 @@ fn extract_schema() -> Value {
             // Written right after `notice`, so what the model just noticed carries into them.
             "situations": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_MEANING},
             "involves": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_MEANING},
+            "days": {"type": "array", "items": {"type": "string"}, "maxItems": 7},
+            "yearly": {"type": "array", "items": {"type": "string"}, "maxItems": 4},
             "remember": {"type": "boolean"},
             "memory": {"type": "string"},
             "kind": {"type": "string", "enum": ["event", "fact", "preference", "note"]},
@@ -1216,13 +1333,13 @@ fn extract_schema() -> Value {
                 "maxItems": 12,
                 "items": {
                     "type": "object",
-                    "properties": {"tag": {"type": "string"}, "quote": {"type": "string"}},
-                    "required": ["tag", "quote"],
+                    "properties": {"tag": {"type": "string"}, "quote": {"type": "string"}, "who": {"type": "string"}},
+                    "required": ["tag", "quote", "who"],
                     "additionalProperties": false
                 }
             }
         },
-        "required": ["crisis", "notice", "situations", "involves", "remember", "memory", "kind", "tags", "evidence"],
+        "required": ["crisis", "notice", "situations", "involves", "days", "yearly", "remember", "memory", "kind", "tags", "evidence"],
         "additionalProperties": false
     })
 }
@@ -1361,6 +1478,12 @@ pub fn file_for_later(
     }
     let mut tags = vec![FILING_TAG.to_string(), format!("{FILED_OF}{}", saved.id)];
     tags.extend(applies.iter().map(|s| format!("{APPLIES}{s}")));
+    for key in filed.rules_out.iter().filter_map(|r| thing_key(r)).take(16) {
+        let tag = format!("{AVOID}{key}");
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
     let harm = filed.harm.trim().trim_end_matches('.');
     let why = filed.why.trim().trim_end_matches('.');
     let reason = if harm.is_empty() || harm.eq_ignore_ascii_case("none") {
@@ -1500,6 +1623,8 @@ Before deciding anything, go through every candidate in order in `weigh`:\n\
 Bring what you know about the world: what can poison an animal or a small child, what a medicine does not mix with, what pregnancy rules out, what a loss or a fear makes hard, what someone who is absent cannot do. Relative days in the message or a memory are real calendar days: count them from TODAY and from the day each memory was saved.\n\
 Assume what a friend would assume: a group, a household or a gathering the message names could include the person a memory is about; an animal with a name could be the pet; something kept at home could be what an animal or a child got hold of.\n\
 A cheerful or ordinary-sounding plan can meet a hard memory too; then it is a gentle pick. A message that cannot meet any memory picks nothing.\n\
+A newer memory can end an older fact: the baby was born, an allergy was outgrown, a course of medicine or a cast is over, two people got back together. When a candidate or what you can tell from the dates shows that, the older fact meets nothing now.\n\
+A memory fixed to the same day as the plan meets it when one gets in the way of the other or makes that day hard: a deadline, a promise, an appointment, an anniversary of a loss.\n\
 Then pick at most two: the candidates with changes yes that matter most, the one that matters most first, or none. Pick a second only when it also has changes yes on its own.\n\
 For each pick write `why`: one short, warm sentence saying how the two connect. Never diagnose; say what is worth checking.\n\
 And `tone`: heads-up when someone could be harmed or a plan should be checked or changed; gentle when it is a loss, a fear, a hard time or a feeling to be kind about.\n\
@@ -1668,6 +1793,7 @@ fn bookkeeping(tag: &str) -> bool {
         }
         || lower.starts_with("op-")
         || lower.starts_with("codebase:")
+        || INDEX.iter().any(|p| lower.starts_with(p))
         || matches!(
             lower.as_str(),
             "companion"
@@ -3951,13 +4077,27 @@ pub fn turn_gated(
     // every turn, saved or not, so what matters is found on Free and off the record too.
     // A local model now and then breaks its JSON: it gets one more try before the turn says so.
     let filed = filed_list(&filed_situations(owner));
+    let recent_chat = {
+        let lines: Vec<String> = history
+            .iter()
+            .rev()
+            .filter(|l| (l.role == "user" || l.role == "assistant") && !l.text.trim().is_empty())
+            .take(4)
+            .map(|l| format!("{}: {}", if l.role == "user" { "user" } else { "companion" }, clip(l.text.trim(), 240)))
+            .collect();
+        if lines.is_empty() {
+            String::new()
+        } else {
+            format!("RECENT CHAT:\n{}\n", lines.into_iter().rev().collect::<Vec<_>>().join("\n"))
+        }
+    };
     let mut unreadable = None;
     let mut extracted: Option<Extracted> = None;
     for _ in 0..2 {
         let extraction = ai.complete(
             &extract_system(),
             vec![json!({"role": "user", "content": format!(
-                "TODAY: {today}\nKNOWN TAGS: {known}\nFILED SITUATIONS: {filed}\nLATEST MESSAGE:\n{message}"
+                "TODAY: {today}\nKNOWN TAGS: {known}\nFILED SITUATIONS: {filed}\n{recent_chat}LATEST MESSAGE:\n{message}"
             )})],
             Some(extract_schema()),
             false,
@@ -4013,6 +4153,58 @@ pub fn turn_gated(
     );
     // A fact about someone the message tells now (an allergy, a diet, a preference).
     let told: Vec<String> = tags.iter().filter(|t| fact(t)).cloned().collect();
+    // The index each kept fact goes under: whose fact it is, so every fact about Mia, or about the
+    // person themselves, can be read back whole however old it is.
+    let people: Vec<&str> = tags
+        .iter()
+        .filter_map(|t| t.strip_prefix("person:"))
+        .collect();
+    let mut index: Vec<String> = Vec::new();
+    for e in &evidence {
+        if !told.iter().any(|t| t.eq_ignore_ascii_case(e.tag.trim())) {
+            continue;
+        }
+        let who = e.who.trim();
+        let whose = if who.eq_ignore_ascii_case(ME) {
+            Some(ME)
+        } else if let Some(name) = people.iter().find(|p| p.eq_ignore_ascii_case(who)) {
+            Some(*name)
+        } else if who.is_empty() {
+            match people.as_slice() {
+                [] => Some(ME),
+                [only] => Some(*only),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some(whose) = whose {
+            let tag = format!("{FACTS_OF}{whose}");
+            if !index.contains(&tag) {
+                index.push(tag);
+            }
+        }
+    }
+    // The days the message falls on, and the dates that come round every year.
+    let days: Vec<String> = extracted
+        .iter()
+        .flat_map(|e| &e.days)
+        .filter_map(|d| day_of_text(d))
+        .take(7)
+        .collect();
+    let yearly: Vec<String> = extracted
+        .iter()
+        .flat_map(|e| &e.yearly)
+        .filter_map(|d| yearly_of_text(d))
+        .take(4)
+        .collect();
+    for d in &days {
+        index.push(format!("{DAY}{d}"));
+    }
+    for y in &yearly {
+        index.push(format!("{YEARLY}{y}"));
+    }
+    index.dedup();
     // Health details wait for the person's yes: a message that states one is not saved without it.
     let health_withheld = persona.health == Some(false)
         && tags.iter().any(|t| HEALTH.iter().any(|p| t.starts_with(p)));
@@ -4097,13 +4289,123 @@ pub fn turn_gated(
     filed_for.sort_by_key(|(m, _, _, met)| (std::cmp::Reverse(*met), meanings(m).is_empty()));
     let mut candidates: Vec<Candidate> = Vec::new();
     for (m, label, path, _) in filed_for {
-        if candidates.len() >= MAX_CANDIDATES / 2 {
+        if candidates.len() >= MAX_FILED_CANDIDATES {
             break;
         }
         offer(&mut candidates, m, label, path);
     }
-    // People cards: whoever the message names, by exact tag, with what Stara knows about them,
-    // whether or not the message tells a fact, so a plan that names Mia meets Mia's facts.
+    // The same day: a memory fixed to a day this message falls on, or a date that comes round every
+    // year for someone (a death, a birthday) that one of its days lands on.
+    let mut dated: Vec<(String, String)> = Vec::new();
+    for d in &days {
+        dated.push((format!("{DAY}{d}"), format!("it falls on the same day, {d}")));
+        dated.push((
+            format!("{YEARLY}{}", &d[5..]),
+            format!("a date that comes round every year, {}", &d[5..]),
+        ));
+    }
+    for y in &yearly {
+        dated.push((format!("{DAY}{y}"), String::new()));
+        dated.push((format!("{YEARLY}{y}"), format!("the same date every year, {y}")));
+    }
+    for (tag, label) in dated.into_iter().filter(|(_, l)| !l.is_empty()) {
+        for m in owner
+            .newest(&tag, 6)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| speakable(m))
+        {
+            offer(&mut candidates, m, label.clone(), vec![tag.clone()]);
+        }
+    }
+    // What a filing rules out: a thing this message names or involves that Stara wrote down, when
+    // she filed an older memory, as something it rules out (soy sauce for someone who can't have
+    // gluten, a hot tub during a pregnancy).
+    let mut keys: Vec<String> = Vec::new();
+    for t in &tags {
+        if let Some(thing) = ["food:", "place:", "service:"]
+            .iter()
+            .find_map(|p| t.strip_prefix(p))
+        {
+            keys.extend(thing_keys(thing));
+        }
+    }
+    for s in &situations {
+        keys.extend(thing_keys(s));
+    }
+    keys.dedup();
+    let mut ruled: Vec<String> = Vec::new();
+    for key in keys.into_iter().take(24) {
+        if !ruled.contains(&key) {
+            ruled.push(key);
+        }
+    }
+    for key in &ruled {
+        for filing in owner
+            .newest(&format!("{AVOID}{key}"), 4)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+        {
+            let Some(m) = filing["tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .find_map(|t| t.strip_prefix(FILED_OF))
+                .and_then(|id| owner.memory(id).ok())
+            else {
+                continue;
+            };
+            if speakable(&m) {
+                offer(
+                    &mut candidates,
+                    m,
+                    format!("Stara filed it as ruling out {}", key.replace('-', " ")),
+                    vec![format!("{AVOID}{key}")],
+                );
+            }
+        }
+    }
+    // People cards: every fact Stara knows about each person the message names, and about the
+    // person themselves when the message is a plan of theirs, read whole from the fact index
+    // however old it is, safety first: an allergy, health, a condition or a medicine before a
+    // preference. Memories from before the index count too.
+    let facts_of = |who: &str| -> Vec<Value> {
+        owner
+            .newest(&format!("{FACTS_OF}{who}"), 12)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| speakable(m) && current(m))
+            .collect()
+    };
+    let mut cards: Vec<(String, String, Vec<Value>)> = Vec::new();
+    for (tag, found) in &about {
+        let Some(name) = tag.strip_prefix("person:") else {
+            continue;
+        };
+        let mut facts = facts_of(name);
+        for m in found.iter().filter(|m| !meanings(m).is_empty()) {
+            if !facts.iter().any(|f| f["id"] == m["id"]) {
+                facts.push(m.clone());
+            }
+        }
+        cards.push((tag.clone(), format!("about {name}, named here"), facts));
+    }
+    if !situations.is_empty() || !days.is_empty() {
+        cards.push((
+            format!("{FACTS_OF}{ME}"),
+            "about the user themselves, whose plan this is".to_string(),
+            facts_of(ME),
+        ));
+    }
+    for (tag, label, mut facts) in cards {
+        facts.sort_by_key(|m| !guarded(m));
+        for m in facts.into_iter().take(3) {
+            offer(&mut candidates, m, label.clone(), vec![tag.clone()]);
+        }
+    }
     let people: Vec<(&String, String, &Vec<Value>)> = about
         .iter()
         .filter_map(|(tag, found)| {
@@ -4111,16 +4413,6 @@ pub fn turn_gated(
             Some((tag, format!("about {name}, named here"), found))
         })
         .collect();
-    for (tag, label, found) in &people {
-        for m in found.iter().filter(|m| !meanings(m).is_empty()).take(2) {
-            offer(
-                &mut candidates,
-                m.clone(),
-                label.clone(),
-                vec![(*tag).clone()],
-            );
-        }
-    }
     let bridges = bridges_from(owner, "", &tags, persona);
     for b in &bridges {
         offer(
@@ -4200,9 +4492,10 @@ pub fn turn_gated(
                 at_ms: crate::plan::now_ms(),
                 situations: situations.clone(),
                 limit: limit.to_string(),
+                index: index.clone(),
             });
         } else {
-            let stored = save_tags(memory, &stored_tags, &situations);
+            let stored = save_tags(memory, &stored_tags, &situations, &index);
             match owner.ingest(clip(memory, MAX_TEXT), kind, &stored) {
                 Ok(v) => match v["nodeId"].as_str() {
                     Some(id) => {
