@@ -64,6 +64,9 @@ pub struct HeldSave {
     /// Which Free limit it waits on: "moments" or "memories".
     #[serde(default)]
     pub limit: String,
+    /// Index tags (`facts-of:`, `day:`, `ends:`) the save carries home with it.
+    #[serde(default)]
+    pub index: Vec<String>,
 }
 
 /// What this Mac has used on Free, kept beside the app's other settings.
@@ -779,7 +782,8 @@ pub fn release(owner: &Owner, usage: &mut Usage, today: &str) -> Released {
     let mut kept = Vec::new();
     for held in std::mem::take(&mut usage.held) {
         // Saved the way Talk saves: its situations, its own RSB handle and the companion tag.
-        let tags = crate::companion::save_tags(&held.memory, &held.tags, &held.situations);
+        let tags =
+            crate::companion::save_tags(&held.memory, &held.tags, &held.situations, &held.index);
         match owner.ingest(&held.memory, &held.kind, &tags) {
             Ok(v) if v["nodeId"].as_str().is_some() => {
                 let id = v["nodeId"].as_str().unwrap_or_default().to_string();
@@ -1064,6 +1068,7 @@ mod tests {
             at_ms: 1,
             situations: vec!["dinner-out".into()],
             limit: "moments".into(),
+            index: vec!["facts-of:Maya".into()],
         });
         usage.save(&dir).unwrap();
         // A saved file keeps its count even when the store would allow less or more.

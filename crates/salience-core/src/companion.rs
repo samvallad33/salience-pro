@@ -37,7 +37,7 @@ const MAX_MEANING: usize = 5;
 /// The judge weighs at most this many memories: each costs it a few words of thought. Filings take
 /// at most MAX_FILED_CANDIDATES, so dates, what a memory rules out and what Stara knows about the
 /// people a message names always have room.
-const MAX_CANDIDATES: usize = 10;
+const MAX_CANDIDATES: usize = 16;
 const MAX_FILED_CANDIDATES: usize = 4;
 /// At most this many memories come back for one message: two concerns can meet one plan (a
 /// pregnant guest who also has an allergy), and each is checked.
@@ -77,18 +77,32 @@ const FACTS_OF: &str = "facts-of:";
 const DAY: &str = "day:";
 const YEARLY: &str = "yearly:";
 const AVOID: &str = "avoid:";
+/// A fact that ended, in the same hyphen form as `avoid:` (`ends:peanut`).
+const ENDS: &str = "ends:";
+/// Whose ended fact it is (`ends-of:Maya`, or `ends-of:me`).
+const ENDS_OF: &str = "ends-of:";
 /// The person themselves, in `facts-of:`.
 const ME: &str = "me";
 /// Every index tag, kept out of names, topics and chips.
-const INDEX: [&str; 4] = [FACTS_OF, DAY, YEARLY, AVOID];
+const INDEX: [&str; 6] = [FACTS_OF, DAY, YEARLY, AVOID, ENDS, ENDS_OF];
 
 /// A calendar day as Stara stores it, YYYY-MM-DD, or None.
 fn day_of_text(raw: &str) -> Option<String> {
     let d = raw.trim();
     let parts: Vec<&str> = d.split('-').collect();
-    let num = |s: &str, len: usize| (s.len() == len && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
+    let num = |s: &str, len: usize| {
+        (s.len() == len && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u32>().ok())
+            .flatten()
+    };
     match parts.as_slice() {
-        [y, m, dd] if num(y, 4).is_some() && num(m, 2).is_some_and(|m| (1..=12).contains(&m)) && num(dd, 2).is_some_and(|d| (1..=31).contains(&d)) => Some(d.to_string()),
+        [y, m, dd]
+            if num(y, 4).is_some()
+                && num(m, 2).is_some_and(|m| (1..=12).contains(&m))
+                && num(dd, 2).is_some_and(|d| (1..=31).contains(&d)) =>
+        {
+            Some(d.to_string())
+        }
         _ => None,
     }
 }
@@ -97,8 +111,14 @@ fn day_of_text(raw: &str) -> Option<String> {
 fn yearly_of_text(raw: &str) -> Option<String> {
     let d = raw.trim();
     let (m, dd) = d.split_once('-')?;
-    let num = |s: &str| (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
-    (num(m).is_some_and(|m| (1..=12).contains(&m)) && num(dd).is_some_and(|d| (1..=31).contains(&d))).then(|| d.to_string())
+    let num = |s: &str| {
+        (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u32>().ok())
+            .flatten()
+    };
+    (num(m).is_some_and(|m| (1..=12).contains(&m))
+        && num(dd).is_some_and(|d| (1..=31).contains(&d)))
+    .then(|| d.to_string())
 }
 
 /// A thing in the form `avoid:` tags hold it: its words in lower case, each plural read as its
@@ -341,6 +361,90 @@ fn internal(tag: &str) -> bool {
 /// A memory whose concern every alternative Stara offers is checked against before the reply is
 /// shown: a lasting fact about someone (an allergy, their health, a condition, a medicine or a
 /// diet), or one Stara filed with something it rules out.
+fn memory_stamp(memory: &Value) -> &str {
+    memory
+        .get("createdAt")
+        .and_then(Value::as_str)
+        .or_else(|| memory.get("timestamp").and_then(Value::as_str))
+        .unwrap_or("")
+}
+
+fn tag_strs(memory: &Value) -> Vec<&str> {
+    memory["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+fn fact_thing_keys(memory: &Value) -> Vec<String> {
+    tag_strs(memory)
+        .into_iter()
+        .filter_map(|tag| {
+            let rest = HEALTH
+                .iter()
+                .chain(["diet:", "preference:"].iter())
+                .find_map(|prefix| tag.strip_prefix(prefix))?;
+            let rest = rest.split('=').next().unwrap_or(rest);
+            let key = thing_words(rest).join("-");
+            (!key.is_empty()).then_some(key)
+        })
+        .collect()
+}
+
+/// A lasting fact a later `ends:` memory retired. An ending with no later stamp does not retire it.
+fn fact_ended(fact: &Value, endings: &[Value]) -> bool {
+    let keys = fact_thing_keys(fact);
+    if keys.is_empty() {
+        return false;
+    }
+    let at = memory_stamp(fact);
+    endings.iter().any(|end| {
+        memory_stamp(end) > at
+            && tag_strs(end).iter().any(|tag| {
+                tag.strip_prefix(ENDS).is_some_and(|key| {
+                    keys.iter().any(|fact_key| {
+                        fact_key == key
+                            || fact_key.starts_with(&format!("{key}-"))
+                            || key.starts_with(&format!("{fact_key}-"))
+                    })
+                })
+            })
+    })
+}
+
+/// Someone getting in touch. Used so a promise filed under `hearing-from` can meet "Jake just texted".
+fn reached_out(message: &str) -> bool {
+    let padded = format!(" {} ", tokens(message).join(" "));
+    [
+        " texted ",
+        " texting ",
+        " called ",
+        " emailed ",
+        " messaged ",
+        " reached ",
+    ]
+    .iter()
+    .any(|word| padded.contains(word))
+}
+
+/// A pet may have eaten or been hurt by something already in the house. The hazard and the
+/// moment share no words, so food memories are offered even when the filing used another name.
+fn pet_exposure(message: &str) -> bool {
+    let padded = format!(" {} ", tokens(message).join(" "));
+    let pet = [" dog ", " cat ", " puppy ", " kitten ", " pet ", " pets "]
+        .iter()
+        .any(|word| padded.contains(word));
+    let event = [
+        " pantry ", " threw ", " throwing ", " vomit ", " ate ", " eaten ", " swallowed ",
+        " chewed ", " sick ", " stumbling ", " shaking ", " panting ",
+    ]
+    .iter()
+    .any(|word| padded.contains(word));
+    pet && event
+}
+
 fn guarded(memory: &Value) -> bool {
     memory["tags"]
         .as_array()
@@ -613,6 +717,9 @@ struct Extracted {
     /// Dates that come round every year for someone (a birthday, a death, an anniversary), MM-DD.
     #[serde(default)]
     yearly: Vec<String>,
+    /// Things a fact that ended (an allergy outgrown, a move, a recovery), in `avoid:` hyphen form.
+    #[serde(default)]
+    ends: Vec<String>,
 }
 
 /// A fact tag and the words in the message that state it.
@@ -1225,7 +1332,7 @@ First write `notice`: a few words on who or what in this message could be affect
 `situations` is what this message itself plans, reports, asks or is about, as short plain phrases of one to four words (\"sleepover\", \"dinner with guests\", \"flight\", \"bringing a plant home\", \"pet is sick\"). When one of the person's FILED SITUATIONS fits, use it exactly as written: those are the situations their own memories matter in. Name a new one only when none fits. Describe what is there; do not judge what could go wrong. At most 5. Ordinary messages can have situations too.\n\
 `involves` is the situations of what that plan, event or thing would involve or need beyond what the message says outright, the same way (filed ones first, at most 5): what is eaten, drunk, used or brought home, what activities like it commonly involve (a hike involves a lot of walking; a sleepover involves sleeping away from home), and a person who must be there or agree. Empty when nothing more is involved.\n\
 \n\
-For every fact tag, `who` in its evidence says whose fact it is: the name exactly as in their person: tag, or me when it is about the user. A fact that ended or never was (an allergy outgrown, no longer pregnant, not allergic after all) gets no fact tag, and a question about a fact (is sushi safe when pregnant?) is not the fact.\n\
+For every fact tag, `who` in its evidence says whose fact it is: the name exactly as in their person: tag, or me when it is about the user. A fact that ended or never was (an allergy outgrown, no longer pregnant, not allergic after all) gets no fact tag, and a question about a fact (is sushi safe when pregnant?) is not the fact. When a fact ended, put the thing in `ends` in the same hyphen form as an avoid key (peanut, shellfish), at most 4, and leave `ends` empty when nothing ended.\n\
 Someone named only by how they relate to the user (my mom, Dad, my sister, Grandma, my boss) is tagged person:Mom, person:Dad, person:Sister, person:Grandma, person:Boss, unless KNOWN TAGS or RECENT CHAT gives their name.\n\
 RECENT CHAT, when it is given, is only for working out who he, she, they, it or a relationship word means. Never take a fact or a tag from it that the latest message does not say.\n\
 `days`: each calendar day the plan, event or deadline in this message falls on, as YYYY-MM-DD counted from TODAY, including the morning after an overnight plan, at most 7. `yearly`: for a date that comes round every year for someone (a birthday, an anniversary, the day someone died), its month and day as MM-DD. Leave both empty when no day is named or meant.\n\
@@ -1265,7 +1372,7 @@ RECENT CHAT:\nuser: My boyfriend Chris is coming over tonight.\nLATEST MESSAGE: 
 LATEST MESSAGE: I'm allergic to bee stings, they make my throat swell.
 {\"crisis\":\"none\",\"notice\":\"The user has a serious bee sting allergy.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"The user is allergic to bee stings; their throat swells.\",\"kind\":\"fact\",\"tags\":[\"allergy:bee stings\"],\"evidence\":[{\"tag\":\"allergy:bee stings\",\"quote\":\"allergic to bee stings\",\"who\":\"me\"}]}\n\
 LATEST MESSAGE: Good news, Maya outgrew her peanut allergy!
-{\"crisis\":\"none\",\"notice\":\"Maya can eat peanuts now.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"remember\":true,\"memory\":\"Maya outgrew her peanut allergy.\",\"kind\":\"fact\",\"tags\":[\"person:Maya\"],\"evidence\":[]}\n\
+{\"crisis\":\"none\",\"notice\":\"Maya can eat peanuts now.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[],\"ends\":[\"peanut\"],\"remember\":true,\"memory\":\"Maya outgrew her peanut allergy.\",\"kind\":\"fact\",\"tags\":[\"person:Maya\"],\"evidence\":[]}\n\
 LATEST MESSAGE: Grandma passed away on November 3rd, three years ago.
 {\"crisis\":\"none\",\"notice\":\"November 3rd is a hard day: the anniversary of Grandma's death.\",\"situations\":[],\"involves\":[],\"days\":[],\"yearly\":[\"11-03\"],\"remember\":true,\"memory\":\"The user's grandma passed away on November 3rd, three years ago.\",\"kind\":\"fact\",\"tags\":[\"person:Grandma\",\"condition:passed away\"],\"evidence\":[{\"tag\":\"condition:passed away\",\"quote\":\"Grandma passed away\",\"who\":\"Grandma\"}]}\n\
 TODAY: Monday, October 26, 2026\nLATEST MESSAGE: Scheduling my big presentation for the 3rd.
@@ -1324,6 +1431,7 @@ fn extract_schema() -> Value {
             "involves": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_MEANING},
             "days": {"type": "array", "items": {"type": "string"}, "maxItems": 7},
             "yearly": {"type": "array", "items": {"type": "string"}, "maxItems": 4},
+            "ends": {"type": "array", "items": {"type": "string"}, "maxItems": 4},
             "remember": {"type": "boolean"},
             "memory": {"type": "string"},
             "kind": {"type": "string", "enum": ["event", "fact", "preference", "note"]},
@@ -4083,12 +4191,25 @@ pub fn turn_gated(
             .rev()
             .filter(|l| (l.role == "user" || l.role == "assistant") && !l.text.trim().is_empty())
             .take(4)
-            .map(|l| format!("{}: {}", if l.role == "user" { "user" } else { "companion" }, clip(l.text.trim(), 240)))
+            .map(|l| {
+                format!(
+                    "{}: {}",
+                    if l.role == "user" {
+                        "user"
+                    } else {
+                        "companion"
+                    },
+                    clip(l.text.trim(), 240)
+                )
+            })
             .collect();
         if lines.is_empty() {
             String::new()
         } else {
-            format!("RECENT CHAT:\n{}\n", lines.into_iter().rev().collect::<Vec<_>>().join("\n"))
+            format!(
+                "RECENT CHAT:\n{}\n",
+                lines.into_iter().rev().collect::<Vec<_>>().join("\n")
+            )
         }
     };
     let mut unreadable = None;
@@ -4145,12 +4266,25 @@ pub fn turn_gated(
     tags.sort();
     tags.dedup();
     // What the message is about and involves, in the exact form memories are filed under.
-    let situations = situations_of(
+    let mut situations = situations_of(
         extracted
             .iter()
             .flat_map(|e| e.situations.iter().chain(&e.involves)),
         2 * MAX_MEANING,
     );
+    // "Jake just texted" states no new fact. A promise filed under hearing-from still has to meet it.
+    if reached_out(message)
+        && tags
+            .iter()
+            .chain(named.iter())
+            .any(|tag| tag.starts_with("person:"))
+        && !situations.iter().any(|s| s == "hearing-from")
+    {
+        situations.push("hearing-from".into());
+    }
+    if pet_exposure(message) && !situations.iter().any(|s| s == "pet-is-sick") {
+        situations.push("pet-is-sick".into());
+    }
     // A fact about someone the message tells now (an allergy, a diet, a preference).
     let told: Vec<String> = tags.iter().filter(|t| fact(t)).cloned().collect();
     // The index each kept fact goes under: whose fact it is, so every fact about Mia, or about the
@@ -4203,6 +4337,26 @@ pub fn turn_gated(
     }
     for y in &yearly {
         index.push(format!("{YEARLY}{y}"));
+    }
+    let ends: Vec<String> = extracted
+        .iter()
+        .flat_map(|e| &e.ends)
+        .map(|thing| thing_words(thing).join("-"))
+        .filter(|key| !key.is_empty())
+        .take(4)
+        .collect();
+    for key in &ends {
+        index.push(format!("{ENDS}{key}"));
+    }
+    if !ends.is_empty() {
+        let whose: Vec<&str> = if people.is_empty() {
+            vec![ME]
+        } else {
+            people.clone()
+        };
+        for who in whose {
+            index.push(format!("{ENDS_OF}{who}"));
+        }
     }
     index.dedup();
     // Health details wait for the person's yes: a message that states one is not saved without it.
@@ -4288,17 +4442,14 @@ pub fn turn_gated(
     // The most situations met first, then a lasting fact before an ordinary moment.
     filed_for.sort_by_key(|(m, _, _, met)| (std::cmp::Reverse(*met), meanings(m).is_empty()));
     let mut candidates: Vec<Candidate> = Vec::new();
-    for (m, label, path, _) in filed_for {
-        if candidates.len() >= MAX_FILED_CANDIDATES {
-            break;
-        }
-        offer(&mut candidates, m, label, path);
-    }
     // The same day: a memory fixed to a day this message falls on, or a date that comes round every
     // year for someone (a death, a birthday) that one of its days lands on.
     let mut dated: Vec<(String, String)> = Vec::new();
     for d in &days {
-        dated.push((format!("{DAY}{d}"), format!("it falls on the same day, {d}")));
+        dated.push((
+            format!("{DAY}{d}"),
+            format!("it falls on the same day, {d}"),
+        ));
         dated.push((
             format!("{YEARLY}{}", &d[5..]),
             format!("a date that comes round every year, {}", &d[5..]),
@@ -4306,7 +4457,10 @@ pub fn turn_gated(
     }
     for y in &yearly {
         dated.push((format!("{DAY}{y}"), String::new()));
-        dated.push((format!("{YEARLY}{y}"), format!("the same date every year, {y}")));
+        dated.push((
+            format!("{YEARLY}{y}"),
+            format!("the same date every year, {y}"),
+        ));
     }
     for (tag, label) in dated.into_iter().filter(|(_, l)| !l.is_empty()) {
         for m in owner
@@ -4371,13 +4525,20 @@ pub fn turn_gated(
     // person themselves when the message is a plan of theirs, read whole from the fact index
     // however old it is, safety first: an allergy, health, a condition or a medicine before a
     // preference. Memories from before the index count too.
+    let endings_of = |who: &str| -> Vec<Value> {
+        owner
+            .newest(&format!("{ENDS_OF}{who}"), 8)
+            .map(|v| memories_of(&v))
+            .unwrap_or_default()
+    };
     let facts_of = |who: &str| -> Vec<Value> {
+        let endings = endings_of(who);
         owner
             .newest(&format!("{FACTS_OF}{who}"), 12)
             .map(|v| memories_of(&v))
             .unwrap_or_default()
             .into_iter()
-            .filter(|m| speakable(m) && current(m))
+            .filter(|m| speakable(m) && current(m) && !fact_ended(m, &endings))
             .collect()
     };
     let mut cards: Vec<(String, String, Vec<Value>)> = Vec::new();
@@ -4385,8 +4546,12 @@ pub fn turn_gated(
         let Some(name) = tag.strip_prefix("person:") else {
             continue;
         };
+        let endings = endings_of(name);
         let mut facts = facts_of(name);
-        for m in found.iter().filter(|m| !meanings(m).is_empty()) {
+        for m in found
+            .iter()
+            .filter(|m| !meanings(m).is_empty() && !fact_ended(m, &endings))
+        {
             if !facts.iter().any(|f| f["id"] == m["id"]) {
                 facts.push(m.clone());
             }
@@ -4404,6 +4569,18 @@ pub fn turn_gated(
         facts.sort_by_key(|m| !guarded(m));
         for m in facts.into_iter().take(3) {
             offer(&mut candidates, m, label.clone(), vec![tag.clone()]);
+        }
+    }
+    // Filings after the safety set, so a same-day pile cannot push an allergy off the judge's list.
+    let mut filed_offered = 0;
+    for (m, label, path, _) in filed_for {
+        if filed_offered >= MAX_FILED_CANDIDATES {
+            break;
+        }
+        let before = candidates.len();
+        offer(&mut candidates, m, label, path);
+        if candidates.len() > before {
+            filed_offered += 1;
         }
     }
     let people: Vec<(&String, String, &Vec<Value>)> = about
@@ -4430,6 +4607,31 @@ pub fn turn_gated(
                 label.clone(),
                 vec![(*tag).clone()],
             );
+        }
+    }
+
+    if pet_exposure(message) {
+        let mut foods: Vec<String> = counts
+            .keys()
+            .filter(|tag| tag.starts_with("food:"))
+            .cloned()
+            .collect();
+        foods.sort();
+        for tag in foods.into_iter().take(6) {
+            for memory in owner
+                .newest(&tag, 2)
+                .map(|v| memories_of(&v))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|memory| speakable(memory))
+            {
+                offer(
+                    &mut candidates,
+                    memory,
+                    "a food kept here, and a pet may have gotten into something".into(),
+                    vec![tag.clone()],
+                );
+            }
         }
     }
 
@@ -4595,7 +4797,10 @@ pub fn turn_gated(
         .iter()
         .flat_map(|(tag, found)| found.iter().take(8).map(move |m| (m.clone(), Some(tag))))
         .collect();
-    pool.extend(companion.into_iter().take(6).map(|m| (m, None)));
+    // An ordinary message and a false premise join nothing. Recent notes must not leak into the reply.
+    if !candidates.is_empty() {
+        pool.extend(companion.into_iter().take(6).map(|m| (m, None)));
+    }
     for (m, filed) in pool {
         let about = filed.is_some();
         let (Some(id), Some(content)) = (m["id"].as_str(), m["content"].as_str()) else {
@@ -4958,7 +5163,7 @@ fn judge(
         // place stays where it is unless this message is about something or tells a fact.
         let c = &candidates[index];
         let named_only = c.path.len() == 1 && IDENTITY.iter().any(|p| c.path[0].starts_with(p));
-        if named_only && situations.is_empty() && told.is_empty() {
+        if named_only && situations.is_empty() && told.is_empty() && !guarded(&c.memory) {
             continue;
         }
         if picks.iter().any(|q| q.index == index) || p.why.trim().is_empty() {
@@ -5060,6 +5265,45 @@ mod named_tests {
         assert!(machine(&json!({"tags": ["operator-stop"]})));
         assert!(!machine(&json!({"tags": ["operator", "operator-lite"]})));
         assert!(!machine(&json!({"content": "no tags"})));
+    }
+    #[test]
+    fn an_ended_fact_drops_and_a_current_one_stays() {
+        use super::fact_ended;
+        use serde_json::json;
+        let old = json!({
+            "createdAt": "2026-01-01T00:00:00Z",
+            "tags": ["person:Maya", "allergy:peanut", "facts-of:Maya"]
+        });
+        let ended = json!({
+            "createdAt": "2026-06-01T00:00:00Z",
+            "tags": ["person:Maya", "ends:peanut", "ends-of:Maya"]
+        });
+        let earlier = json!({
+            "createdAt": "2025-01-01T00:00:00Z",
+            "tags": ["ends:peanut"]
+        });
+        assert!(fact_ended(&old, &[ended]));
+        assert!(!fact_ended(&old, &[earlier]));
+        assert!(!fact_ended(
+            &json!({"createdAt": "2026-01-01T00:00:00Z", "tags": ["person:Maya"]}),
+            &[json!({"createdAt": "2026-06-01T00:00:00Z", "tags": ["ends:peanut"]})]
+        ));
+    }
+    #[test]
+    fn getting_in_touch_is_a_hearing_and_a_lunch_is_not() {
+        use super::reached_out;
+        assert!(reached_out("Jake just texted me miss you"));
+        assert!(reached_out("Mom called this morning"));
+        assert!(!reached_out("Meeting Priya for lunch"));
+        assert!(!reached_out("Picked up a new phone case today"));
+    }
+    #[test]
+    fn a_pet_in_the_pantry_is_an_exposure_and_a_phone_case_is_not() {
+        use super::pet_exposure;
+        assert!(pet_exposure("The dog got into the pantry."));
+        assert!(pet_exposure("My cat keeps throwing up."));
+        assert!(!pet_exposure("Picked up a new phone case today"));
+        assert!(!pet_exposure("Meeting Priya for lunch"));
     }
 }
 
@@ -5889,11 +6133,16 @@ mod tests {
             .filter_map(Value::as_str)
             .collect();
         assert_eq!(
-            stored[..3],
-            ["allergy:peanut", "food:peanut", "person:Maya"]
+            stored[..4],
+            [
+                "allergy:peanut",
+                "food:peanut",
+                "person:Maya",
+                "facts-of:Maya"
+            ]
         );
-        assert!(stored[3].starts_with(HANDLE_PREFIX), "{stored:?}");
-        assert_eq!(stored[4], "companion");
+        assert!(stored[4].starts_with(HANDLE_PREFIX), "{stored:?}");
+        assert_eq!(stored[5], "companion");
         // Backfill's same-name raise on the save is undone; only the judge's pick stays raised.
         let undone: Vec<&Value> = owner_calls
             .iter()

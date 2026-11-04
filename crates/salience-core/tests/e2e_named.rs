@@ -740,14 +740,26 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     // 3. A new session, opened by Stara's own line as the app does, with newer chats on top: she
     //    finds the word through the whole store, and never asks about gg again.
     for k in 0..8 {
-        save(&v, &format!("The user cooked dinner, evening {k}."), &["companion"]);
+        save(
+            &v,
+            &format!("The user cooked dinner, evening {k}."),
+            &["companion"],
+        );
     }
     let opened = vec![companion::Line {
         role: "assistant".into(),
         text: "Hey, good to see you again.".into(),
     }];
-    let later = companion::turn_with(&v.owner, &ai, &opened, "what does gg mean", today, false, true)
-        .unwrap();
+    let later = companion::turn_with(
+        &v.owner,
+        &ai,
+        &opened,
+        "what does gg mean",
+        today,
+        false,
+        true,
+    )
+    .unwrap();
     assert!(later.used.contains(&word.id), "{:?}", later.used);
     assert!(later.asked.is_none(), "{:?}", later.asked);
 
@@ -769,7 +781,11 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
     )
     .unwrap();
     assert!(news.learned.is_none(), "{:?}", news.learned);
-    assert_eq!(v.owner.count("word:bsg"), 0, "news is never saved as a meaning");
+    assert_eq!(
+        v.owner.count("word:bsg"),
+        0,
+        "news is never saved as a meaning"
+    );
 
     // A bare yes to a word question names no meaning: nothing is saved, and the question closes.
     let lol = companion::turn_with(&v.owner, &ai, &[], "tbh", today, false, true).unwrap();
@@ -857,7 +873,11 @@ fn stara_asks_what_a_word_means_learns_it_and_finds_it_next_time() {
 #[test]
 fn everyday_words_other_scripts_and_sentences_are_never_asked_about_or_learned() {
     let v = Vestige::start("never-asked");
-    save(&v, "The user's sister Mira lives in Lisbon.", &["person:Mira"]);
+    save(
+        &v,
+        "The user's sister Mira lives in Lisbon.",
+        &["person:Mira"],
+    );
     let (ai, _seen) = fake_ollama();
     let today = "Tuesday, October 27, 2026";
     for message in [
@@ -877,7 +897,11 @@ fn everyday_words_other_scripts_and_sentences_are_never_asked_about_or_learned()
         assert!(t.learned.is_none(), "{message}: {:?}", t.learned);
     }
     assert_eq!(v.owner.count("companion-asked"), 0);
-    assert_eq!(v.owner.count("companion"), 0, "no word was saved as the person's own");
+    assert_eq!(
+        v.owner.count("companion"),
+        0,
+        "no word was saved as the person's own"
+    );
 
     // Off the record, Stara learns nothing and asks nothing: not one memory is written.
     let count = || v.owner.health().unwrap()["totalMemories"].as_u64().unwrap();
