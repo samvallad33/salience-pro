@@ -369,7 +369,8 @@ pub fn connect(agent: &Agent) -> Result<Option<PathBuf>, String> {
             if let Ok(meta) = std::fs::metadata(&target) {
                 std::fs::set_permissions(&partial, meta.permissions())?;
             }
-            std::fs::File::open(&partial)?.sync_all()
+            // FlushFileBuffers on Windows needs a writable handle.
+            std::fs::OpenOptions::new().write(true).open(&partial)?.sync_all()
         })
         .map_err(|e| e.to_string());
     let unchanged = std::fs::read(&target).ok() == original;
@@ -503,7 +504,7 @@ mod tests {
     #[test]
     fn connect_keeps_other_servers_and_backs_up_first() {
         let home = home("agents-connect");
-        let dir = home.join("Library/Application Support/Claude");
+        let dir = app_support(&home).join("Claude");
         std::fs::create_dir_all(&dir).unwrap();
         let config = dir.join("claude_desktop_config.json");
         std::fs::write(

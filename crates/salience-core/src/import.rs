@@ -4,7 +4,7 @@
 //! tags, each pointing back to its passage; the person reviews them; the kept
 //! ones are saved oldest first with their original moment, so Backfill orders
 //! imported history by when it happened, not by when it arrived.
-use crate::companion::{Ai, COMPANION_TAG, clip, json_object, memories_of, valid_tag};
+use crate::companion::{Ai, COMPANION_TAG, json_object, memories_of, valid_tag};
 use crate::owner::{Owner, OwnerError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -69,6 +69,10 @@ pub struct Saved {
 #[derive(Debug, Serialize)]
 pub struct Failed {
     pub key: String,
+    /// Exact reviewed draft, so retrying one failed memory does not requeue
+    /// every memory extracted from the same source passage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent_id: Option<String>,
     pub reason: String,
 }
 
@@ -167,13 +171,33 @@ fn bounded(passages: &[Passage]) -> Result<(), OwnerError> {
             "That piece of history is too long for one step",
         ));
     }
-    if passages
-        .iter()
-        .any(|p| p.key.is_empty() || p.key.len() > 200)
-    {
+    if passages.iter().any(|p| {
+        p.key.trim().is_empty() || p.key.len() > 200 || p.key.chars().any(char::is_control)
+    }) {
         return Err(error("invalid_import", "Every passage needs a source key"));
     }
+    if passages.iter().any(|p| {
+        p.source.trim().is_empty()
+            || p.source.len() > 200
+            || p.source.chars().any(char::is_control)
+            || p.title.as_ref().is_some_and(|t| t.chars().count() > 300)
+            || p.kind.as_ref().is_some_and(|k| k.len() > 40)
+    }) {
+        return Err(error(
+            "invalid_import",
+            "The source metadata is too long or invalid",
+        ));
+    }
     Ok(())
+}
+
+/// A model may repeat a supplied date, but cannot manufacture a day absent
+/// from the source. Relative dates need review rather than a guessed calendar.
+fn proposed_date(model_date: &str, passage: &Passage, today: &str) -> Option<String> {
+    let original = passage.date.as_deref().and_then(|d| past_date(d, today));
+    past_date(model_date.trim(), today)
+        .filter(|d| original.as_deref() == Some(d.as_str()) || passage.text.contains(d))
+        .or(original)
 }
 
 /// The exact tags already in the person's companion memories, so an import
@@ -245,6 +269,17 @@ pub fn propose(
             format!("The import step returned bad JSON: {e}"),
         )
     })?;
+    if proposed.memories.len() > MAX_DRAFTS
+        || proposed
+            .memories
+            .iter()
+            .any(|m| m.memory.chars().count() > MAX_MEMORY)
+    {
+        return Err(error(
+            "ai_bad_response",
+            "The AI proposed too much for one review step. Try a smaller piece of history; no memories were saved.",
+        ));
+    }
     Ok(proposed
         .memories
         .into_iter()
@@ -262,11 +297,10 @@ pub fn propose(
                 _ => "note".to_string(),
             };
             // A date the model gives must be real and past; otherwise the passage's own.
-            let date = past_date(m.date.trim(), today)
-                .or_else(|| passage.date.as_deref().and_then(|d| past_date(d, today)));
+            let date = proposed_date(&m.date, passage, today);
             Some(Draft {
                 key: passage.key.clone(),
-                memory: clip(memory, MAX_MEMORY).to_string(),
+                memory: memory.to_string(),
                 kind,
                 tags,
                 date,
@@ -297,7 +331,7 @@ pub fn item(draft: &Draft) -> Value {
         "content": draft.memory,
         "node_type": draft.kind,
         "tags": tags,
-        "source": format!("Imported from {}", draft.source),
+        "source": format!("Imported from {} [{}]", draft.source, draft.key),
         "intent_id": intent_id(draft),
     });
     if let Some(date) = &draft.date {
@@ -322,14 +356,45 @@ pub fn chronological(drafts: &[Draft]) -> Vec<Draft> {
 }
 
 /// Save the drafts the person kept, oldest first, 20 at a time.
-pub fn save(owner: &Owner, drafts: &[Draft], today: &str) -> Result<Saved, OwnerError> {
+pub fn checked(drafts: &[Draft], today: &str) -> Result<Vec<Draft>, OwnerError> {
     if drafts.is_empty() || drafts.len() > MAX_DRAFTS {
         return Err(error("invalid_import", "Save 1 to 200 memories at a time"));
     }
     let mut checked = Vec::with_capacity(drafts.len());
     for draft in drafts {
-        let memory = draft.memory.trim();
-        if memory.is_empty() || memory.chars().count() > MAX_MEMORY {
+        if draft.key.trim().is_empty()
+            || draft.key.len() > 200
+            || draft.key.chars().any(char::is_control)
+            || draft.source.trim().is_empty()
+            || draft.source.len() > 200
+            || draft.source.chars().any(char::is_control)
+            || draft.tags.len() > 200
+        {
+            return Err(error(
+                "invalid_import",
+                "Each memory needs bounded source metadata and tags",
+            ));
+        }
+        let archive = draft.key.strip_prefix("archive:");
+        if archive.is_some_and(|key| {
+            key.len() != 64
+                || !key
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        }) {
+            return Err(error(
+                "invalid_import",
+                "An archive excerpt needs its exact source key",
+            ));
+        }
+        // Raw archive excerpts are source text, not AI-written proposals.
+        // Whitespace is part of that text and of its stable retry identity.
+        let memory = if archive.is_some() {
+            draft.memory.as_str()
+        } else {
+            draft.memory.trim()
+        };
+        if memory.trim().is_empty() || memory.chars().count() > MAX_MEMORY {
             return Err(error(
                 "invalid_import",
                 "Each memory needs 1 to 1,000 characters",
@@ -344,18 +409,79 @@ pub fn save(owner: &Owner, drafts: &[Draft], today: &str) -> Result<Saved, Owner
         let mut clean = draft.clone();
         clean.memory = memory.to_string();
         clean.tags.retain(|t| valid_tag(t));
+        clean.tags.sort();
+        clean.tags.dedup();
         clean.date = draft.date.as_deref().and_then(|d| past_date(d, today));
         checked.push(clean);
     }
-    let ordered = chronological(&checked);
-    let mut out = Saved {
-        oldest: ordered.iter().find_map(|d| d.date.clone()),
-        newest: ordered.iter().rev().find_map(|d| d.date.clone()),
-        ..Saved::default()
-    };
-    for chunk in ordered.chunks(20) {
+    Ok(checked)
+}
+
+pub fn has_health(draft: &Draft) -> bool {
+    draft.tags.iter().any(|tag| {
+        crate::companion::HEALTH
+            .iter()
+            .any(|prefix| tag.starts_with(prefix))
+    })
+}
+
+/// Explicitly report consent exclusions, instead of holding them as if paid
+/// access could authorize a health memory later.
+pub fn consented(drafts: Vec<Draft>, health_allowed: bool) -> (Vec<Draft>, Vec<Failed>) {
+    let mut allowed = Vec::new();
+    let mut failed = Vec::new();
+    for draft in drafts {
+        if !health_allowed && has_health(&draft) {
+            failed.push(Failed {
+                key: draft.key.clone(),
+                intent_id: Some(intent_id(&draft)),
+                reason: "Health details were not imported because health memory consent is off."
+                    .into(),
+            });
+        } else {
+            allowed.push(draft);
+        }
+    }
+    (allowed, failed)
+}
+
+pub fn retry_drafts(drafts: &[Draft], saved: &Saved) -> Vec<Draft> {
+    drafts
+        .iter()
+        .filter(|draft| {
+            saved.failed.iter().any(|failed| {
+                failed.intent_id.as_deref().map_or_else(
+                    || failed.key == draft.key,
+                    |intent| intent == intent_id(draft),
+                )
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// Save the drafts the person kept, oldest first, 20 at a time. A later batch
+/// outage returns the committed progress and every remaining retryable draft.
+pub fn save(owner: &Owner, drafts: &[Draft], today: &str) -> Result<Saved, OwnerError> {
+    let ordered = chronological(&checked(drafts, today)?);
+    let mut out = Saved::default();
+    for (chunk_index, chunk) in ordered.chunks(20).enumerate() {
         let items: Vec<Value> = chunk.iter().map(item).collect();
-        let response = owner.ingest_batch(&items)?;
+        let response = match owner.ingest_batch(&items) {
+            Ok(response) => response,
+            Err(reason) => {
+                out.failed
+                    .extend(ordered[chunk_index * 20..].iter().map(|draft| Failed {
+                        key: draft.key.clone(),
+                        intent_id: Some(intent_id(draft)),
+                        reason: format!(
+                            "This batch could not be confirmed; retrying is safe: {}",
+                            reason.message
+                        ),
+                    }));
+                break;
+            }
+        };
         let results = response["results"].as_array().cloned().unwrap_or_default();
         for (i, draft) in chunk.iter().enumerate() {
             let result = results
@@ -369,17 +495,22 @@ pub fn save(owner: &Owner, drafts: &[Draft], today: &str) -> Result<Saved, Owner
                 .unwrap_or_default();
             let id = result.and_then(|r| r["nodeId"].as_str().or_else(|| r["replayOf"].as_str()));
             match (status, id) {
-                (_, Some(id)) if decision == "create" => {
+                (_, Some(id))
+                    if decision == "create" && status != "error" && status != "rejected" =>
+                {
                     out.saved += 1;
                     out.ids.push(id.to_string());
+                    saved_day(&mut out, draft.date.as_deref());
                 }
                 // A replayed intent or a reinforced duplicate: already remembered.
                 (_, Some(id)) if status != "error" && status != "rejected" => {
                     out.kept += 1;
                     out.ids.push(id.to_string());
+                    saved_day(&mut out, draft.date.as_deref());
                 }
                 _ => out.failed.push(Failed {
                     key: draft.key.clone(),
+                    intent_id: Some(intent_id(draft)),
                     reason: result
                         .and_then(|r| r["reason"].as_str().or_else(|| r["error"].as_str()))
                         .unwrap_or("Vestige did not save this one")
@@ -391,9 +522,60 @@ pub fn save(owner: &Owner, drafts: &[Draft], today: &str) -> Result<Saved, Owner
     Ok(out)
 }
 
+fn saved_day(out: &mut Saved, date: Option<&str>) {
+    if let Some(date) = date {
+        if out.oldest.as_deref().is_none_or(|old| date < old) {
+            out.oldest = Some(date.into());
+        }
+        if out.newest.as_deref().is_none_or(|new| date > new) {
+            out.newest = Some(date.into());
+        }
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use std::io::{Read, Write};
+
+    pub(crate) fn serving(responses: Vec<(u16, Value)>) -> (Owner, std::thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            for (status, response) in responses {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket
+                    .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                    .unwrap();
+                let mut received = Vec::new();
+                loop {
+                    let mut buf = [0; 4096];
+                    let n = socket.read(&mut buf).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    received.extend_from_slice(&buf[..n]);
+                    if let Some(end) = received.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let header = String::from_utf8_lossy(&received[..end]);
+                        let length = header
+                            .lines()
+                            .find_map(|line| {
+                                line.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .and_then(|n| n.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        if received.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                }
+                let body = response.to_string();
+                write!(socket, "HTTP/1.1 {status} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        (Owner::new(port, Some("test-token".into())), handle)
+    }
 
     fn draft(memory: &str, date: Option<&str>) -> Draft {
         Draft {
@@ -430,6 +612,123 @@ mod tests {
     }
 
     #[test]
+    fn proposed_dates_must_be_grounded_in_the_source() {
+        let mut passage = Passage {
+            key: "chat:1".into(),
+            text: "I met Rosa in Lisbon.".into(),
+            date: Some("2021-06-12".into()),
+            source: "ChatGPT".into(),
+            title: None,
+            kind: None,
+        };
+        assert_eq!(
+            proposed_date("2018-09-14", &passage, "2026-11-05").as_deref(),
+            Some("2021-06-12")
+        );
+        passage.date = None;
+        assert!(proposed_date("2018-09-14", &passage, "2026-11-05").is_none());
+        passage.text.push_str(" The day was 2018-09-14.");
+        assert_eq!(
+            proposed_date("2018-09-14", &passage, "2026-11-05").as_deref(),
+            Some("2018-09-14")
+        );
+    }
+
+    #[test]
+    fn validation_and_consent_run_before_any_native_write_or_pro_hold() {
+        let mut health = draft("Maya is allergic to peanuts", Some("2021-05-01"));
+        health.tags = vec![
+            "person:Maya".into(),
+            "allergy:peanut".into(),
+            "person:Maya".into(),
+            "not-a-tag".into(),
+        ];
+        let cleaned = checked(&[health.clone()], "2026-11-05").unwrap();
+        assert_eq!(cleaned[0].tags, vec!["allergy:peanut", "person:Maya"]);
+        let (allowed, excluded) = consented(cleaned, false);
+        assert!(allowed.is_empty());
+        assert_eq!(excluded.len(), 1);
+        assert_eq!(
+            excluded[0].intent_id.as_deref(),
+            Some(intent_id(&health).as_str())
+        );
+        let mut malformed = health;
+        malformed.key = String::new();
+        assert!(checked(&[malformed], "2026-11-05").is_err());
+    }
+
+    #[test]
+    fn archive_excerpts_keep_exact_whitespace_unicode_and_retry_identity() {
+        let text = " \tMia wrote: “café”\r\nLine two.\n  ";
+        let raw = Draft {
+            key: format!("archive:{}", "ab".repeat(32)),
+            memory: text.into(),
+            ..draft("unused", Some("2021-06-12"))
+        };
+        let checked = checked(&[raw.clone()], "2026-11-05").unwrap();
+        assert_eq!(checked[0].memory.as_bytes(), text.as_bytes());
+        assert_eq!(
+            item(&checked[0])["content"].as_str().unwrap().as_bytes(),
+            text.as_bytes()
+        );
+        assert_eq!(intent_id(&checked[0]), intent_id(&raw));
+        let legacy = super::checked(&[draft("  ordinary proposal  ", None)], "2026-11-05").unwrap();
+        assert_eq!(legacy[0].memory, "ordinary proposal");
+    }
+
+    #[test]
+    fn archive_whitespace_preservation_does_not_bypass_validation() {
+        let mut raw = draft(" \t\n ", None);
+        raw.key = format!("archive:{}", "ab".repeat(32));
+        assert!(checked(&[raw.clone()], "2026-11-05").is_err());
+        raw.memory = "x".repeat(1001);
+        assert!(checked(&[raw.clone()], "2026-11-05").is_err());
+        raw.memory = "a valid excerpt".into();
+        raw.key = "archive:not-a-source-digest".into();
+        assert!(checked(&[raw], "2026-11-05").is_err());
+    }
+
+    #[test]
+    fn later_batch_failure_keeps_committed_progress_and_exact_retry_keys() {
+        let drafts: Vec<Draft> = (0..21)
+            .map(|i| draft(&format!("memory {i}"), None))
+            .collect();
+        let first = json!({"results": (0..20).map(|i| json!({"index": i, "status": "ok", "decision": "create", "nodeId": format!("mem-{i:016x}")})).collect::<Vec<_>>()});
+        let (owner, server) = serving(vec![
+            (200, first),
+            (503, json!({"error": "owner unavailable"})),
+        ]);
+        let saved = save(&owner, &drafts, "2026-11-05").unwrap();
+        server.join().unwrap();
+        assert_eq!(saved.saved, 20);
+        assert_eq!(saved.failed.len(), 1);
+        assert_eq!(retry_drafts(&drafts, &saved), vec![drafts[20].clone()]);
+    }
+
+    #[test]
+    fn rejected_items_are_not_counted_as_saved_even_when_an_id_is_returned() {
+        let drafts = vec![
+            draft("one", None),
+            Draft {
+                memory: "two".into(),
+                ..draft("one", None)
+            },
+        ];
+        let (owner, server) = serving(vec![(
+            200,
+            json!({"results":[
+                {"index":0,"status":"ok","decision":"create","nodeId":"mem-0000000000000001"},
+                {"index":1,"status":"rejected","decision":"create","nodeId":"mem-0000000000000002","reason":"not admitted"}
+            ]}),
+        )]);
+        let saved = save(&owner, &drafts, "2026-11-05").unwrap();
+        server.join().unwrap();
+        assert_eq!(saved.saved, 1);
+        assert_eq!(saved.failed.len(), 1);
+        assert_eq!(retry_drafts(&drafts, &saved), vec![drafts[1].clone()]);
+    }
+
+    #[test]
     fn history_is_saved_oldest_first_with_undated_last() {
         let ordered = chronological(&[
             draft("c", None),
@@ -445,7 +744,10 @@ mod tests {
         let d = draft("Maya is allergic to peanuts", Some("2021-05-01"));
         let saved = item(&d);
         assert_eq!(saved["occurredAt"], "2021-05-01");
-        assert_eq!(saved["source"], "Imported from ChatGPT");
+        assert_eq!(
+            saved["source"],
+            format!("Imported from ChatGPT [{}]", d.key)
+        );
         assert_eq!(
             saved["tags"],
             json!(["person:Maya", "companion", "imported"])

@@ -61,6 +61,7 @@ export class CinemaDirector {
 	private phase: Phase = 'idle';
 	private beatIndex = 0;
 	private phaseElapsed = 0;
+	private totalElapsed = 0;
 
 	// Flight interpolation endpoints.
 	private fromPos = new THREE.Vector3();
@@ -207,6 +208,7 @@ export class CinemaDirector {
 		// Clamp dt so a tab-switch stall doesn't teleport the camera.
 		const dt = Math.max(0, Math.min(deltaSeconds, 0.05));
 		this.phaseElapsed += dt;
+		this.totalElapsed += dt;
 
 		const flightSecs = this.flightSecondsAt(this.beatIndex);
 		const dwellSecs = this.dwellSecondsAt(this.beatIndex);
@@ -229,8 +231,13 @@ export class CinemaDirector {
 					this.target.lerp(nodePos, 0.02); // gentle settle keeps the shot alive
 					// An orbit shot slowly revolves the camera around the node
 					// during the dwell — the signature "reverent" move for keystones.
-					if (this.shotAt(this.beatIndex)?.move === 'orbit') {
+					const move = this.shotAt(this.beatIndex)?.move;
+					if (move === 'orbit') {
 						this.orbitAround(nodePos, dt * 0.35);
+					} else {
+						// Subtle organic Steadicam breathing drift so frames always feel alive.
+						this.orbitAround(nodePos, Math.sin(this.totalElapsed * 0.55) * dt * 0.06);
+						this.camera.position.y += Math.cos(this.totalElapsed * 0.72) * dt * 0.38;
 					}
 				}
 			}

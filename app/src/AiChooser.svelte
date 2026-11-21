@@ -1,14 +1,18 @@
 <script lang="ts">
- // Choose the AI Stara thinks with: a free model on this Mac (Ollama), Claude with the person's own
+ // Choose the AI Stara thinks with: a free model on this device (Ollama), Claude with the person's own
  // key, or any OpenAI-compatible service (OpenRouter, OpenAI, LM Studio…). Each key is kept in the
  // Keychain for exactly one service and address, and only ever sent there. After a switch, the AI is
  // asked for one word, so the person sees at once that the address, model and key work.
  import {onMount} from 'svelte';
+ import WebAi from './WebAi.svelte';
  import {owner,type OwnerStatus,type LocalAi,type ModelPull,type AiTest,type Coded} from './lib/desktop/runtime';
+ import {on} from './lib/mind/bus';
 
  let {onReady,done=false}:{onReady?:(s:OwnerStatus)=>void;done?:boolean}=$props();
 
- const FREE_MODEL='qwen3.5:9b';
+ const FREE_MODEL='qwen2.5:1.5b';
+ const DOWNLOADS=[{id:FREE_MODEL,label:'Qwen 2.5 1.5B'},{id:'deepseek-r1:1.5b',label:'DeepSeek R1 1.5B'}];
+ let downloadModel=$state(FREE_MODEL);
  let status=$state<OwnerStatus|null>(null);
  let local=$state<LocalAi|null>(null);
  let pulling=$state<ModelPull|null>(null);
@@ -22,7 +26,7 @@
  const PRESETS:Preset[]=[
   {id:'openrouter',name:'OpenRouter',url:'https://openrouter.ai/api',model:'e.g. openai/gpt-5-mini or anthropic/claude-sonnet-4.5',key:'sk-or-v1-…',where:'Make a key at openrouter.ai/keys. One key reaches hundreds of models.'},
   {id:'openai',name:'OpenAI',url:'https://api.openai.com',model:'e.g. gpt-5-mini',key:'sk-proj-…',where:'Make a key at platform.openai.com/api-keys.'},
-  {id:'lmstudio',name:'LM Studio',url:'http://localhost:1234',model:'the model loaded in LM Studio',key:'no key needed',where:'Start the local server in LM Studio. Nothing leaves this Mac.'},
+  {id:'lmstudio',name:'LM Studio',url:'http://localhost:1234',model:'the model loaded in LM Studio',key:'no key needed',where:'Start the local server in LM Studio. Nothing leaves this device.'},
   {id:'other',name:'Another',url:'',model:'model name',key:'key for this service (if it needs one)',where:'Any service that speaks the OpenAI chat API works.'},
  ];
  let preset=$state<Preset|null>(null);
@@ -33,7 +37,7 @@
  const best=$derived(local?.models.includes(FREE_MODEL)?FREE_MODEL:local?.models[0]??'');
  const pct=$derived(pulling&&pulling.total?Math.round(pulling.completed/pulling.total*100):0);
  const said=(e:unknown)=>e instanceof Error?e.message:String(e);
- const answering=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this Mac`:status.provider.kind==='anthropic'?'Claude':`${status.provider.model} · ${host(status.provider.url)}`);
+ const answering=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this device`:status.provider.kind==='anthropic'?'Claude':`${status.provider.model} · ${host(status.provider.url)}`);
  function host(url:string){try{return new URL(url).host;}catch{return url;}}
 
  async function refresh(){status=await owner.status().catch(()=>status);}
@@ -42,8 +46,10 @@
  async function settle(){
   await refresh();
   tested=null;
-  try{tested=await owner.aiTest();}catch(e){error=`Saved, but the AI didn't answer: ${(e as Coded).message}`;}
-  if(status)onReady?.(status);
+  try{tested=await owner.aiTest();}catch(e){error=`The AI didn't answer: ${(e as Coded).message}`;return;}
+  // Keep web preparation/test results visible until Done is pressed. Closing
+  // this panel automatically makes a successful model load look like a crash.
+  if(status&&(!__WEB__||!done))onReady?.(status);
  }
  async function run(job:()=>Promise<unknown>){
   if(working)return;
@@ -60,26 +66,28 @@
   await owner.setProvider('open_ai',url,otherModel.trim());
  });
  const test=()=>run(async()=>{});
+ function webPrepared(next:OwnerStatus){status=next;tested=null;if(!done)onReady?.(next);}
  function choose(p:Preset){preset=p;otherUrl=p.url;otherModel='';error='';tested=null;}
 
- let watching=false;
+ let watching=$state(false);
  async function download(){
   error='';
   if(watching)return;
   try{
-   await owner.pullModel(FREE_MODEL);
+   const model=downloadModel;
+   await owner.pullModel(model);
    watching=true;
    const watch=async()=>{
     pulling=await owner.pullProgress().catch(()=>pulling);
     if(pulling?.error){error=pulling.error;pulling=null;watching=false;return;}
-    if(pulling?.done){pulling=null;watching=false;await checkLocal();await useModel(FREE_MODEL);return;}
+    if(pulling?.done){pulling=null;watching=false;await checkLocal();await useModel(model);return;}
     setTimeout(()=>void watch(),700);
    };
    void watch();
   }catch(e){error=said(e);}
  }
 
- onMount(()=>{void refresh();void checkLocal();});
+ onMount(()=>{void refresh();void checkLocal();return on('aiChanged',s=>{status=s;tested=null;});});
 </script>
 
 <div class="chooser">
@@ -90,20 +98,24 @@
  {#if tested}<p class="ok" role="status">✓ Connected. {tested.model} answered “{tested.reply}” in {(tested.ms/1000).toFixed(1)} s.</p>{/if}
  {#if error}<p class="err" role="alert">{error}</p>{/if}
 
+ {#if __WEB__}
+ <WebAi onReady={webPrepared} disabled={working}/>
+ {:else}
  <div class="opt">
-  <b>Free on this Mac</b>
+  <b>Free on this device</b>
   <span>Runs privately with Ollama. No key, and nothing leaves your computer.</span>
   {#if local?.running&&local.models.length}
    <span class="pickrow">
-    <select bind:value={picked} aria-label="Model on this Mac">{#each local.models as m (m)}<option value={m}>{m}</option>{/each}</select>
+    <select bind:value={picked} aria-label="Model on this device">{#each local.models as m (m)}<option value={m}>{m}</option>{/each}</select>
     <button class="textlink" disabled={working||!picked} onclick={()=>void useModel(picked)}>Use it</button>
    </span>
   {/if}
   {#if pulling}
    <span class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style:width={`${pct}%`}></i></span>
    <span>{pulling.status} · {pct}%</span>
-  {:else if local?.running&&!local.models.includes(FREE_MODEL)}
-   <button class="textlink" onclick={()=>void download()}>Download Qwen 3.5 9B · 6.6 GB</button>
+  {:else if local?.running}
+   <span class="pickrow"><select aria-label="Model to download" bind:value={downloadModel}>{#each DOWNLOADS as model}<option value={model.id}>{model.label}</option>{/each}</select><button class="textlink" disabled={working||watching||local.models.includes(downloadModel)} onclick={()=>void download()}>Download selected model</button></span>
+   <span>Every model installed in Ollama appears above, including your own GGUF models imported into Ollama.</span>
   {:else if local&&!local.running}
    <span>Open Ollama (free from ollama.com), then <button class="textlink" onclick={()=>void checkLocal()}>check again</button>.</span>
   {/if}
@@ -134,7 +146,8 @@
    </form>
   {/if}
  </div>
- <p class="hint">Keys stay in your Mac’s Keychain and go only to the AI you chose.</p>
+ <p class="hint">Keys stay in your device’s Keychain and go only to the AI you chose.</p>
+ {/if}
  {#if done&&status?.ai}<p><button class="textlink" onclick={()=>status&&onReady?.(status)}>Done</button></p>{/if}
 </div>
 

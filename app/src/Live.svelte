@@ -8,17 +8,20 @@
  import {onMount,tick} from 'svelte';
  import {owner,type OwnerStatus,type OwnerMemory,type BackfillPreview,type AgentLink} from './lib/desktop/runtime';
  import {changes,identities,score,type Change} from './lib/rsb';
- import {on,emit,cache,askAbout,mind,memories as known,ago,takeSection,universeMemo} from './lib/mind/bus';
+ import {on,emit,cache,supersede,activeMemories,askAbout,mind,memories as known,ago,takeSection,universeMemo} from './lib/mind/bus';
  import {kindColor} from './lib/mind/palette';
  import {persona} from './lib/persona.svelte';
- import {voice} from './lib/voice';
+ import {motion} from './lib/motion.svelte';
+ import {memoryVoice} from './lib/voice';
  import Universe from './Universe.svelte';
  import {topics,moment,machine} from './lib/universe';
+ const scoreUnit=__WEB__?'importance':'days of stability';
+ const shortScoreUnit=__WEB__?'importance':'days';
 
  let {focusReceipt,focusMemory}:{focusReceipt?:string;focusMemory?:string}=$props();
 
  type View='overview'|'explore'|'activity'|'connections';
- let view=$state<View>((['overview','explore','activity','connections'].includes(universeMemo.view)?universeMemo.view:'overview') as View);
+ let view=$state<View>((['overview','explore','activity'].includes(universeMemo.view)?universeMemo.view:'overview') as View);
  let status=$state<OwnerStatus|null>(null);
  let rows=$state<Record<string,unknown>[]>([]);
  let came=$state<Change[]>([]);
@@ -47,7 +50,7 @@
  const name=(tag:string)=>tag.includes(':')?tag.slice(tag.indexOf(':')+1):tag;
  const clip=(s:string|undefined,n=140)=>!s?'':s.length>n?s.slice(0,n-1)+'…':s;
  /** When a memory happened: an import's original day when it has one, else when it was saved. */
- const agoOf=(m:OwnerMemory)=>ago(new Date(moment(m)??Date.parse(m.createdAt)).toISOString());
+ const agoOf=(m:OwnerMemory)=>{const at=moment(m);return at===null?'date unknown':ago(new Date(at).toISOString());};
  const who=(m:OwnerMemory)=>m.tags.includes('companion')?'Talk':m.source||'another AI';
 
  // ---------- reading the person's own store ----------
@@ -118,6 +121,7 @@
   try{
    const was=editing.id;
    const done=await owner.correct(editing.id,editing.text);
+   supersede(was,done.nodeId);
    editing=null;
    if(picked===was)picked=done.nodeId;
    note={text:'Saved as a new version. The earlier wording stays in your history.'};
@@ -132,7 +136,7 @@
    await owner.undo(c.receiptId);
    emit('undone',c.receiptId);
    confirmUndo=null;
-   note={text:`Undone. This memory is back to ${score(c.before)} days of stability, and the undo has its own receipt.`};
+   note={text:`Undone. This memory is back to ${score(c.before)} ${scoreUnit}, and the undo has its own receipt.`};
    await load();
   }catch(e){note={text:e instanceof Error?e.message:String(e),bad:true};}
   finally{working=false;}
@@ -159,7 +163,7 @@
  $effect(()=>{universeMemo.view=view;universeMemo.entity=entity;universeMemo.picked=picked;});
  let source=$state<string|null>(null);
  let shown=$state(30);
- const all=$derived([...known.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
+ const all=$derived(activeMemories().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
  const tally=(prefix:string)=>{
   const by=new Map<string,number>();
   for(const m of all)for(const t of m.tags)if(t.startsWith(prefix))by.set(t,(by.get(t)??0)+1);
@@ -185,6 +189,7 @@
  let result:HTMLElement|undefined=$state();
  const previewChanges=$derived(preview?changes(preview.changes as unknown as Record<string,unknown>[]):[]);
  async function tryBackfill(m:OwnerMemory){
+  if(__WEB__){view='explore';picked=m.id;return;}
   view='activity';tryOpen=true;
   selected=m;preview=null;previewError='';previewing=true;
   await tick();result?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -227,7 +232,7 @@
  function unglow(){if(link!==null)mind.engine?.unthread(link);link=null;mind.engine?.focus(null);}
 
  /** Numbers count up as they arrive. */
- const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const still=$derived(motion.reduced);
  function countUp(node:HTMLElement,n:number){
   const run=(to:number)=>{
    if(still){node.textContent=to.toLocaleString();node.dataset.v=String(to);return;}
@@ -242,8 +247,8 @@
  // The menu (and other rooms) ask for a place on this page.
  function goTo(section:string){
   if(section==='who')view='explore';
-  else if(section==='ais')view='connections';
-  else if(section==='try'){view='activity';tryOpen=true;}
+  else if(section==='ais')emit('goto',{tab:'connections'});
+  else if(section==='try'){view=__WEB__?'explore':'activity';tryOpen=!__WEB__;}
   else view='activity';
   void tick().then(()=>window.scrollTo({top:0,behavior:still?'auto':'smooth'}));
  }
@@ -284,18 +289,20 @@
      </div>
      <p class="hint">Saves a new version with the same people and places. The earlier wording stays in your history.</p>
     {:else}
-     <p class="memtext">{old?voice(old.content,persona.user):c.memoryId}</p>
+     <p class="memtext">{old?memoryVoice(old,persona.user):c.memoryId}</p>
     {/if}
    </div>
    <div class="side">
     <p class="cap">What changed{because?` · ${who(because)} · ${ago(because.createdAt)}`:''}</p>
-    <p class="memtext">{because?voice(because.content,persona.user):c.triggerId}</p>
+    <p class="memtext">{because?memoryVoice(because,persona.user):c.triggerId}</p>
    </div>
   </div>
-  <p class="scores"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">days of stability</span>
+  <p class="scores"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">{scoreUnit}</span>
    {#if c.before&&c.after&&c.direction==='raise'}<span class="gain">+{Math.round((c.after-c.before)/c.before*100)}%</span>{/if}
    {#if c.direction==='undo'}<span class="gain off">undone</span>{/if}</p>
-  {#if isLink(c.triggerId)}
+  {#if __WEB__}
+   <p class="plain">{c.reason||'Stara selected this earlier moment because it matters to what you said.'} The receipt records a change to this memory’s importance. It does not measure days of retention.</p>
+  {:else if isLink(c.triggerId)}
    <p class="plain">Stara picked this earlier moment for what you said, and the line above says why. Her link names this one memory exactly, so nothing else moved. It shows why the moment matters again, not that one caused the other.</p>
   {:else}
    <p class="plain">Both memories name <b>{name(c.entity)}</b>. That exact name is the only link Vestige used. It shows why the earlier moment matters again, not that one caused the other.</p>
@@ -305,7 +312,7 @@
    {#if old&&editing?.id!==c.memoryId}<button class="go" onclick={()=>{editing={id:old.id,text:old.content};confirmUndo=null;}}>Correct this memory</button>{/if}
    {#if c.direction==='raise'&&c.receiptId}
     {#if confirmUndo===c.receiptId}
-     <span class="confirm">Lower it back to {score(c.before)} days? Vestige keeps a receipt of the undo.
+     <span class="confirm">Lower it back to {score(c.before)} {shortScoreUnit}? Vestige keeps a receipt of the undo.
       <button class="go warnbtn" disabled={working} onclick={()=>void undo(c)}>{working?'Undoing…':'Undo it'}</button>
       <button class="go" onclick={()=>confirmUndo=null}>Keep it</button></span>
     {:else}
@@ -324,14 +331,12 @@
    <p class="tally">
     <button onclick={()=>{view='explore';source=null;query='';}}><b use:countUp={status.health.totalMemories}>0</b> memories</button>
     <button onclick={()=>view='activity'}><b use:countUp={cameToday}>0</b> came back today</button>
-    <button onclick={()=>view='connections'}><b use:countUp={connected}>0</b> {connected===1?'AI':'AIs'} connected</button>
    </p>
   {/if}
   <div class="ways" role="tablist" aria-label="Your universe">
    {#each [['overview','Universe'],['explore','Explore'],['activity','Activity']] as [id,label] (id)}
     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>view=id as View}>{label}</button>
    {/each}
-   <button class:on={view==='connections'} aria-current={view==='connections'?'page':undefined} onclick={()=>view='connections'}>Connections</button>
   </div>
   <label class="sr" for="memory-search">Search your memories</label>
   <input id="memory-search" class="seek" type="search" placeholder="Search people, places, words or an AI" bind:value={query} oninput={search}/>
@@ -357,7 +362,7 @@
     <button class="tx" onclick={()=>{editing={id:m.id,text:m.content};confirmUndo=null;}}>Correct this memory</button>
     {#if c&&c.direction==='raise'&&c.receiptId}
      {#if confirmUndo===c.receiptId}
-      <span class="ask">Lower it back to {score(c.before)} days? The undo keeps its own receipt.</span>
+      <span class="ask">Lower it back to {score(c.before)} {shortScoreUnit}? The undo keeps its own receipt.</span>
       <button class="tx warn" disabled={working} onclick={()=>void undo(c)}>{working?'Undoing…':'Undo it'}</button>
       <button class="tx" onclick={()=>confirmUndo=null}>Keep it</button>
      {:else}
@@ -365,7 +370,7 @@
      {/if}
     {/if}
    </div>
-   {#if c}<p class="hint">receipt {c.receiptId??'none'} · {score(c.before)} → {score(c.after)} days of stability</p>{/if}
+   {#if c}<p class="hint">receipt {c.receiptId??'none'} · {score(c.before)} → {score(c.after)} {scoreUnit}</p>{/if}
   {/if}
   {#if note}<p class="hint" class:bad={note.bad} role="status">{note.text}</p>{/if}
  </div>
@@ -385,14 +390,14 @@
     </div>
     <p class="hint">Saves a new version with the same people and places. The earlier wording stays in your history.</p>
    {:else}
-    <p class="memtext">{voice(m.content,persona.user)}</p>
+    <p class="memtext">{memoryVoice(m,persona.user)}</p>
    {/if}
    <p class="meta">{who(m)} · {agoOf(m)}{ids.length?` · ${ids.map(name).join(', ')}`:''}{#if resurfaced.has(m.id)}<span class="badge">✦ came back</span>{/if}</p>
    <div class="memacts">
     {#if ids.length}<button class="link" onclick={()=>{entity=ids.find(t=>t.startsWith('person:'))??ids[0];picked=m.id;replay=null;}}>See it in your universe</button>{/if}
     <button class="link" onclick={()=>talkMemory(m)}>Talk about it</button>
     {#if editing?.id!==m.id}<button class="link" onclick={()=>{editing={id:m.id,text:m.content};confirmUndo=null;}}>Correct this memory</button>{/if}
-    <button class="link" onclick={()=>void tryBackfill(m)}>What would it bring back?</button>
+    {#if !__WEB__}<button class="link" onclick={()=>void tryBackfill(m)}>What would it bring back?</button>{/if}
    </div>
   </div>
  </li>
@@ -413,7 +418,7 @@
  {#if status && !status.connected}
   <section class="setup">
    <h2>Connect your memory</h2>
-   <p>Vestige is not answering yet. {status.install==='binary_missing'||status.install==='cli_missing'?'It is not installed on this Mac. Install it with this, then reopen the app:':'Start it with this, and this page connects by itself:'}</p>
+   <p>Vestige is not answering yet. {status.install==='binary_missing'||status.install==='cli_missing'?'It is not installed on this device. Install it with this, then reopen the app:':'Start it with this, and this page connects by itself:'}</p>
    <pre>{status.install==='binary_missing'||status.install==='cli_missing'?'npx @vestige/init':`vestige dashboard --no-open --port ${status.port}`}</pre>
    <p class="small">Store: {status.store}{status.error?` · ${status.error.message}`:''}</p>
   </section>
@@ -443,11 +448,11 @@
       <h2 id="came">What came back</h2>
       <p class="quiet">{resurfaced.size} {resurfaced.size===1?'memory':'memories'} resurfaced · {backfill.length} {backfill.length===1?'change':'changes'} in total</p>
      </div>
-     <button class="go" aria-expanded={tryOpen} onclick={()=>tryOpen=!tryOpen}>{tryOpen?'Close Try Backfill':'Try Backfill'}</button>
+     {#if !__WEB__}<button class="go" aria-expanded={tryOpen} onclick={()=>tryOpen=!tryOpen}>{tryOpen?'Close Try Backfill':'Try Backfill'}</button>{/if}
     </div>
     {#if receiptError}<p class="small warn">{receiptError}</p>{/if}
 
-    {#if tryOpen}
+    {#if tryOpen&&!__WEB__}
      <div class="try" id="try">
       <h3>Try Backfill on any memory</h3>
       <p class="quiet">Pick one of your newest memories to see what it would bring back. This is a preview: nothing is written.</p>
@@ -464,7 +469,7 @@
          {#if previewChanges.length}
           <ul class="would">
            {#each previewChanges as c (c.memoryId)}
-            <li><p class="cap">Would {c.direction==='lower'?'lower':'raise'} · {name(c.entity)}</p><p class="memtext">{clip(memories[c.memoryId]?.content,200)||c.memoryId}</p><p class="scores small"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">days</span></p></li>
+            <li><p class="cap">Would {c.direction==='lower'?'lower':'raise'} · {name(c.entity)}</p><p class="memtext">{clip(memories[c.memoryId]?.content,200)||c.memoryId}</p><p class="scores small"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">{shortScoreUnit}</span></p></li>
            {/each}
           </ul>
          {:else}
@@ -504,7 +509,7 @@
            <li class="change" class:undone={c.direction==='undo'}>
             <p class="memtext">{clip(memories[c.memoryId]?.content,200)||c.memoryId}</p>
             <p class="meta">because: {clip(memories[c.triggerId]?.content,120)||c.triggerId}</p>
-            <p class="scores small"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">days</span>{#if c.direction==='undo'}<span class="gain off">undone</span>{/if}</p>
+            <p class="scores small"><span>{score(c.before)}</span><span class="arrow">→</span><b>{score(c.after)}</b><span class="unit">{shortScoreUnit}</span>{#if c.direction==='undo'}<span class="gain off">undone</span>{/if}</p>
             <button class="link" aria-expanded={openWhy===keyOf(c)} onclick={()=>openWhy=openWhy===keyOf(c)?null:keyOf(c)}>{openWhy===keyOf(c)?'Hide the details':'Why did this resurface?'}</button>
             {#if openWhy===keyOf(c)}{@render why(c)}{/if}
            </li>
@@ -522,7 +527,7 @@
   {@render hud()}
    <section class="connections" aria-labelledby="ais">
     <h2 id="ais">Your AIs</h2>
-    <p class="quiet">Every AI you connect saves into this same Vestige, so what one learns, the others already know next time, and it lights up here. Any app that speaks MCP can join: the ones on this Mac are listed, and the last one works anywhere.</p>
+    <p class="quiet">Every AI you connect saves into this same Vestige, so what one learns, the others already know next time, and it lights up here. Any app that speaks MCP can join: the ones on this device are listed, and the last one works anywhere.</p>
     <button class="go" onclick={()=>{emit('goto',{tab:'talk'});emit('choose',true);}}>Choose the AI you talk to in Talk →</button>
     {#if agentsError}<p class="small warn">{agentsError}</p>{/if}
     <div class="ais">
@@ -548,7 +553,7 @@
        {/if}
       </div>
      {:else}
-      {#if !agentsError}<p class="quiet">No other AI apps found on this Mac yet. Claude Desktop, Cursor and Claude Code show up here once they are installed.</p>{/if}
+      {#if !agentsError}<p class="quiet">No other AI apps found on this device yet. Claude Desktop, Cursor and Claude Code show up here once they are installed.</p>{/if}
      {/each}
     </div>
    </section>

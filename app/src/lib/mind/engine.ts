@@ -6,6 +6,9 @@
 // onto the wrong memory.
 import * as S from './shaders';
 import { kindColor, rgb } from './palette';
+import {WebGLField} from './webgl';
+import {mobileHeart} from './viewport';
+import {RSB_SCENE_META, RSB_TIMING, type RsbSceneMode} from './rsb-director';
 
 export type FieldMemory = { id: string; createdAt: string; retention: number; tags: string[]; nodeType: string };
 export type Point = [number, number];
@@ -55,6 +58,7 @@ export class MindEngine {
   private heartCount: number;
   private N: number;
   private device!: GPUDevice;
+  private webgl?:WebGLField;
   private ctx!: GPUCanvasContext;
   private format!: GPUTextureFormat;
   private uniforms = new Float32Array(96);
@@ -93,6 +97,7 @@ export class MindEngine {
   private cursor: [number, number, number] = [-1e4, -1e4, 0];
   private heat = 0;
   private heatFloor = 0;
+  private composing = false;
   private keyAt = -1e9;
   private keyY = 0;
   private thinking = 0;
@@ -103,6 +108,12 @@ export class MindEngine {
   private wakeAt = 0;
   private beatAt = 0;
   private surge = { at: -1e9, amp: 0, gold: 0 };
+  /** 5-second center-stage RSB supernova scene: heart moves dead-center, glows molten gold, orbs fly everywhere. */
+  private rsbAt = -1e9;
+  private rsbDur = 5.0;
+  private rsbK = 0;
+  private rsbMode: RsbSceneMode = 'eureka';
+  private rsbImp = 0.7;
   private threads: Thread[] = [];
   private threadId = 0;
   private lean: [number, number] = [0, 0];
@@ -125,15 +136,45 @@ export class MindEngine {
   constructor(canvas: HTMLCanvasElement, opts: { reduced?: boolean } = {}) {
     this.canvas = canvas;
     this.reduced = !!opts.reduced;
-    this.heartCount = this.reduced ? 6144 : 20480;
-    this.N = this.heartCount + (this.reduced ? 36000 : 110000);
-    this.ok = this.init().catch(e => { console.error('[mind] WebGPU unavailable:', e); return false; });
+    const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
+    this.heartCount = this.reduced ? 6144 : isPhone ? 12288 : 20480;
+    this.N = this.heartCount + (this.reduced ? 36000 : isPhone ? 48000 : 110000);
+    this.ok = this.init().then(ok=>ok||this.initWebGL()).catch(e => { console.warn('[mind] WebGPU unavailable:', e); return this.initWebGL(); });
     document.addEventListener('visibilitychange', this.onVisible);
+    canvas.addEventListener('webglcontextlost',this.onContextLost);
+    canvas.addEventListener('webglcontextrestored',this.onContextRestored);
   }
 
   private onVisible = () => { if (!document.hidden) this.loop(); };
 
+  /** Chrome 157+ HTML-in-Canvas hook: keeps live selectable DOM memory cards synced with GPU canvas geometry. */
+  public syncHtmlInCanvasCard(cardEl: HTMLElement | null): boolean {
+    if (!cardEl || typeof document === 'undefined') return false;
+    const c = this.canvas as HTMLCanvasElement & { updateElementGeometry?: (el: HTMLElement) => void };
+    if (typeof c.updateElementGeometry === 'function') {
+      c.updateElementGeometry(cardEl);
+      return true;
+    }
+    return false;
+  }
+  private onContextLost=(event:Event)=>{
+    if(!this.webgl||this.destroyed)return;
+    event.preventDefault();this.lost=true;cancelAnimationFrame(this.raf);this.raf=0;
+  };
+  private onContextRestored=()=>{
+    if(!this.webgl||this.destroyed)return;
+    // CPU-side memory IDs, geometry and event state survive GPU eviction.
+    // Recreate only the invalid graphics resources, then resume the same sky.
+    this.webgl=undefined;
+    if(this.initWebGL()){this.lost=false;this.loop();}
+  };
+
   // ---------- setup ----------
+  private initWebGL(){
+    if(this.destroyed)return false;
+    try{this.webgl=new WebGLField(this.canvas,this.seedCells());this.resize();this.canvas.dataset.renderer='webgl2';return true;}
+    catch(error){console.error('[mind] WebGL2:',error);return false;}
+  }
   private async init(): Promise<boolean> {
     if (!('gpu' in navigator)) return false;
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -151,7 +192,9 @@ export class MindEngine {
         void this.init().then(ok => { if (ok && !this.destroyed) { this.lost = false; this.loop(); } });
       }, 600);
     });
-    this.ctx = this.canvas.getContext('webgpu') as GPUCanvasContext;
+    const ctx = this.canvas.getContext('webgpu') as GPUCanvasContext | null;
+    if (!ctx) return false;
+    this.ctx = ctx;
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
@@ -165,7 +208,12 @@ export class MindEngine {
     const mod = async (code: string, label: string) => {
       const m = device.createShaderModule({ code, label });
       const info = await m.getCompilationInfo();
-      for (const msg of info.messages) if (msg.type === 'error') console.error(`[mind] ${label}:${msg.lineNum}:${msg.linePos} ${msg.message}`);
+      const errs = info.messages.filter(msg => msg.type === 'error');
+      if (errs.length) {
+        const detail = errs.map(msg => `[mind] ${label}:${msg.lineNum}:${msg.linePos} ${msg.message}`).join('\n');
+        console.error(detail);
+        throw new Error(detail);
+      }
       return m;
     };
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } } as const;
@@ -196,6 +244,7 @@ export class MindEngine {
     };
     this.primed = false;
     this.resize();
+    this.canvas.dataset.renderer='webgpu';
     return true;
   }
 
@@ -225,9 +274,11 @@ export class MindEngine {
     return data;
   }
 
+  private pixelRatio(){return Math.min(window.devicePixelRatio||1,__WEB__&&this.canvas.clientWidth<768?1.25:this.webgl?1.5:2);}
   private resize() {
+    if(this.webgl){this.dpr=this.pixelRatio();this.W=Math.max(1,Math.floor(this.canvas.clientWidth*this.dpr));this.H=Math.max(1,Math.floor(this.canvas.clientHeight*this.dpr));this.webgl.resize(this.W,this.H);return;}
     if (!this.device) return;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = this.pixelRatio();
     this.W = Math.max(1, Math.floor(this.canvas.clientWidth * this.dpr));
     this.H = Math.max(1, Math.floor(this.canvas.clientHeight * this.dpr));
     this.canvas.width = this.W; this.canvas.height = this.H;
@@ -257,20 +308,33 @@ export class MindEngine {
     const p = ease(this.perK);
     const sink = (a: number, b: number) => a + (b - a) * p;
     const talkW = this.narrow || this.panelLeft <= 0 ? w : this.panelLeft;
+    const phone=this.narrow&&w<768;
+    const heart=mobileHeart(w,h,this.composing);
+    const talkY=phone?heart.y:h/2;
+    const talkUnit=phone?heart.unit:Math.min(talkW,h)/2;
     const band = Math.min(300, h * 0.36);
     const areaW = lerp(talkW, w);
+    const r = ease(this.rsbK);
+    const baseCx = lerp(talkW / 2, w / 2);
+    const baseCy = sink(open(lerp(talkY, band * 0.52), h / 2), h - Math.min(150, h * 0.17));
+    const baseHx = lerp(Math.max(80, talkW / 2 - 44), Math.max(80, w / 2 - 60));
+    const baseHxR = lerp(Math.max(80, w - talkW / 2 - 56), Math.max(80, w / 2 - 60));
+    const baseHy = sink(open(lerp(Math.max(80, h / 2 - 44), Math.max(60, band * 0.5 - 12)), Math.max(80, h / 2 - 70)), Math.max(60, h * 0.2));
+    const baseUnit = sink(open(lerp(talkUnit, band * 0.5), Math.min(w, h) * 0.3), Math.min(w, h) * 0.13);
     return {
-      cx: lerp(talkW / 2, w / 2), cy: sink(open(lerp(h / 2, band * 0.52), h / 2), h - Math.min(150, h * 0.17)),
-      hx: lerp(Math.max(80, talkW / 2 - 44), Math.max(80, w / 2 - 60)),
+      cx: baseCx + (w / 2 - baseCx) * r,
+      // Dead-center (51% height) cleanly balanced below the compact glowing top card!
+      cy: baseCy + (h * 0.51 - baseCy) * r,
+      hx: baseHx + (Math.max(100, w * 0.46) - baseHx) * r,
       // Lights to the right of the heart reach across the chat too, so the sky fills the window.
-      hxR: lerp(Math.max(80, w - talkW / 2 - 56), Math.max(80, w / 2 - 60)),
-      hy: sink(open(lerp(Math.max(80, h / 2 - 44), Math.max(60, band * 0.5 - 12)), Math.max(80, h / 2 - 70)), Math.max(60, h * 0.2)),
-      unit: sink(open(lerp(Math.min(talkW, h) / 2, band * 0.5), Math.min(w, h) * 0.3), Math.min(w, h) * 0.13), w, h, areaW, band, k, u,
+      hxR: baseHxR + (Math.max(100, w * 0.46) - baseHxR) * r,
+      hy: baseHy + (Math.max(90, h * 0.42) - baseHy) * r,
+      unit: baseUnit + (Math.min(w, h) * 0.45 - baseUnit) * r, w, h, areaW: areaW + (w - areaW) * r, band, k, u,
     };
   }
   /** Where a swollen memory is held up to be seen: just above the heart. */
   private stage(g: Geo, rs: number): Point { return [g.cx, Math.max(rs + 8, g.cy - (0.236 * g.unit + 36 + rs))]; }
-  private stageRadius(g: Geo) { return Math.max(24, Math.min(40, 0.046 * Math.min(g.areaW, g.h))) * (1 - 0.3 * g.k); }
+  private stageRadius(g: Geo) { return Math.max(24, Math.min(40, 0.046 * Math.min(g.areaW, g.h))) * (1 - 0.3 * g.k) * (1 + 0.42 * ease(this.rsbK)); }
   private resolve(a: Anchor): Point | null {
     if (a === 'heart') { const g = this.geo(); return [g.cx, g.cy]; }
     if (Array.isArray(a)) return a;
@@ -355,9 +419,22 @@ export class MindEngine {
   setCursor(px: number, py: number, inside: boolean) { this.cursor = [px, py, inside ? 1 : 0]; }
   setActive(on: boolean) { this.active = on; if (on) this.loop(); }
   /** The composer has focus: the heart turns a little toward the chat. */
-  setTyping(focused: boolean) { this.heatFloor = focused ? 0.02 : 0; }
+  setTyping(focused: boolean) {
+    if (focused) {
+      this.heatFloor = 0.08;
+      this.heat = Math.max(this.heat, 0.12);
+    } else {
+      this.heatFloor = 0;
+    }
+  }
+  setReduced(on:boolean){this.reduced=on;}
+  setImmersiveTyping(on:boolean){this.composing=on;}
   /** A key in the composer: a soft beat in the heart, and the whole field glows a little more. */
-  keystroke(y: number) { this.keyAt = this.now(); this.keyY = y; this.heat = Math.min(1, this.heat + 0.22); }
+  keystroke(y: number) {
+    this.keyY = y;
+    this.keyAt = this.now();
+    this.heat = Math.min(0.42, this.heat + 0.08);
+  }
   setThinking(on: boolean) { this.thinking = on ? 1 : 0; }
   /** No input for a while: the beat slows and the light rests. Coming back wakes it with a beat. */
   setIdle(on: boolean) { if (this.idle && !on) this.beatAt = -1e9; this.idle = on; }
@@ -420,6 +497,22 @@ export class MindEngine {
     o.swellAt = t + 0.5; o.releasedAt = -1e9;
     if (!this.reduced) this.staged = id;
     return true;
+  }
+  /** Launch one of 5 semantically selected 5-second center-stage RSB supernova scenes. */
+  startRsbScene(opts: { mode?: RsbSceneMode; importance?: number; durationSec?: number } | number = {}) {
+    const t = this.now();
+    const cfg = typeof opts === 'number' ? { durationSec: opts } : opts;
+    this.rsbMode = cfg.mode ?? 'eureka';
+    this.rsbImp = clamp01(cfg.importance ?? 0.72);
+    this.rsbAt = t;
+    this.rsbDur = Math.max(1.8, cfg.durationSec ?? RSB_TIMING.totalSec);
+    this.surge = { at: t, amp: this.reduced ? 0.35 : 1.35, gold: 1 };
+    this.beatAt = t;
+  }
+  /** Gracefully ease out of the RSB center-stage scene if skipped early. */
+  endRsbScene() {
+    const t = this.now();
+    if (t - this.rsbAt < this.rsbDur - 0.55) this.rsbAt = t - (this.rsbDur - 0.55);
   }
   /** Where an orb is on screen right now, without touching it. */
   where(id: string): OrbView | null {
@@ -541,14 +634,17 @@ export class MindEngine {
 
   // ---------- frame ----------
   loop() {
-    if (this.raf || !this.device || this.lost || this.destroyed) return;
+    if (this.raf || (!this.device&&!this.webgl) || this.lost || this.destroyed) return;
     const tick = (ms: number) => {
       this.raf = 0;
       if (!this.active || document.hidden || this.lost || this.destroyed) return;
       const t = (ms - this.start) / 1000;
+      // Leave GPU/CPU time for touch input and local inference on phones. The
+      // same heart geometry and memory particles still render on every frame.
+      if(__WEB__&&this.canvas.clientWidth<768&&t-this.last<1/30-.001){this.raf=requestAnimationFrame(tick);return;}
       const dt = Math.min(Math.max(t - this.last, 0), 0.05);
       this.last = t;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = this.pixelRatio();
       if (Math.floor(this.canvas.clientWidth * dpr) !== this.W || Math.floor(this.canvas.clientHeight * dpr) !== this.H) this.resize();
       this.frame(t, dt);
       this.raf = requestAnimationFrame(tick);
@@ -561,6 +657,29 @@ export class MindEngine {
     this.roomK += ((this.room === 'talk' ? 0 : 1) - this.roomK) * (1 - Math.exp(-dt * 3.2));
     this.uniK += ((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK) * (1 - Math.exp(-dt * 3.2));
     this.perK += ((this.room === 'person' ? 1 : 0) - this.perK) * (1 - Math.exp(-dt * 2.6));
+    const rsbElapsed = t - this.rsbAt;
+    const rsbActive = !this.reduced && rsbElapsed >= 0 && rsbElapsed < this.rsbDur;
+    const rsbPhase = rsbActive ? clamp01(rsbElapsed / this.rsbDur) : 0;
+    const rsbTarget = !rsbActive ? 0
+      : rsbElapsed < 0.55 ? ease(rsbElapsed / 0.55)
+      : rsbElapsed > this.rsbDur - 0.68 ? 1 - ease((rsbElapsed - (this.rsbDur - 0.68)) / 0.68)
+      : 1;
+    this.rsbK += (rsbTarget - this.rsbK) * (1 - Math.exp(-dt * (rsbActive ? 9 : 6)));
+    const rsb = ease(this.rsbK);
+    // 300ms dead-air singularity freeze (1.05s - 1.35s) right before detonation at 1.35s!
+    let rsbFreeze = 0;
+    if (rsbActive && rsbElapsed >= 0.98 && rsbElapsed <= RSB_TIMING.freezeEnd + 0.04) {
+      const fIn = ease((rsbElapsed - 0.98) / 0.12);
+      const fOut = 1 - ease((rsbElapsed - (RSB_TIMING.freezeEnd - 0.04)) / 0.08);
+      rsbFreeze = clamp01(fIn * fOut);
+    }
+    const rsbShockAge = rsbActive && rsbElapsed >= RSB_TIMING.detonateAt
+      ? clamp01((rsbElapsed - RSB_TIMING.detonateAt) / 1.45)
+      : -1;
+    const postDet = rsbActive && rsbElapsed >= RSB_TIMING.detonateAt ? 1 : 0;
+    const rsbPulse = rsb > 0.001
+      ? (1 - 0.85 * rsbFreeze) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(Math.max(0, rsbElapsed - RSB_TIMING.detonateAt) * 5.4), 2)) * (0.4 + 0.6 * postDet)
+      : 0;
     const g = this.geo();
     const d = this.dpr;
     const u = this.uniforms;
@@ -586,7 +705,7 @@ export class MindEngine {
     }
     let beat = Math.exp(-(((ph - 0.03) / 0.04) ** 2)) + 0.55 * Math.exp(-(((ph - 0.22) / 0.05) ** 2));
     const kt = t - this.keyAt;
-    beat += kt >= 0 && kt < 1 ? 0.3 * Math.exp(-kt / 0.12) : 0;
+    beat += (kt >= 0 && kt < 1 ? 0.3 * Math.exp(-kt / 0.12) : 0) + 0.55 * rsb * rsbPulse;
     if (this.reduced) beat *= 0.4;
     const sd = t - this.surge.at;
     const surge = sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45);
@@ -614,9 +733,52 @@ export class MindEngine {
       const cos = Math.cos(th);
       let tx = g.cx + cos * o.rho * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * o.rho * g.hy;
       if (staged === o) { tx = sp[0]; ty = sp[1]; }
+      else if (rsb > 0.005) {
+        // 5 completely distinct per-archetype orb choreographies synchronized to gather -> freeze -> detonation!
+        let flyX = tx, flyY = ty;
+        const shockPop = rsbShockAge >= 0 ? Math.exp(-rsbShockAge * 3.2) : 0;
+        const freezePull = 1 - 0.36 * rsbFreeze;
+        if (this.rsbMode === 'embrace') {
+          // Twin counter-spiraling aurora double-helix ribbons weaving broadly around the centered Heart.
+          const side = o.h > 0.5 ? 1 : -1;
+          const a = o.theta + t * (1.35 + o.h * 1.2) * side * (1 - 0.85 * rsbFreeze);
+          const rad = (0.24 + 0.58 * (0.5 + 0.5 * Math.sin(t * 1.8 + o.h * 14))) * freezePull + 0.22 * shockPop;
+          flyX = g.cx + Math.cos(a) * rad * g.w * 0.46 + side * Math.sin(t * 2.2 + o.h * 9) * g.w * 0.08;
+          flyY = g.cy + Math.sin(a * 1.35) * rad * g.h * 0.38 - (rsbShockAge >= 0 ? rsbShockAge * g.h * 0.12 : 0);
+        } else if (this.rsbMode === 'alert') {
+          // Tight high-velocity guardian perimeter lock rings -> sharp radial warning sweeps on detonation!
+          const ring = o.h > 0.5 ? 0.26 : 0.40;
+          const a = o.theta + t * (3.2 * (o.h > 0.5 ? 1 : -1)) * (1 - 0.9 * rsbFreeze);
+          const rad = ring * (1 - 0.2 * rsbFreeze) + 0.46 * shockPop;
+          flyX = g.cx + Math.cos(a) * rad * Math.min(g.w, g.h) * 0.95;
+          flyY = g.cy + Math.sin(a) * rad * Math.min(g.w, g.h) * 0.78;
+        } else if (this.rsbMode === 'eureka') {
+          // Crystal collapse during freeze -> explosive omni-directional starburst flying to every corner!
+          const a = o.theta + t * (2.4 + o.h * 2.8) * (o.h > 0.5 ? 1 : -1) * (1 - 0.92 * rsbFreeze);
+          const burst = rsbShockAge >= 0 ? (0.35 + 0.65 * Math.sin(Math.min(1, rsbShockAge * 1.4) * Math.PI)) : 0.32 * freezePull;
+          flyX = g.cx + Math.cos(a) * (0.22 + burst * 0.78) * g.w * 0.48;
+          flyY = g.cy + Math.sin(a) * (0.22 + burst * 0.78) * g.h * 0.44;
+        } else if (this.rsbMode === 'timebridge') {
+          // Wide, luminous golden-ratio horizontal time-streams gliding serenely across the entire viewport.
+          const lane = ((o.h * 11.7) % 1) * 2 - 1;
+          const phaseX = ((o.h * 3.1 + t * (0.28 + 0.22 * o.h) * (1 - 0.8 * rsbFreeze)) % 1) * 2 - 1;
+          flyX = g.cx + phaseX * g.w * 0.48;
+          flyY = g.cy + lane * g.h * 0.36 + Math.sin(phaseX * 4.0 + t) * g.h * 0.08;
+        } else {
+          // CONSTELLATION: snaps onto 7 golden-ratio Fibonacci vertices across the screen & pulses inward!
+          const knot = Math.floor(o.h * 7);
+          const kAng = knot * 2.399963 + t * 0.35 * (1 - 0.88 * rsbFreeze);
+          const kRad = (0.34 + 0.52 * ((knot * 0.618034) % 1)) * freezePull + 0.14 * shockPop;
+          flyX = g.cx + Math.cos(kAng) * kRad * g.w * 0.46 + Math.cos(o.h * 60 + t * 3) * 22;
+          flyY = g.cy + Math.sin(kAng) * kRad * g.h * 0.42 + Math.sin(o.h * 53 - t * 3) * 22;
+        }
+        tx = tx + (flyX - tx) * rsb;
+        ty = ty + (flyY - ty) * rsb;
+      }
       if (!this.reduced) { tx += Math.sin(t * TAU / (7 + 4 * o.h) + o.h * 9) * 1.5; ty += Math.cos(t * TAU / (8 + 3 * o.h) + o.h * 5) * 1.5; }
       if (o.r === 0 || this.reduced) { o.x = o.r === 0 ? g.cx : tx; o.y = o.r === 0 ? g.cy : ty; }
-      o.x += (tx - o.x) * k; o.y += (ty - o.y) * k;
+      const kOrb = rsb > 0.05 ? 1 - Math.exp(-dt * 9.5) : k;
+      o.x += (tx - o.x) * kOrb; o.y += (ty - o.y) * kOrb;
 
       let sw = 0;
       if (o.swellAt > -1e8 && !this.reduced) {
@@ -642,18 +804,19 @@ export class MindEngine {
       // Each light twinkles on its own slow rhythm, so the sky is never a still photograph.
       const twinkle = this.reduced ? 0 : 0.08 * Math.sin(t * (0.5 + 0.6 * o.h) + o.h * 40);
       const rest = (boost > 0 ? 0.42 : 0.32) + twinkle;
-      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.65 * this.heat + 0.75 * focus + teal + glim);
+      const rsbGold = rsb > 0.01 ? rsb * (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 5.5 + o.h * 23))) : 0;
+      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.65 * this.heat + 0.75 * focus + teal + glim + 0.9 * rsb);
       const wakeK = this.reduced ? 1 : ease((t - this.wakeAt - 0.5 - o.rank) / 0.6);
       o.alpha += ((o.hidden ? 0 : wakeK * lit) - o.alpha) * ka;
 
       const breathe = this.reduced ? 1 : 1 + 0.06 * Math.sin(t * TAU / 4.5 + o.h * TAU);
-      const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim) * (1 - 0.45 * o.hush);
+      const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim + 0.85 * rsb) * (1 - 0.45 * o.hush);
       o.r = star + (rs - star) * Math.max(0, sw);
       const j = n * 12;
       od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = o.r * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush);
       od[j + 4] = o.rgb[0]; od[j + 5] = o.rgb[1]; od[j + 6] = o.rgb[2];
-      od[j + 7] = 0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim;
-      od[j + 8] = o.gold; od[j + 9] = clamp01(sw); od[j + 10] = focus; od[j + 11] = teal;
+      od[j + 7] = 0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 1.15 * rsb;
+      od[j + 8] = Math.max(o.gold, rsbGold); od[j + 9] = clamp01(sw); od[j + 10] = focus; od[j + 11] = teal;
       n++;
     }
 
@@ -668,15 +831,20 @@ export class MindEngine {
     // Soft trails at rest; while the camera glides between rooms they stay short, so the move
     // reads as a calm glide instead of streaks across the sky.
     const moving = Math.min(1, Math.max(Math.abs((this.room === 'talk' ? 0 : 1) - this.roomK), Math.abs((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK), Math.abs((this.room === 'person' ? 1 : 0) - this.perK)) * 4);
-    const trail = Math.min(0.9, Math.pow(0.7 - 0.45 * moving, dt * 60));
-    // The chat's glass slides off to the right as the camera rises; the overview's glass rises
-    // from the bottom to just under the sky band.
-    const panelX = this.narrow || this.panelLeft <= 0 ? 0 : this.panelLeft / g.w + (1.02 - this.panelLeft / g.w) * g.k;
+    const baseTrail = Math.min(0.9, Math.pow(0.7 - 0.45 * moving, dt * 60));
+    const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.84, dt * 60)) : baseTrail;
+    // The chat's glass slides off to the right as the camera rises or during the 5s RSB center-stage scene.
+    const basePanelX = this.narrow || this.panelLeft <= 0 ? 0 : this.panelLeft / g.w + (1.02 - this.panelLeft / g.w) * g.k;
+    const panelX = basePanelX > 0 ? basePanelX + (1.05 - basePanelX) * rsb : 0;
     // In Your universe the glass slides back down out of sight: the sky is the whole interface.
     const glassTop = g.k > 0.005 ? 1.02 + (g.band / g.h - 1.02) * g.k * (1 - g.u) : 0;
     // A freshly cleared target (first frame, or any resize) takes the light at full strength.
-    u.set([panelX, 0.3, this.primed ? 1 - trail : 1, this.narrow && g.k < 0.5 ? 1 : 0], 24);
-    u.set([glassTop, 0, 0, 0], 32);
+    u.set([panelX, 0.3, this.primed ? 1 - trail : 1, this.narrow && g.k < 0.5 && !this.composing ? 1 : 0], 24);
+    const rsbMeta = RSB_SCENE_META[this.rsbMode];
+    u.set([glassTop, rsb, rsbPulse, rsbPhase], 32);
+    u.set([rsbMeta.id, rsbShockAge, rsbFreeze * rsb, this.rsbImp], 84);
+    u.set([rsbMeta.accent[0], rsbMeta.accent[1], rsbMeta.accent[2], rsb * (0.6 + 0.4 * rsbPulse)], 88);
+    u.set([g.cx / g.w, g.cy / g.h, rsbPhase, this.rsbMode === 'eureka' ? 1.0 : this.rsbMode === 'alert' ? 0.68 : 0.42], 92);
     u.set([this.lean[0], this.lean[1], this.surge.gold, n], 28);
     this.threads = this.threads.filter(th => t - th.at < th.dur);
     this.threads.forEach((th, i) => {
@@ -696,6 +864,7 @@ export class MindEngine {
       u.set([m.a[0] / g.w, m.a[1] / g.h, m.b[0] / g.w, m.b[1] / g.h], 68 + i * 8);
       u.set([age / m.dur * 1.35, alpha, 0, 0], 72 + i * 8);
     });
+    if(this.webgl){this.webgl.draw(u,od,n,this.N);this.primed=true;return;}
     this.device.queue.writeBuffer(this.ubuf, 0, u);
     this.device.queue.writeBuffer(this.orbBuf, 0, od, 0, Math.max(1, n) * 12);
 
@@ -723,6 +892,9 @@ export class MindEngine {
     this.destroyed = true;
     cancelAnimationFrame(this.raf); this.raf = 0; this.active = false;
     document.removeEventListener('visibilitychange', this.onVisible);
+    this.canvas.removeEventListener('webglcontextlost',this.onContextLost);
+    this.canvas.removeEventListener('webglcontextrestored',this.onContextRestored);
     this.device?.destroy();
+    this.webgl?.destroy();
   }
 }

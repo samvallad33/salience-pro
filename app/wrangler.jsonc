@@ -1,0 +1,29 @@
+{
+ "name":"stara-companion",
+ "pages_build_output_dir":"./dist",
+ "compatibility_date":"2026-11-05",
+ "ai":{"binding":"AI"},
+ "d1_databases":[{"binding":"LIMITS","database_name":"stara-free-limits","database_id":"2b9b990a-d4fa-4a2b-9d21-918139dda095"}],
+ "vars":{
+  "AI_FREE_CONFIRMED":"true",
+  "POLAR_WEB_PRO_READY":"true",
+  "POLAR_ENVIRONMENT":"production",
+  "POLAR_ORGANIZATION_ID":"82639ac0-7bc6-466f-b952-aa7bfb315d9b",
+  "POLAR_BENEFIT_ID":"03568285-2112-4808-ade2-7de51446976d",
+  "POLAR_CHECKOUT_URL":"https://buy.polar.sh/polar_cl_HW5lpIT7aIiyUlG24gFcm6bOEjiQOKDy56xHr22YGQR",
+  "POLAR_PORTAL_URL":"https://polar.sh/vestige/portal"
+ },
+ "env":{"preview":{
+  "ai":{"binding":"AI"},
+  "d1_databases":[{"binding":"LIMITS","database_name":"stara-free-limits","database_id":"2b9b990a-d4fa-4a2b-9d21-918139dda095"}],
+  "vars":{
+   "AI_FREE_CONFIRMED":"true",
+   "POLAR_WEB_PRO_READY":"true",
+   "POLAR_ENVIRONMENT":"production",
+   "POLAR_ORGANIZATION_ID":"82639ac0-7bc6-466f-b952-aa7bfb315d9b",
+   "POLAR_BENEFIT_ID":"03568285-2112-4808-ade2-7de51446976d",
+   "POLAR_CHECKOUT_URL":"https://buy.polar.sh/polar_cl_HW5lpIT7aIiyUlG24gFcm6bOEjiQOKDy56xHr22YGQR",
+   "POLAR_PORTAL_URL":"https://polar.sh/vestige/portal"
+  }
+ }}
+}

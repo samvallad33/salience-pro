@@ -1,0 +1,88 @@
+{
+  "format": "stara-synthetic-history",
+  "version": 1,
+  "synthetic": true,
+  "seed": "stara-fictional-history-v1",
+  "humanMessages": 50000,
+  "assistantMessages": 50000,
+  "noteFilesPerFormat": 2044,
+  "humanTextUtf8Bytes": 16621356,
+  "span": {
+    "from": "2019-01-01T08:00:00.000Z",
+    "to": "2026-11-05T08:00:00.000Z"
+  },
+  "anchorIds": [
+    "syn-anchor-001",
+    "syn-anchor-002",
+    "syn-anchor-003",
+    "syn-anchor-004",
+    "syn-anchor-005",
+    "syn-anchor-006",
+    "syn-anchor-007",
+    "syn-anchor-008",
+    "syn-anchor-009",
+    "syn-anchor-010",
+    "syn-anchor-011",
+    "syn-anchor-012",
+    "syn-anchor-013",
+    "syn-anchor-014",
+    "syn-anchor-015",
+    "syn-anchor-016",
+    "syn-anchor-017",
+    "syn-anchor-018",
+    "syn-anchor-019",
+    "syn-anchor-020",
+    "syn-anchor-021",
+    "syn-anchor-022",
+    "syn-anchor-023",
+    "syn-anchor-024",
+    "syn-anchor-025",
+    "syn-anchor-026",
+    "syn-anchor-027",
+    "syn-anchor-028",
+    "syn-anchor-029",
+    "syn-anchor-030",
+    "syn-anchor-031",
+    "syn-anchor-032",
+    "syn-anchor-033",
+    "syn-anchor-034",
+    "syn-anchor-035",
+    "syn-anchor-036",
+    "syn-anchor-037",
+    "syn-anchor-038",
+    "syn-anchor-039",
+    "syn-anchor-040",
+    "syn-anchor-041",
+    "syn-anchor-042",
+    "syn-anchor-043",
+    "syn-anchor-044",
+    "syn-anchor-045",
+    "syn-anchor-text-fidelity"
+  ],
+  "files": {
+    "conversations.json": {
+      "bytes": 53747710,
+      "blake3": "5f0f46f55d4deeed08dc55808a733a1794a2e010ae77508b5374d195d23b8111"
+    },
+    "chatgpt-export.zip": {
+      "bytes": 5177124,
+      "blake3": "1c3ea6165fc5e572565c0414e7923a6de89f7ad940d761f648198baa475f2c79"
+    },
+    "claude-conversations.json": {
+      "bytes": 35124947,
+      "blake3": "95a64d34dec3f3d21c1e5212a016309ef1f1b840c293b93178e9d3b064737c88"
+    },
+    "obsidian-notes.zip": {
+      "bytes": 949156,
+      "blake3": "dd008525400a7fd3aecb268e3c1d1854077752288a3c369f676e113d388875b8"
+    },
+    "apple-notes-html.zip": {
+      "bytes": 1069353,
+      "blake3": "1353fa9504d003583e0c1da4d82cb71cf27e3a39aa1edc9d562a5d2ce06fb7d6"
+    },
+    "source-events.jsonl": {
+      "bytes": 25265438,
+      "blake3": "483a5686dffa611c3110a6eacba130c4ced59f95f73532739400cdf750acc421"
+    }
+  }
+}

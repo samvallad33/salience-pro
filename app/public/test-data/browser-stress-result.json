@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "ms": 124034,
+  "originalBytes": 5177124,
+  "indexedExcerpts": 50000,
+  "blake3": "1c3ea6165fc5e572565c0414e7923a6de89f7ad940d761f648198baa475f2c79",
+  "sourceDate": "2019-10-12T12:00:00.000Z",
+  "originalQuote": "My little sister Mia gets scared really easily. Sudden jump scares make an evening miserable for her.",
+  "reviewedTags": [
+    "source:chatgpt",
+    "import:original-excerpt",
+    "person:Mia",
+    "condition:easily-frightened"
+  ],
+  "rollbackAndRestore": true,
+  "archivePreserved": true
+}

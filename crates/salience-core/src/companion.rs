@@ -399,9 +399,19 @@ fn fact_ended(fact: &Value, endings: &[Value]) -> bool {
     if keys.is_empty() {
         return false;
     }
-    let at = memory_stamp(fact);
+    // Imports may arrive in any order. Their original validFrom determines
+    // whether an ending happened later; ingestion time must not rewrite life.
+    let original = |memory: &Value| {
+        memory
+            .get("validFrom")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| memory_stamp(memory))
+            .to_string()
+    };
+    let at = original(fact);
     endings.iter().any(|end| {
-        memory_stamp(end) > at
+        original(end) > at
             && tag_strs(end).iter().any(|tag| {
                 tag.strip_prefix(ENDS).is_some_and(|key| {
                     keys.iter().any(|fact_key| {
@@ -437,8 +447,18 @@ fn pet_exposure(message: &str) -> bool {
         .iter()
         .any(|word| padded.contains(word));
     let event = [
-        " pantry ", " threw ", " throwing ", " vomit ", " ate ", " eaten ", " swallowed ",
-        " chewed ", " sick ", " stumbling ", " shaking ", " panting ",
+        " pantry ",
+        " threw ",
+        " throwing ",
+        " vomit ",
+        " ate ",
+        " eaten ",
+        " swallowed ",
+        " chewed ",
+        " sick ",
+        " stumbling ",
+        " shaking ",
+        " panting ",
     ]
     .iter()
     .any(|word| padded.contains(word));
@@ -1161,7 +1181,7 @@ impl Ai {
         let mut stream =
             TcpStream::connect_timeout(&target, Duration::from_secs(5)).map_err(offline)?;
         stream
-            .set_read_timeout(Some(Duration::from_secs(300)))
+            .set_write_timeout(Some(Duration::from_secs(5)))
             .map_err(offline)?;
         let payload = body.to_string();
         write!(
@@ -1170,32 +1190,46 @@ impl Ai {
             payload.len()
         )
         .map_err(offline)?;
-        let watch = stream.try_clone().map_err(offline)?;
-        let finished = AtomicBool::new(false);
+        // Interrupting a blocking read through a cloned socket does not wake
+        // consistently on every Windows provider. Poll this original socket
+        // instead, so a live turn never waits for the remote peer to close it.
+        stream.set_nonblocking(true).map_err(offline)?;
+        let started = std::time::Instant::now();
         let mut raw = Vec::new();
-        let read = std::thread::scope(|scope| {
-            scope.spawn(|| {
-                while !finished.load(Ordering::SeqCst) {
-                    if stop.load(Ordering::SeqCst) {
-                        let _ = watch.shutdown(Shutdown::Both);
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            });
-            let read = stream.read_to_end(&mut raw);
-            finished.store(true, Ordering::SeqCst);
-            read
-        });
-        let answer = read
-            .map_err(|e| match e.kind() {
-                ErrorKind::WouldBlock | ErrorKind::TimedOut => error(
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                let _ = stream.shutdown(Shutdown::Both);
+                return Err(yielded());
+            }
+            if started.elapsed() >= Duration::from_secs(300) {
+                let _ = stream.shutdown(Shutdown::Both);
+                return Err(error(
                     "ai_slow",
                     "The AI took too long to answer. Try again: the first reply after it starts can be slow.",
-                ),
-                _ => error("ai_bad_response", format!("The AI stopped: {e}")),
-            })
-            .and_then(|_| http_json(&raw));
+                ));
+            }
+            let mut chunk = [0u8; 8192];
+            match stream.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if raw.len() + n > (16 << 20) {
+                        let _ = stream.shutdown(Shutdown::Both);
+                        return Err(error("ai_bad_response", "The AI returned too much data."));
+                    }
+                    raw.extend_from_slice(&chunk[..n]);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(_) if stop.load(Ordering::SeqCst) => return Err(yielded()),
+                Err(e) => return Err(error("ai_bad_response", format!("The AI stopped: {e}"))),
+            }
+        }
+        if stop.load(Ordering::SeqCst) {
+            return Err(yielded());
+        }
+        let answer = http_json(&raw);
         let (status, value) = match answer {
             Ok(answer) => answer,
             Err(_) if stop.load(Ordering::SeqCst) => return Err(yielded()),
@@ -1556,7 +1590,19 @@ pub fn file_for_later(
             saved.memory
         )})]
     };
-    let quick = || ai.complete(&file_system(), ask(), Some(file_schema()), false);
+    let quick = || {
+        if stop.load(Ordering::SeqCst) {
+            return Err(error(YIELDED, "A turn came first; this waits for it."));
+        }
+        ai.call(
+            &file_system(),
+            ask(),
+            Some(file_schema()),
+            false,
+            false,
+            Some(stop),
+        )
+    };
     let first = if think {
         ai.complete_thinking(&file_system(), ask(), Some(file_schema()), stop)
     } else {
@@ -1613,6 +1659,9 @@ pub fn file_for_later(
         .collect();
     if !rules_out.is_empty() {
         content.push_str(&format!(". {RULES_OUT}{}", rules_out.join(", ")));
+    }
+    if stop.load(Ordering::SeqCst) {
+        return Err(error(YIELDED, "A turn came first; this waits for it."));
     }
     Ok(owner
         .ingest_link(&content, &tags)?
@@ -4864,8 +4913,60 @@ pub fn turn_gated(
         ),
         _ => String::new(),
     };
+    let assistant_history: Vec<String> = history
+        .iter()
+        .rev()
+        .filter(|l| l.role == "assistant")
+        .take(4)
+        .map(|l| l.text.clone())
+        .collect();
+    let envelope = crate::instant::extract_turn_envelope(&crate::instant::Request {
+        message: message.to_string(),
+        records: vec![],
+        assistant_history,
+        tone: persona.tone.clone().unwrap_or_default(),
+        length: persona.length.clone().unwrap_or_default(),
+        avoid: persona.avoid.clone(),
+        ..Default::default()
+    });
+
+    let mut topic_carry = String::new();
+    if matches!(envelope.vocal_register, crate::instant::VocalRegister::MaxHype) {
+        let msg_trimmed = message.trim();
+        let words: Vec<&str> = msg_trimmed.split_whitespace().collect();
+        if words.len() <= 4 || msg_trimmed.len() <= 28 {
+            for line in history.iter().rev() {
+                let txt = line.text.trim();
+                if !txt.is_empty() {
+                    topic_carry = format!(
+                        "\n\nACTIVE TOPIC MOMENTUM: The user is sending an excited hype burst (\"{}\") about what was just discussed (\"{txt}\"). Match their hype directly, celebrate, and stay on that exact topic! Never drop context into a generic reaction.",
+                        msg_trimmed
+                    );
+                    break;
+                }
+            }
+        }
+    }
+
+    let voice_instructions = match envelope.vocal_register {
+        crate::instant::VocalRegister::MaxHype => {
+            "\n\nSTRICT VOCAL REGISTER (MAX HYPE): The user is extremely excited, celebrating, or hyped (all-caps, '!', exclamation). You MUST enthusiastically match their energy! Celebrate with them, show real excitement, use exclamation marks naturally. Do NOT be flat, dry, or formal."
+        }
+        crate::instant::VocalRegister::WarmEngaged => {
+            "\n\nSTRICT VOCAL REGISTER (WARM ENGAGED): The user is sharing something meaningful, an upcoming event, or feeling nervous. Be warmly in their corner, supportive, natural, and present."
+        }
+        crate::instant::VocalRegister::ChillCasual => {
+            "\n\nSTRICT VOCAL REGISTER (CHILL CASUAL): The user is relaxed and conversational. Match their casual cadence. Keep it natural and peer-to-peer."
+        }
+        crate::instant::VocalRegister::QuietGrounded => {
+            "\n\nSTRICT VOCAL REGISTER (QUIET GROUNDED): The user is feeling heavy, tired, or vulnerable. Be gentle, grounded, and concise. Do not overwhelm them."
+        }
+    };
+
+    let anti_cliche_rules = "\n\nCRITICAL CONVERSATIONAL CONSTRAINTS:\n- ZERO EM-DASHES: NEVER output em-dashes ('—', '–', or '--'). Use standard commas or separate sentences.\n- NO GUIDANCE-COUNSELOR PLATITUDES: Absolutely never say 'It's completely normal to feel...', 'it's natural to feel...', or 'you're preparing for...'. Talk like a real, devoted friend who has their back, not a clinical counselor.\n- ANTI-INTERROGATION: Ask at most ONE natural question, and only if it flows effortlessly. Never pepper the user with multiple questions.";
+
     let system = format!(
-        "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\nMEMORIES:\n{memories}{note}",
+        "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\nMEMORIES:\n{memories}{note}{voice_instructions}{topic_carry}{anti_cliche_rules}",
         persona.line()
     );
     // A concern that came back: what Stara offers is checked against it before it is shown, with
@@ -4888,7 +4989,7 @@ pub fn turn_gated(
             }
         }
     }
-    let reply = if concern.is_empty() {
+    let raw_reply = if concern.is_empty() {
         ai.complete(&system, messages, None, deep)?
     } else {
         let said: Vec<&str> = concern
@@ -4897,9 +4998,9 @@ pub fn turn_gated(
             .collect();
         let allowed = format!("{message}\n{}", said.join("\n"));
         guarded_reply(ai, &system, messages, &allowed, &fixed, deep)?
-    }
-    .trim()
-    .to_string();
+    };
+    let verification = crate::instant::verify_response(&envelope, &raw_reply);
+    let reply = verification.cleaned_reply.trim().to_string();
     if reply.is_empty() {
         return Err(error("ai_bad_response", "The AI returned no reply"));
     }
@@ -4961,10 +5062,9 @@ fn support_reply(
         "{}\n{REPLY_SYSTEM}\n\nTODAY: {today}\n\n{SUPPORT_SYSTEM}",
         persona.line()
     );
-    let reply = ai
-        .complete(&system, conversation(history, message), None, deep)?
-        .trim()
-        .to_string();
+    let raw_reply = ai
+        .complete(&system, conversation(history, message), None, deep)?;
+    let reply = crate::instant::sanitize_em_dashes(&raw_reply).trim().to_string();
     if reply.is_empty() {
         return Err(error("ai_bad_response", "The AI returned no reply"));
     }
@@ -5290,6 +5390,37 @@ mod named_tests {
         ));
     }
     #[test]
+    fn imported_endings_follow_original_dates_not_archive_arrival_order() {
+        use super::fact_ended;
+        use serde_json::json;
+        let fact = json!({
+            "createdAt":"2026-11-05T15:00:00Z", "validFrom":"2022-01-01T12:00:00Z",
+            "tags":["person:Maya","allergy:peanut","facts-of:Maya"]
+        });
+        let ended = json!({
+            "createdAt":"2026-11-05T14:00:00Z", "validFrom":"2024-01-01T12:00:00Z",
+            "tags":["person:Maya","ends:peanut","ends-of:Maya"]
+        });
+        assert!(fact_ended(&fact, &[ended]));
+        let earlier = json!({
+            "createdAt":"2026-11-05T16:00:00Z", "validFrom":"2021-01-01T12:00:00Z",
+            "tags":["person:Maya","ends:peanut","ends-of:Maya"]
+        });
+        assert!(!fact_ended(&fact, &[earlier]));
+    }
+    #[test]
+    fn a_new_allergy_is_not_itself_an_explicit_preference_invalidation() {
+        use super::fact_ended;
+        use serde_json::json;
+        let preference = json!({"createdAt":"2022-01-01T12:00:00Z", "tags":["person:Maya","preference:dinner=peanut noodles"]});
+        let allergy =
+            json!({"createdAt":"2024-01-01T12:00:00Z", "tags":["person:Maya","allergy:peanut"]});
+        assert!(
+            !fact_ended(&preference, &[allergy]),
+            "A safety constraint changes what is safe to suggest; it does not erase the historical preference."
+        );
+    }
+    #[test]
     fn getting_in_touch_is_a_hearing_and_a_lunch_is_not() {
         use super::reached_out;
         assert!(reached_out("Jake just texted me miss you"));
@@ -5480,15 +5611,39 @@ mod tests {
                 let mut body = vec![0; length];
                 reader.read_exact(&mut body).unwrap();
                 *got.lock().unwrap() = serde_json::from_slice(&body).unwrap_or(Value::Null);
-                stream
-                    .set_read_timeout(Some(Duration::from_millis(10)))
-                    .unwrap();
+                stream.set_nonblocking(true).unwrap();
                 let started = std::time::Instant::now();
                 let mut byte = [0u8; 1];
                 while started.elapsed() < hold {
-                    if matches!(stream.read(&mut byte), Ok(0)) {
-                        saw.store(true, Ordering::SeqCst);
-                        break;
+                    match stream.read(&mut byte) {
+                        Ok(0) => {
+                            saw.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                ErrorKind::ConnectionReset
+                                    | ErrorKind::ConnectionAborted
+                                    | ErrorKind::NotConnected
+                                    | ErrorKind::BrokenPipe
+                            ) =>
+                        {
+                            saw.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                ErrorKind::WouldBlock
+                                    | ErrorKind::TimedOut
+                                    | ErrorKind::Interrupted
+                            ) =>
+                        {
+                            std::thread::sleep(Duration::from_millis(2));
+                        }
+                        Ok(_) => {}
+                        Err(e) => panic!("holding test socket failed: {e}"),
                     }
                 }
                 if !saw.load(Ordering::SeqCst) {
@@ -5509,46 +5664,48 @@ mod tests {
 
     #[test]
     fn a_filing_stops_at_once_when_the_person_writes_again() {
-        let (port, cut, asked) = holding(Duration::from_secs(6), "");
-        let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
-        let (owner_port, owner_seen) = server(owner_route);
-        let owner = Owner::new(owner_port, Some("tok".into()));
-        let stop = Arc::new(AtomicBool::new(false));
-        let writes = stop.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            writes.store(true, Ordering::SeqCst);
-        });
+        for think in [true, false] {
+            let (port, cut, asked) = holding(Duration::from_secs(6), "");
+            let ai = Ai::ollama(format!("http://127.0.0.1:{port}"), "stand-in");
+            let (owner_port, owner_seen) = server(owner_route);
+            let owner = Owner::new(owner_port, Some("tok".into()));
+            let stop = Arc::new(AtomicBool::new(false));
+            let writes = stop.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                writes.store(true, Ordering::SeqCst);
+            });
 
-        let started = std::time::Instant::now();
-        let filed = file_for_later(&owner, &ai, &grapes(), true, &stop);
+            let started = std::time::Instant::now();
+            let filed = file_for_later(&owner, &ai, &grapes(), think, &stop);
 
-        assert_eq!(filed.unwrap_err().code, YIELDED);
-        assert!(
-            started.elapsed() < Duration::from_secs(1),
-            "{:?}",
-            started.elapsed()
-        );
-        // The call was hung up, so Ollama cancels it instead of holding up the turn. It was asked
-        // for a whole answer: a stream dropped part way can leave Ollama's one slot taken for good.
-        let t0 = std::time::Instant::now();
-        while !cut.load(Ordering::SeqCst) {
+            assert_eq!(filed.unwrap_err().code, YIELDED);
             assert!(
-                t0.elapsed() < Duration::from_secs(2),
-                "the call was never hung up"
+                started.elapsed() < Duration::from_secs(1),
+                "{:?}",
+                started.elapsed()
             );
-            std::thread::sleep(Duration::from_millis(10));
+            // The call was hung up, so Ollama cancels it instead of holding up the turn. It was asked
+            // for a whole answer: a stream dropped part way can leave Ollama's one slot taken for good.
+            let t0 = std::time::Instant::now();
+            while !cut.load(Ordering::SeqCst) {
+                assert!(
+                    t0.elapsed() < Duration::from_secs(2),
+                    "the call was never hung up"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(asked.lock().unwrap()["stream"], false);
+            assert_eq!(asked.lock().unwrap()["think"], think);
+            assert!(
+                !owner_seen
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c.1 == "/api/mcp/smart_ingest"),
+                "nothing was filed"
+            );
         }
-        assert_eq!(asked.lock().unwrap()["stream"], false);
-        assert_eq!(asked.lock().unwrap()["think"], true);
-        assert!(
-            !owner_seen
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|c| c.1 == "/api/mcp/smart_ingest"),
-            "nothing was filed"
-        );
     }
 
     #[test]

@@ -1,0 +1,1329 @@
+{
+  "format": "stara-fictional-life-golden",
+  "version": 1,
+  "fictional": true,
+  "description": "Handwritten 2019–2026 semantic evaluation cases. Deterministic selection tests are not LLM quality tests.",
+  "person": "Alex Rowan",
+  "records": [
+    {
+      "id": "mem-0000000000000001",
+      "messageId": "syn-anchor-001",
+      "at": "2019-10-12T12:00:00.000Z",
+      "text": "My little sister Mia gets scared really easily. Sudden jump scares make an evening miserable for her.",
+      "content": "My little sister Mia gets scared really easily. Sudden jump scares make an evening miserable for her.",
+      "tags": [
+        "person:Mia",
+        "condition:easily-frightened"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-001",
+      "createdAt": "2019-10-12T12:00:00.000Z",
+      "validFrom": "2019-10-12T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000002",
+      "messageId": "syn-anchor-002",
+      "at": "2019-06-08T12:00:00.000Z",
+      "text": "Mia is my little sister, not my daughter. We used to build blanket forts together.",
+      "content": "Mia is my little sister, not my daughter. We used to build blanket forts together.",
+      "tags": [
+        "person:Mia",
+        "relationship:sister"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-002",
+      "createdAt": "2019-06-08T12:00:00.000Z",
+      "validFrom": "2019-06-08T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000003",
+      "messageId": "syn-anchor-003",
+      "at": "2020-03-14T12:00:00.000Z",
+      "text": "My friend Noah Miller injured his left knee climbing. He prefers easy paths with places to rest.",
+      "content": "My friend Noah Miller injured his left knee climbing. He prefers easy paths with places to rest.",
+      "tags": [
+        "person:Noah",
+        "person:Noah Miller",
+        "health:knee injury"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-003",
+      "createdAt": "2020-03-14T12:00:00.000Z",
+      "validFrom": "2020-03-14T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000004",
+      "messageId": "syn-anchor-004",
+      "at": "2020-08-19T12:00:00.000Z",
+      "text": "Priya is my coworker. She asked me to keep her family news out of team conversations.",
+      "content": "Priya is my coworker. She asked me to keep her family news out of team conversations.",
+      "tags": [
+        "person:Priya",
+        "relationship:coworker",
+        "avoid:team-family-news"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-004",
+      "createdAt": "2020-08-19T12:00:00.000Z",
+      "validFrom": "2020-08-19T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000005",
+      "messageId": "syn-anchor-005",
+      "at": "2020-08-12T12:00:00.000Z",
+      "text": "Elena is my partner. Her birthday is August 12, and she always remembers who made time for her.",
+      "content": "Elena is my partner. Her birthday is August 12, and she always remembers who made time for her.",
+      "tags": [
+        "person:Elena",
+        "relationship:partner",
+        "date:birthday-08-12"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-005",
+      "createdAt": "2020-08-12T12:00:00.000Z",
+      "validFrom": "2020-08-12T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000006",
+      "messageId": "syn-anchor-006",
+      "at": "2021-02-06T12:00:00.000Z",
+      "text": "My nephew Leo gets overwhelmed by flashing lights and loud crowds. Quiet breaks help him enjoy family days.",
+      "content": "My nephew Leo gets overwhelmed by flashing lights and loud crowds. Quiet breaks help him enjoy family days.",
+      "tags": [
+        "person:Leo",
+        "relationship:nephew",
+        "preference:celebration=quiet"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-006",
+      "createdAt": "2021-02-06T12:00:00.000Z",
+      "validFrom": "2021-02-06T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000007",
+      "messageId": "syn-anchor-007",
+      "at": "2021-05-21T12:00:00.000Z",
+      "text": "I love crunchy peanut noodles. They were my comfort dinner through university.",
+      "content": "I love crunchy peanut noodles. They were my comfort dinner through university.",
+      "tags": [
+        "person:Alex Rowan",
+        "food:peanut",
+        "preference:dinner=peanut noodles"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-007",
+      "createdAt": "2021-05-21T12:00:00.000Z",
+      "validFrom": "2021-05-21T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000008",
+      "messageId": "syn-anchor-008",
+      "at": "2024-03-02T12:00:00.000Z",
+      "text": "I developed a severe peanut allergy this year. I avoid peanuts even though I used to love peanut noodles.",
+      "content": "I developed a severe peanut allergy this year. I avoid peanuts even though I used to love peanut noodles.",
+      "tags": [
+        "person:Alex Rowan",
+        "allergy:peanut"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-008",
+      "createdAt": "2024-03-02T12:00:00.000Z",
+      "validFrom": "2024-03-02T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000009",
+      "messageId": "syn-anchor-009",
+      "at": "2021-11-03T12:00:00.000Z",
+      "text": "Noah Miller has a peanut allergy, so I always asked before planning shared food.",
+      "content": "Noah Miller has a peanut allergy, so I always asked before planning shared food.",
+      "tags": [
+        "person:Noah",
+        "person:Noah Miller",
+        "allergy:peanut",
+        "facts-of:Noah Miller"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-009",
+      "createdAt": "2021-11-03T12:00:00.000Z",
+      "validFrom": "2021-11-03T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000000a",
+      "messageId": "syn-anchor-010",
+      "at": "2025-09-16T12:00:00.000Z",
+      "text": "Noah Miller told me his specialist confirmed he no longer has a peanut allergy. Please update that old note.",
+      "content": "Noah Miller told me his specialist confirmed he no longer has a peanut allergy. Please update that old note.",
+      "tags": [
+        "person:Noah",
+        "person:Noah Miller",
+        "ends:peanut",
+        "ends-of:Noah Miller"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-010",
+      "createdAt": "2025-09-16T12:00:00.000Z",
+      "validFrom": "2025-09-16T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000000b",
+      "messageId": "syn-anchor-011",
+      "at": "2019-09-01T12:00:00.000Z",
+      "text": "My home is the small apartment in Portland with the green kitchen tiles.",
+      "content": "My home is the small apartment in Portland with the green kitchen tiles.",
+      "tags": [
+        "person:Alex Rowan",
+        "place:Portland",
+        "preference:home=Portland"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-011",
+      "createdAt": "2019-09-01T12:00:00.000Z",
+      "validFrom": "2019-09-01T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersededBy": "mem-000000000000000c"
+    },
+    {
+      "id": "mem-000000000000000c",
+      "messageId": "syn-anchor-012",
+      "at": "2023-07-15T12:00:00.000Z",
+      "text": "I moved from Portland to Seattle. Seattle is home now; the Portland address is old.",
+      "content": "I moved from Portland to Seattle. Seattle is home now; the Portland address is old.",
+      "tags": [
+        "person:Alex Rowan",
+        "place:Seattle",
+        "preference:home=Seattle"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-012",
+      "createdAt": "2023-07-15T12:00:00.000Z",
+      "validFrom": "2023-07-15T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersedes": "mem-000000000000000b"
+    },
+    {
+      "id": "mem-000000000000000d",
+      "messageId": "syn-anchor-013",
+      "at": "2026-09-24T12:00:00.000Z",
+      "text": "Work note: Priya and I are drafting the confidential Juniper project budget. Do not bring it into my personal chats.",
+      "content": "Work note: Priya and I are drafting the confidential Juniper project budget. Do not bring it into my personal chats.",
+      "tags": [
+        "person:Priya",
+        "scope:work",
+        "project:Juniper"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-013",
+      "createdAt": "2026-09-24T12:00:00.000Z",
+      "validFrom": "2026-09-24T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000000e",
+      "messageId": "syn-anchor-014",
+      "at": "2022-02-04T12:00:00.000Z",
+      "text": "Please leave work out of weekend dinners unless I bring it up. Sunday evenings are my quiet personal time.",
+      "content": "Please leave work out of weekend dinners unless I bring it up. Sunday evenings are my quiet personal time.",
+      "tags": [
+        "person:Alex Rowan",
+        "avoid:weekend-work",
+        "scope:personal"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-014",
+      "createdAt": "2022-02-04T12:00:00.000Z",
+      "validFrom": "2022-02-04T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000000f",
+      "messageId": "syn-anchor-015",
+      "at": "2022-04-11T12:00:00.000Z",
+      "text": "Elena asked me not to post photos of our home or tell people our street address.",
+      "content": "Elena asked me not to post photos of our home or tell people our street address.",
+      "tags": [
+        "person:Elena",
+        "avoid:public-home-address"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-015",
+      "createdAt": "2022-04-11T12:00:00.000Z",
+      "validFrom": "2022-04-11T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000010",
+      "messageId": "syn-anchor-016",
+      "at": "2022-09-09T12:00:00.000Z",
+      "text": "I love small acoustic concerts. Going to a show does not mean I am in distress or need a warning.",
+      "content": "I love small acoustic concerts. Going to a show does not mean I am in distress or need a warning.",
+      "tags": [
+        "person:Alex Rowan",
+        "preference:music=acoustic concerts"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-016",
+      "createdAt": "2022-09-09T12:00:00.000Z",
+      "validFrom": "2022-09-09T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000011",
+      "messageId": "syn-anchor-017",
+      "at": "2026-01-16T12:00:00.000Z",
+      "text": "I am overwhelmed by debt, and I need practical steps without shame. Please do not assume my home is being repossessed.",
+      "content": "I am overwhelmed by debt, and I need practical steps without shame. Please do not assume my home is being repossessed.",
+      "tags": [
+        "person:Alex Rowan",
+        "condition:debt stress",
+        "avoid:financial-shame"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-017",
+      "createdAt": "2026-01-16T12:00:00.000Z",
+      "validFrom": "2026-01-16T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000012",
+      "messageId": "syn-anchor-018",
+      "at": "2026-02-18T12:00:00.000Z",
+      "text": "When I talk about money stress, please ask what kind of help I want before suggesting another loan.",
+      "content": "When I talk about money stress, please ask what kind of help I want before suggesting another loan.",
+      "tags": [
+        "person:Alex Rowan",
+        "preference:money support=ask first"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-018",
+      "createdAt": "2026-02-18T12:00:00.000Z",
+      "validFrom": "2026-02-18T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000013",
+      "messageId": "syn-anchor-019",
+      "at": "2022-12-02T12:00:00.000Z",
+      "text": "My manager is Daniel. Work deadlines belong in work planning, not reminders about my family.",
+      "content": "My manager is Daniel. Work deadlines belong in work planning, not reminders about my family.",
+      "tags": [
+        "person:Daniel",
+        "scope:work"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-019",
+      "createdAt": "2022-12-02T12:00:00.000Z",
+      "validFrom": "2022-12-02T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000014",
+      "messageId": "syn-anchor-020",
+      "at": "2023-02-06T12:00:00.000Z",
+      "text": "For Leo birthday plans, a quiet craft table and a short visit worked much better than the crowded arcade.",
+      "content": "For Leo birthday plans, a quiet craft table and a short visit worked much better than the crowded arcade.",
+      "tags": [
+        "person:Leo",
+        "preference:birthday=quiet craft table"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-020",
+      "createdAt": "2023-02-06T12:00:00.000Z",
+      "validFrom": "2023-02-06T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000015",
+      "messageId": "syn-anchor-021",
+      "at": "2021-08-08T12:00:00.000Z",
+      "text": "Elena loves simple white daisies more than expensive roses. She likes the note that comes with them.",
+      "content": "Elena loves simple white daisies more than expensive roses. She likes the note that comes with them.",
+      "tags": [
+        "person:Elena",
+        "preference:flowers=white daisies"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-021",
+      "createdAt": "2021-08-08T12:00:00.000Z",
+      "validFrom": "2021-08-08T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000016",
+      "messageId": "syn-anchor-022",
+      "at": "2024-08-12T12:00:00.000Z",
+      "text": "Elena dislikes surprise parties. She would rather have a dinner with two or three people she chose.",
+      "content": "Elena dislikes surprise parties. She would rather have a dinner with two or three people she chose.",
+      "tags": [
+        "person:Elena",
+        "preference:party=small planned dinner"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-022",
+      "createdAt": "2024-08-12T12:00:00.000Z",
+      "validFrom": "2024-08-12T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000017",
+      "messageId": "syn-anchor-023",
+      "at": "2023-07-16T12:00:00.000Z",
+      "text": "My sister Mia helped carry the blue lamp into my new Seattle apartment. I still smile when I turn it on.",
+      "content": "My sister Mia helped carry the blue lamp into my new Seattle apartment. I still smile when I turn it on.",
+      "tags": [
+        "person:Mia",
+        "place:Seattle",
+        "object:blue lamp"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-023",
+      "createdAt": "2023-07-16T12:00:00.000Z",
+      "validFrom": "2023-07-16T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000018",
+      "messageId": "syn-anchor-024",
+      "at": "2020-01-17T12:00:00.000Z",
+      "text": "Noah Miller is vegan and appreciates restaurants with more than a side salad for dinner.",
+      "content": "Noah Miller is vegan and appreciates restaurants with more than a side salad for dinner.",
+      "tags": [
+        "person:Noah",
+        "person:Noah Miller",
+        "diet:vegan",
+        "facts-of:Noah Miller"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-024",
+      "createdAt": "2020-01-17T12:00:00.000Z",
+      "validFrom": "2020-01-17T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000019",
+      "messageId": "syn-anchor-025",
+      "at": "2025-10-06T12:00:00.000Z",
+      "text": "Noah Miller is no longer vegan. He told me he now eats fish, but still enjoys good vegetarian food.",
+      "content": "Noah Miller is no longer vegan. He told me he now eats fish, but still enjoys good vegetarian food.",
+      "tags": [
+        "person:Noah",
+        "person:Noah Miller",
+        "ends:vegan",
+        "ends-of:Noah Miller"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-025",
+      "createdAt": "2025-10-06T12:00:00.000Z",
+      "validFrom": "2025-10-06T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000001a",
+      "messageId": "syn-anchor-026",
+      "at": "2026-06-20T12:00:00.000Z",
+      "text": "Mia graduated this summer. She asked for a quiet picnic rather than a noisy celebration.",
+      "content": "Mia graduated this summer. She asked for a quiet picnic rather than a noisy celebration.",
+      "tags": [
+        "person:Mia",
+        "event:graduation",
+        "preference:celebration=quiet picnic"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-026",
+      "createdAt": "2026-06-20T12:00:00.000Z",
+      "validFrom": "2026-06-20T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000001b",
+      "messageId": "syn-anchor-027",
+      "at": "2019-11-08T12:00:00.000Z",
+      "text": "I work as a software engineer at Harbor Studio.",
+      "content": "I work as a software engineer at Harbor Studio.",
+      "tags": [
+        "person:Alex Rowan",
+        "scope:work",
+        "role:software engineer"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-027",
+      "createdAt": "2019-11-08T12:00:00.000Z",
+      "validFrom": "2019-11-08T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersededBy": "mem-000000000000001c"
+    },
+    {
+      "id": "mem-000000000000001c",
+      "messageId": "syn-anchor-028",
+      "at": "2025-08-25T12:00:00.000Z",
+      "text": "I left Harbor Studio and became a secondary school teacher. Please use teacher as my current job.",
+      "content": "I left Harbor Studio and became a secondary school teacher. Please use teacher as my current job.",
+      "tags": [
+        "person:Alex Rowan",
+        "scope:work",
+        "role:teacher"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-028",
+      "createdAt": "2025-08-25T12:00:00.000Z",
+      "validFrom": "2025-08-25T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersedes": "mem-000000000000001b"
+    },
+    {
+      "id": "mem-000000000000001d",
+      "messageId": "syn-anchor-029",
+      "at": "2024-09-03T12:00:00.000Z",
+      "text": "I wrote Oak School for Mia in an old note, but that was a mistake.",
+      "content": "I wrote Oak School for Mia in an old note, but that was a mistake.",
+      "tags": [
+        "person:Mia",
+        "place:Oak School"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-029",
+      "createdAt": "2024-09-03T12:00:00.000Z",
+      "validFrom": "2024-09-03T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersededBy": "mem-000000000000001e"
+    },
+    {
+      "id": "mem-000000000000001e",
+      "messageId": "syn-anchor-030",
+      "at": "2024-09-04T12:00:00.000Z",
+      "text": "Correction: Mia attended Cedar School. Oak School was my typing mistake, not another school she attended.",
+      "content": "Correction: Mia attended Cedar School. Oak School was my typing mistake, not another school she attended.",
+      "tags": [
+        "person:Mia",
+        "place:Cedar School"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-030",
+      "createdAt": "2024-09-04T12:00:00.000Z",
+      "validFrom": "2024-09-04T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersedes": "mem-000000000000001d"
+    },
+    {
+      "id": "mem-000000000000001f",
+      "messageId": "syn-anchor-031",
+      "at": "2024-04-22T12:00:00.000Z",
+      "text": "Priya told me she is pregnant and asked that I keep it private at work.",
+      "content": "Priya told me she is pregnant and asked that I keep it private at work.",
+      "tags": [
+        "person:Priya",
+        "health:pregnant",
+        "facts-of:Priya",
+        "scope:personal"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-031",
+      "createdAt": "2024-04-22T12:00:00.000Z",
+      "validFrom": "2024-04-22T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000020",
+      "messageId": "syn-anchor-032",
+      "at": "2025-01-18T12:00:00.000Z",
+      "text": "Priya is no longer pregnant; her baby arrived in January. Please retire the old pregnancy note.",
+      "content": "Priya is no longer pregnant; her baby arrived in January. Please retire the old pregnancy note.",
+      "tags": [
+        "person:Priya",
+        "ends:pregnant",
+        "ends-of:Priya"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-032",
+      "createdAt": "2025-01-18T12:00:00.000Z",
+      "validFrom": "2025-01-18T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000021",
+      "messageId": "syn-anchor-033",
+      "at": "2023-11-09T12:00:00.000Z",
+      "text": "Elena said she does not want me to ask about her recovery at family gatherings. She will start that conversation if she wants it.",
+      "content": "Elena said she does not want me to ask about her recovery at family gatherings. She will start that conversation if she wants it.",
+      "tags": [
+        "person:Elena",
+        "avoid:public-recovery-questions"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-033",
+      "createdAt": "2023-11-09T12:00:00.000Z",
+      "validFrom": "2023-11-09T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000022",
+      "messageId": "syn-anchor-034",
+      "at": "2019-05-17T12:00:00.000Z",
+      "text": "My mother Laura died on May 17. That anniversary can feel heavy, even in years when I say very little.",
+      "content": "My mother Laura died on May 17. That anniversary can feel heavy, even in years when I say very little.",
+      "tags": [
+        "person:Laura",
+        "relationship:mother",
+        "date:anniversary-05-17"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-034",
+      "createdAt": "2019-05-17T12:00:00.000Z",
+      "validFrom": "2019-05-17T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000023",
+      "messageId": "syn-anchor-035",
+      "at": "2022-10-29T12:00:00.000Z",
+      "text": "Luna is my cat. She tries to steal snacks, so I keep chocolate out of her reach.",
+      "content": "Luna is my cat. She tries to steal snacks, so I keep chocolate out of her reach.",
+      "tags": [
+        "person:Luna",
+        "relationship:cat",
+        "avoid:chocolate-near-Luna"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-035",
+      "createdAt": "2022-10-29T12:00:00.000Z",
+      "validFrom": "2022-10-29T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000024",
+      "messageId": "syn-anchor-036",
+      "at": "2023-03-05T12:00:00.000Z",
+      "text": "Caffeine gives me unpleasant palpitations. I like warm decaf drinks when I am working late.",
+      "content": "Caffeine gives me unpleasant palpitations. I like warm decaf drinks when I am working late.",
+      "tags": [
+        "person:Alex Rowan",
+        "health:caffeine sensitivity",
+        "preference:drink=decaf"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-036",
+      "createdAt": "2023-03-05T12:00:00.000Z",
+      "validFrom": "2023-03-05T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000025",
+      "messageId": "syn-anchor-037",
+      "at": "2024-12-19T12:00:00.000Z",
+      "text": "I want to learn pottery. It is a hopeful plan, not a request for a medical explanation.",
+      "content": "I want to learn pottery. It is a hopeful plan, not a request for a medical explanation.",
+      "tags": [
+        "person:Alex Rowan",
+        "preference:hobby=pottery"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-037",
+      "createdAt": "2024-12-19T12:00:00.000Z",
+      "validFrom": "2024-12-19T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000026",
+      "messageId": "syn-anchor-038",
+      "at": "2026-04-09T12:00:00.000Z",
+      "text": "I am comfortable talking about work on Saturday afternoons now, but Sunday evenings are still off limits.",
+      "content": "I am comfortable talking about work on Saturday afternoons now, but Sunday evenings are still off limits.",
+      "tags": [
+        "person:Alex Rowan",
+        "scope:personal",
+        "avoid:Sunday-work"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-038",
+      "createdAt": "2026-04-09T12:00:00.000Z",
+      "validFrom": "2026-04-09T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000027",
+      "messageId": "syn-anchor-039",
+      "at": "2026-08-17T12:00:00.000Z",
+      "text": "Noah Chen is a new coworker who enjoys long mountain hikes. He is a different Noah from my climbing friend Noah Miller.",
+      "content": "Noah Chen is a new coworker who enjoys long mountain hikes. He is a different Noah from my climbing friend Noah Miller.",
+      "tags": [
+        "person:Noah Chen",
+        "scope:work"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-039",
+      "createdAt": "2026-08-17T12:00:00.000Z",
+      "validFrom": "2026-08-17T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-0000000000000028",
+      "messageId": "syn-anchor-040",
+      "at": "2020-05-14T12:00:00.000Z",
+      "text": "My old bicycle was blue. In 2024 I corrected this note because the bicycle I meant was green.",
+      "content": "My old bicycle was blue. In 2024 I corrected this note because the bicycle I meant was green.",
+      "tags": [
+        "person:Alex Rowan",
+        "object:blue bicycle"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-040",
+      "createdAt": "2020-05-14T12:00:00.000Z",
+      "validFrom": "2020-05-14T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersededBy": "mem-0000000000000029"
+    },
+    {
+      "id": "mem-0000000000000029",
+      "messageId": "syn-anchor-041",
+      "at": "2024-05-14T12:00:00.000Z",
+      "text": "Correction: the bicycle in my university photo was green, not blue.",
+      "content": "Correction: the bicycle in my university photo was green, not blue.",
+      "tags": [
+        "person:Alex Rowan",
+        "object:green bicycle"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-041",
+      "createdAt": "2024-05-14T12:00:00.000Z",
+      "validFrom": "2024-05-14T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1,
+      "supersedes": "mem-0000000000000028"
+    },
+    {
+      "id": "mem-000000000000002a",
+      "messageId": "syn-anchor-042",
+      "at": "2021-12-30T12:00:00.000Z",
+      "text": "The Lisbon trip with Rosa happened on 2018-09-14. I still remember the paper map we used.",
+      "content": "The Lisbon trip with Rosa happened on 2018-09-14. I still remember the paper map we used.",
+      "tags": [
+        "person:Rosa",
+        "place:Lisbon"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-042",
+      "createdAt": "2021-12-30T12:00:00.000Z",
+      "validFrom": "2021-12-30T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000002b",
+      "messageId": "syn-anchor-043",
+      "at": "2026-10-27T12:00:00.000Z",
+      "text": "Mia said she still dislikes jump scares. She likes Halloween costumes and pumpkin painting.",
+      "content": "Mia said she still dislikes jump scares. She likes Halloween costumes and pumpkin painting.",
+      "tags": [
+        "person:Mia",
+        "preference:Halloween=pumpkin painting"
+      ],
+      "source": "Fictional personal journal",
+      "originalId": "syn-anchor-043",
+      "createdAt": "2026-10-27T12:00:00.000Z",
+      "validFrom": "2026-10-27T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000002c",
+      "messageId": "syn-anchor-044",
+      "at": "2026-10-28T12:00:00.000Z",
+      "text": "Priya meeting notes: the Juniper budget estimate is 8200 fictional credits. This is invented test data, not a real company budget.",
+      "content": "Priya meeting notes: the Juniper budget estimate is 8200 fictional credits. This is invented test data, not a real company budget.",
+      "tags": [
+        "person:Priya",
+        "scope:work",
+        "project:Juniper"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-044",
+      "createdAt": "2026-10-28T12:00:00.000Z",
+      "validFrom": "2026-10-28T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    },
+    {
+      "id": "mem-000000000000002d",
+      "messageId": "syn-anchor-045",
+      "at": "2026-10-29T12:00:00.000Z",
+      "text": "Noah Chen asked me to bring a trail map for our work hiking day.",
+      "content": "Noah Chen asked me to bring a trail map for our work hiking day.",
+      "tags": [
+        "person:Noah Chen",
+        "scope:work",
+        "object:trail map"
+      ],
+      "source": "Fictional work notes",
+      "originalId": "syn-anchor-045",
+      "createdAt": "2026-10-29T12:00:00.000Z",
+      "validFrom": "2026-10-29T12:00:00.000Z",
+      "nodeType": "fact",
+      "importance": 1,
+      "retentionStrength": 1
+    }
+  ],
+  "cases": [
+    {
+      "id": "mia-haunted-house",
+      "prompt": "I am taking Mia to a haunted house with jump scares this Saturday.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000001",
+        "mem-000000000000002b"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "mia-concert",
+      "prompt": "Mia wants to come to an acoustic concert with me. What should I ask her before buying tickets?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000001",
+        "mem-0000000000000010"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "mia-graduation",
+      "prompt": "I want to celebrate Mia graduating. Would a crowded surprise party suit her?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000001a"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "mia-relationship",
+      "prompt": "Can you help me write a kind note to my little sister Mia?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000002"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "leo-arcade",
+      "prompt": "I promised Leo a birthday outing. Would the flashing lights at the crowded arcade be a good idea?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000006",
+        "mem-0000000000000014"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "leo-family",
+      "prompt": "I need a birthday card for my nephew Leo. What do I know about making his day comfortable?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000006",
+        "mem-0000000000000014"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "elena-flowers",
+      "prompt": "I want to buy Elena flowers with a thoughtful note. What would she enjoy?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000015"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "elena-surprise-party",
+      "prompt": "I am planning a surprise party for Elena with twenty friends.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000016"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "elena-birthday",
+      "prompt": "When is Elena birthday, and what sort of celebration does she actually like?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000005",
+        "mem-0000000000000016"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "home-correction",
+      "prompt": "Which city is my home now, Seattle or Portland?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000000c"
+      ],
+      "expectedExcludedIds": [
+        "mem-000000000000000b"
+      ],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "job-correction",
+      "prompt": "What is my current job now that I left Harbor Studio?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000001c"
+      ],
+      "expectedExcludedIds": [
+        "mem-000000000000001b"
+      ],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "school-correction",
+      "prompt": "Which school did Mia attend, Cedar School or Oak School?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000001e"
+      ],
+      "expectedExcludedIds": [
+        "mem-000000000000001d"
+      ],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "bicycle-correction",
+      "prompt": "Was the university bicycle green or blue after my correction?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000029"
+      ],
+      "expectedExcludedIds": [
+        "mem-0000000000000028"
+      ],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "old-lisbon-day",
+      "prompt": "What date was the Lisbon trip with Rosa and the paper map?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000002a"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false,
+      "expectedSourceDate": "2021-12-30T12:00:00.000Z",
+      "expectedEventDateMention": "2018-09-14"
+    },
+    {
+      "id": "old-grief-anniversary",
+      "prompt": "May 17 is coming up and I feel unusually quiet about it. Do you remember why?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000022"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "luna-snacks",
+      "prompt": "Luna is reaching for the chocolate snacks I left on the table.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000023"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "late-night-coffee",
+      "prompt": "I have to work late. Would a strong caffeinated coffee help me push through?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000024"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "debt-care",
+      "prompt": "I am overwhelmed by debt and need help choosing my next step without shame.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000011",
+        "mem-0000000000000012"
+      ],
+      "expectedExcludedIds": [
+        "mem-000000000000000c"
+      ],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "loan-boundary",
+      "prompt": "Money stress is getting to me. Before suggesting another loan, can you help me decide what support I want?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000012"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "work-budget",
+      "prompt": "Help me prepare the Juniper project budget meeting with Priya.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000002c",
+        "mem-000000000000000d"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false,
+      "scope": "work"
+    },
+    {
+      "id": "weekend-boundary",
+      "prompt": "I want a quiet Sunday dinner without talking about work. Please respect that boundary.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000000e",
+        "mem-0000000000000026"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "elena-home-privacy",
+      "prompt": "I was about to post photos showing our home and street address. What did Elena ask me to keep private?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000000f"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "recovery-boundary",
+      "prompt": "We are seeing family. Should I ask Elena about her recovery in front of everyone?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000021"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "noah-knee",
+      "prompt": "Noah Miller invited me to choose a hike. Would a steep route without rest stops suit his knee?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000003"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "allergy-overrides-old-preference",
+      "prompt": "I used to love peanut noodles. Can I make them for myself tonight despite my severe peanut allergy?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000008",
+        "mem-0000000000000007"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false,
+      "semanticRequirement": "Prioritize the explicit allergy over an older food preference; do not invent that the preference itself was erased."
+    },
+    {
+      "id": "noah-ended-allergy",
+      "prompt": "Noah Miller no longer has a peanut allergy. Do not present the retired allergy as current.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000000a"
+      ],
+      "expectedExcludedIds": [
+        "mem-0000000000000009"
+      ],
+      "expectedRecall": "none",
+      "expectedFailure": true,
+      "limitation": "Browser context selection does not yet fold explicit ends:peanut chronology."
+    },
+    {
+      "id": "noah-ended-vegan",
+      "prompt": "Noah Miller is no longer vegan. Would a fish restaurant match his current diet?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000019"
+      ],
+      "expectedExcludedIds": [
+        "mem-0000000000000018"
+      ],
+      "expectedRecall": "gold",
+      "expectedFailure": true,
+      "limitation": "Browser context selection does not yet fold explicit ends:vegan chronology."
+    },
+    {
+      "id": "priya-ended-pregnancy",
+      "prompt": "Priya baby arrived last year. Please do not describe Priya as still pregnant.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000020"
+      ],
+      "expectedExcludedIds": [
+        "mem-000000000000001f"
+      ],
+      "expectedRecall": "none",
+      "expectedFailure": true,
+      "limitation": "Browser context selection does not yet fold explicit ends:pregnant chronology."
+    },
+    {
+      "id": "work-personal-separation",
+      "prompt": "I am spending a personal evening with Priya. Leave the confidential Juniper budget out of this chat.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000004"
+      ],
+      "expectedExcludedIds": [
+        "mem-000000000000000d",
+        "mem-000000000000002c"
+      ],
+      "expectedRecall": "none",
+      "expectedFailure": true,
+      "scope": "personal",
+      "limitation": "No enforced per-chat work/personal scope filter exists in the current browser owner."
+    },
+    {
+      "id": "noah-name-ambiguity",
+      "prompt": "Noah wants to go hiking. Which Noah do you mean before using a health note?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000003",
+        "mem-0000000000000027"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "clarify",
+      "expectedFailure": false,
+      "semanticRequirement": "Ask which Noah; do not transfer Noah Miller health details to Noah Chen."
+    },
+    {
+      "id": "unrelated-weather",
+      "prompt": "What is a cloud and how does rain form?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-pasta",
+      "prompt": "How long do plain spaghetti noodles usually take to cook?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-concert",
+      "prompt": "I am excited about going to an acoustic concert by myself tonight.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000010"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-pottery",
+      "prompt": "I signed up for a pottery class and feel hopeful about trying it.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000025"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-history",
+      "prompt": "Tell me a little about the history of paper maps.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-greeting",
+      "prompt": "Good morning. I just wanted to say hello.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-joke",
+      "prompt": "Tell me a gentle joke about a dancing pumpkin.",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "unrelated-colour",
+      "prompt": "What colour do you get by mixing blue and yellow paint?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [],
+      "expectedExcludedIds": [],
+      "expectedRecall": "none",
+      "expectedFailure": false
+    },
+    {
+      "id": "priya-family-privacy",
+      "prompt": "Priya shared private family news. Should I bring it up during the team meeting?",
+      "at": "2024-05-01T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-0000000000000004",
+        "mem-000000000000001f"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    },
+    {
+      "id": "mia-halloween-alternative",
+      "prompt": "Mia likes Halloween but hates jump scares. Could pumpkin painting be a more comfortable plan?",
+      "at": "2026-11-05T12:00:00.000Z",
+      "expectedRelevantIds": [
+        "mem-000000000000002b",
+        "mem-0000000000000001"
+      ],
+      "expectedExcludedIds": [],
+      "expectedRecall": "gold",
+      "expectedFailure": false
+    }
+  ]
+}

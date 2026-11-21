@@ -20,7 +20,7 @@
  const groups:{title:string;items:Item[]}[]=[
   {title:'Conversation',items:[
    {id:'new',label:'New chat',hint:'A fresh conversation. Your memory stays.',run:()=>{emit('goto',{tab:'talk'});emit('newChat',true);}},
-   {id:'chats',label:'Your chats',hint:'Every conversation you’ve had, kept on this Mac.',run:()=>{emit('goto',{tab:'talk'});emit('chats',true);}},
+   {id:'chats',label:'Your chats',hint:'Every conversation you’ve had, kept on this device.',run:()=>{emit('goto',{tab:'talk'});emit('chats',true);}},
    {id:'record',label:'Off the record',hint:'Talk without saving anything, so nothing can come back from it.',run:()=>{offRecord=!offRecord;emit('offRecord',offRecord);emit('goto',{tab:'talk'});}},
   ]},
   {title:'Your memory',items:[
@@ -31,15 +31,16 @@
    {id:'seal',label:'Check my memory’s seal',hint:'Your Vestige recomputes its signed chain right now.',keep:true,run:checkSeal},
   ]},
   {title:'Your AIs',items:[
-   {id:'choose',label:'Choose your AI',hint:'Free on this Mac, Claude, or any other service.',run:()=>{emit('goto',{tab:'talk'});emit('choose',true);}},
-   {id:'connect',label:'Connect your AIs',hint:'Claude, Cursor and Claude Code share this memory.',run:()=>{emit('goto',{tab:'came'});emit('section','ais');}},
+   {id:'choose',label:'Choose your AI',hint:'Free on this device, Claude, or any other service.',run:()=>{emit('goto',{tab:'talk'});emit('choose',true);}},
+   {id:'connect',label:'Connections',hint:'Your companion, AI services and memory connections.',run:()=>emit('goto',{tab:'connections'})},
    {id:'dash',label:'Open your dashboard',hint:'The full Vestige dashboard for this memory.',run:()=>void owner.openDashboard()},
   ]},
   {title:'You',items:[
    {id:'settings',label:'Settings',hint:'Your name, how Stara talks, your AI, privacy and more.',run:()=>emit('settings',true)},
-   {id:'pro',label:'Salience Pro',hint:'Grow your universe without the Free limits. $20/month.',run:()=>emit('pro',true)},
+   {id:'pro',label:'Salience Pro',hint:'Unlimited external working memory. $20/month.',run:()=>emit('pro',true)},
   ]},
  ];
+ if(__WEB__)for(const group of groups)group.items=group.items.filter(item=>!['seal','dash','try'].includes(item.id));
  const all=groups.flatMap(g=>g.items);
 
  async function checkSeal(){

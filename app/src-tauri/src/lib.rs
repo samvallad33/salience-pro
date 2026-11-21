@@ -329,10 +329,21 @@ pub struct ImportProposeRequest {
 /// Bring your memories home, step one: the chosen AI proposes memories from
 /// passages parsed on this Mac. Nothing is saved until the person keeps them.
 #[tauri::command]
-async fn import_propose(
+async fn import_propose<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     request: ImportProposeRequest,
     state: tauri::State<'_, Host>,
 ) -> Result<Vec<salience_core::import::Draft>, OwnerError> {
+    use tauri::Manager;
+    if app
+        .try_state::<SettingsDir>()
+        .is_some_and(|dir| !adult_confirmed(&dir.0))
+    {
+        return Err(OwnerError {
+            code: "age_unconfirmed",
+            message: "Confirm you are 18 or older before importing memories.".into(),
+        });
+    }
     let owner = state.owner.clone();
     let ai = state
         .ai
@@ -372,19 +383,32 @@ async fn import_save<R: tauri::Runtime>(
     use tauri::Manager;
     let owner = state.owner.clone();
     let plan = app.try_state::<PlanState>().map(|s| s.inner().clone());
+    let settings = app.try_state::<SettingsDir>().map(|dir| dir.0.clone());
+    if settings.as_deref().is_some_and(|dir| !adult_confirmed(dir)) {
+        return Err(OwnerError {
+            code: "age_unconfirmed",
+            message: "Confirm you are 18 or older before importing memories.".into(),
+        });
+    }
+    let health_allowed = settings
+        .as_deref()
+        .is_none_or(|dir| health_consent(dir) == Some(true));
     blocking(move || {
+        let checked = salience_core::import::checked(&request.drafts, &request.today)?;
+        let (drafts, excluded) = salience_core::import::consented(checked, health_allowed);
         let split = match &plan {
-            Some(plan) => plan.meter.split_import(&owner, request.drafts)?,
+            Some(plan) => plan.meter.split_import(&owner, drafts)?,
             None => plan::ImportSplit {
-                now: request.drafts,
+                now: drafts,
                 held: Vec::new(),
             },
         };
-        let saved = if split.now.is_empty() {
+        let mut saved = if split.now.is_empty() {
             salience_core::import::Saved::default()
         } else {
             salience_core::import::save(&owner, &split.now, &request.today)?
         };
+        saved.failed.extend(excluded);
         Ok(ImportResult {
             saved,
             held: split.held.len(),
@@ -638,8 +662,13 @@ async fn pro_activate<R: tauri::Runtime>(
         .read()
         .map_err(|_| refused("AI settings are unavailable"))?
         .clone();
+    let health_allowed = app
+        .try_state::<SettingsDir>()
+        .is_none_or(|dir| health_consent(&dir.0) == Some(true));
     blocking(move || {
-        let released = plan.meter.unlock(&owner, &license, &request.today)?;
+        let released =
+            plan.meter
+                .unlock_with_health(&owner, &license, &request.today, health_allowed)?;
         // What came home is filed like any save, after the unlock answers.
         if let Some(filer) = &filer {
             for saved in &released.filed {

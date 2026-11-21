@@ -55,30 +55,44 @@
 
 <section class="pro" class:compact bind:this={panel} aria-label="Salience Pro">
  <p class="eyebrow">✦ SALIENCE PRO</p>
- {#if plan?.tier==='pro'}
-  <h2>Your universe has no Free limits.</h2>
+ {#if !plan}
+  <h2>Checking your plan…</h2>
+ {:else if plan.tier==='pro'}
+  <h2>Salience Pro is connected.</h2>
   {#if unlocked}<p class="lede" role="status">{unlocked}</p>{/if}
-  <p class="soft">Unlocked{plan.displayKey?` with key ${plan.displayKey}`:''}{plan.email?` for ${plan.email}`:''}. Vestige checks it with Polar twice a day; away from the internet, Pro keeps working for a week.</p>
+  <p class="soft">Lifelong external working memory is active without limits{plan.displayKey?` (key ${plan.displayKey})`:''}{plan.email?` for ${plan.email}`:''}. Vestige checks it with Polar twice a day; away from the internet, Pro keeps working for a week.</p>
+  {#if __WEB__}
+   <p class="soft"><b>35,000-Foot Flight Pack:</b> Cache the local WebGPU voice model (Gemma / Qwen INT4) + Kitten-TTS-2 Pico (4.0 MB) in OPFS for full Airplane-Mode generative voice.</p>
+   <div class="row">
+    <button class="ghost small" onclick={()=>onDone?.(plan)}>Open Settings to enable Offline Voice Pack</button>
+   </div>
+  {/if}
   <div class="row">
    <button class="primary" data-first onclick={()=>onDone?.(plan)}>{compact?'Continue':'Done'}</button>
-   <button class="ghost small" disabled={working} onclick={()=>void signOut()}>Remove the key from this Mac</button>
+   <button class="ghost small" disabled={working} onclick={()=>void signOut()}>Remove the key from this device</button>
   </div>
   <p class="links"><button class="link" onclick={()=>void open('portal')}>Manage subscription</button> · <button class="link" onclick={()=>void open('support')}>Help</button></p>
  {:else}
-  <h2>Grow your universe without the Free limits.</h2>
-  <p class="price"><b>$20</b> a month</p>
+  <h2>Lifelong External Working Memory</h2>
+  {#if !__WEB__||plan?.proAvailable}<p class="price"><b>$20</b> a month</p>{/if}
+  <p class="lede">The peace of mind of never walking into a landmine again.</p>
   <ul class="gets">
-   <li>Talk as much as you like, with the AI you choose.</li>
-   <li>Every memory you share is kept, and your universe keeps growing.</li>
-   <li>Every moment that comes back plays, with its receipt and undo.</li>
+   <li><b>Uncapped Retroactive Salience:</b> Unlimited moments wake up from your past before you make a mistake.</li>
+   <li><b>A permanent safety net:</b> Protect every boundary, allergy, and nuance of the people you love across decades.</li>
+   <li><b>Zero organization forever:</b> Never tag, sort, or search again—your past finds you exactly when it matters.</li>
+   <li><b>Instant local Rust engine:</b> Sub-millisecond deterministic reflex with zero hallucination and zero data leaks.</li>
+   <li><b>Cryptographic receipts & Undo:</b> Immutable proof and instant one-tap undo for total control.</li>
    {#if waiting}<li class="gold">{waiting} {waiting===1?'moment is':'moments are'} waiting to come home the moment you unlock.</li>{/if}
   </ul>
+  <p class="soft">Your saved memories stay private on this device. Free gives you 25 memories and 5 moments to experience Retroactive Salience. Salience Pro removes all memory and moment limits forever.</p>
   {#if plan&&!plan.proAvailable}
-   <p class="soft">Salience Pro opens in this app very soon. Free keeps working in the meantime, and everything you save stays yours.</p>
+   <p class="soft">{__WEB__?'Web upgrades are being connected to Polar. Checkout is not open yet. Free keeps working, and everything you save stays yours.':'Salience Pro opens in this app very soon. Free keeps working in the meantime, and everything you save stays yours.'}</p>
   {:else}
    <div class="row">
     <button class="primary" data-first onclick={()=>void checkout()}>Unlock Salience Pro · $20/month</button>
    </div>
+  {/if}
+  {#if plan&&(plan.activationAvailable??plan.proAvailable)}
    <form class="keyform" onsubmit={(e)=>{e.preventDefault();void activate();}}>
     <label for="pro-key">{opened?'After checkout, copy your Pro key from your purchase page and paste it here:':'Already have a Pro key? Paste it here:'}</label>
     <span class="pair">
@@ -134,4 +148,5 @@
  .links{font-size:13px;color:#8e8aa8}
  .link{color:#ffd98a;text-decoration-color:#ffd98a55}
  .link:hover,.link:focus-visible{color:#fff1cf;text-shadow:0 0 12px #ffc95acc}
+ @media(max-width:767px){.pair input{font-size:16px}}
 </style>

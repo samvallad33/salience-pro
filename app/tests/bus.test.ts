@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {emit,on,takeSection,takeCompose,cache,isTalkSave} from '../src/lib/mind/bus';
+import {emit,on,takeSection,takeCompose,cache,supersede,activeMemories,memories,isTalkSave} from '../src/lib/mind/bus';
 import type {OwnerMemory} from '../src/lib/desktop/runtime';
 
 // Talk's saves and Stara's own writes (the link behind a raise she picked, her filings) are never
@@ -10,6 +10,13 @@ describe('whose save it was',()=>{
   cache([mem('t1',['companion','symbol:rsb-1'],'companion'),mem('l1',['companion-link','symbol:rsb-1'],'Vestige companion link'),
    mem('f1',['companion-filing','applies:animal-unwell'],'companion'),mem('o1',['person:Maya'],'Claude Desktop')]);
   expect(['t1','l1','f1','o1'].map(isTalkSave)).toEqual([true,true,true,false]);
+ });
+ it('keeps corrected wording out of Explore while preserving the old receipt lookup',()=>{
+  cache([mem('version-old',['person:Maya'],'Stara'),mem('version-new',['person:Maya'],'Stara')]);
+  supersede('version-old','version-new');
+  expect(activeMemories().some(m=>m.id==='version-old')).toBe(false);
+  expect(activeMemories().some(m=>m.id==='version-new')).toBe(true);
+  expect(memories.get('version-old')).toMatchObject({content:'version-old',supersededBy:'version-new'});
  });
 });
 

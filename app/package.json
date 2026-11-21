@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "prebuild": "npm run build:core",
+    "pretest": "npm run build:core",
+    "precheck": "npm run build:core",
+    "build:core": "node scripts/build-core.mjs",
     "test": "vitest run",
     "test:ui": "playwright test",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
@@ -18,7 +22,10 @@
   "dependencies": {
     "@salience-pro/vestige-dashboard": "file:../packages/vestige-dashboard",
     "@tauri-apps/api": "2.12.4",
+    "@wllama/wllama": "3.8.1",
+    "@wllama/wllama-compat": "3.8.1",
     "fflate": "0.8.3",
+    "hash-wasm": "4.12.0",
     "mediabunny": "1.55.5",
     "svelte": "5.57.1",
     "three": "0.172.0"
@@ -31,10 +38,12 @@
     "@tauri-apps/cli": "2.12.4",
     "@types/node": "24.13.3",
     "@types/three": "0.172.0",
+    "fake-indexeddb": "^6.2.7",
     "svelte-check": "4.7.6",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
     "vite": "8.3.5",
-    "vitest": "5.0.5"
+    "vitest": "5.0.5",
+    "wasm-pack": "0.15.1"
   }
 }

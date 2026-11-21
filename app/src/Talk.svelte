@@ -10,17 +10,28 @@
  import * as chats from './lib/chats';
  import {prefs,style} from './lib/prefs.svelte';
  import {score} from './lib/rsb';
- import {mind,asField,on,emit,cache,memories,takeCompose,takeEvents,askAbout,ago,panelLeft,type ChatEvent} from './lib/mind/bus';
+ import {mind,asField,on,emit,cache,supersede,memories,takeCompose,takeEvents,askAbout,ago,panelLeft,type ChatEvent} from './lib/mind/bus';
  import {fly,burst} from './lib/mind/flight';
+ import {primeRsbAudio} from './lib/mind/rsb-director';
  import {persona} from './lib/persona.svelte';
- import {voice} from './lib/voice';
+ import {motion} from './lib/motion.svelte';
+ import {voice,memoryVoice,isImported} from './lib/voice';
  import {kindColor,isPersonal} from './lib/mind/palette';
  import {moment} from './lib/universe';
+ import {supportCue} from './lib/web/support-cue';
+ let {active=true}:{active?:boolean}=$props();
 
  // reveal: seconds before this reply's words start arriving (not persisted).
- // offRecord: said off the record, so never saved to Vestige and never kept on this Mac either.
+ // offRecord: said off the record, so never saved to Vestige and never kept on this device either.
  // cameHome: a save held for Pro that came home when Pro unlocked (kept even if Pro later ends).
- type Line={role:'user'|'assistant'|'event'|'notice';text:string;turn?:Turn;error?:string;reveal?:number;event?:ChatEvent;offRecord?:boolean;cameHome?:boolean};
+ type Line={role:'user'|'assistant'|'event'|'notice';text:string;turn?:Turn;error?:string;errorCode?:string;reveal?:number;event?:ChatEvent;offRecord?:boolean;cameHome?:boolean;voiceKey?:string};
+ let pendingUser:Line|undefined,bornThisTurn:string|undefined;
+ const playedThisTurn=new Set<string>();
+ let reflexCard=$state<Turn|null>(null);
+ function playReflex(turn:Turn){
+  if(turn.saved&&bornThisTurn!==turn.saved.id){const saved:OwnerMemory={id:turn.saved.id,content:turn.saved.memory,nodeType:'note',tags:turn.saved.tags,createdAt:new Date().toISOString(),retentionStrength:1};cache([saved]);mind.engine?.born(asField(saved));bornThisTurn=turn.saved.id;}
+  for(const c of turn.came_back){if(c.receipt_id&&playedThisTurn.has(c.receipt_id))continue;if(c.receipt_id)playedThisTurn.add(c.receipt_id);emit('cameBack',{memoryId:c.memory_id,triggerId:turn.saved?.id??'',entity:c.shared_entity,before:c.old_score,after:c.new_score,receiptId:c.receipt_id,source:'talk',h2sk:c.h2sk});}
+ }
  // Who the person is talking to, said at the start of every conversation and again after every three
  // hours of continued talk (New York's AI companion law asks for both; California asks that it be clear).
  const AI_NOTICE=$derived(`${persona.companion} is an AI: a computer program, not a person, and can’t feel human emotions.`);
@@ -38,17 +49,37 @@
  // The person's own choices, kept and enforced in Rust: they confirmed 18+, and whether health
  // details may be saved (null until they answer). A host without settings leaves both open.
  let app=$state<Prefs|null>(null);
+ // Talk remains mounted under Settings, so refresh consent/provider choices
+ // before it becomes interactive again after that dialog closes.
+ $effect(()=>{
+  if(!active)return;
+  let current=true;
+  void owner.status().then(s=>{if(current)status=s;}).catch(()=>{});
+  void owner.prefs().then(p=>{if(current)app=p;}).catch(()=>{});
+  return()=>{current=false;};
+ });
  const ageAsked=$derived(!!app&&!app.adult);
  let under18=$state(false);
+ let whisper=$state<import('./lib/web/reflex-preview').ReflexMatch[]>([]);
+ let dismissedDraft=$state('');
+ $effect(()=>{
+  const text=draft.trim();
+  whisper=[];
+  if(!__WEB__||!active||busy||!app?.adult||text.length<3||text===dismissedDraft)return;
+  let alive=true;
+  const timer=setTimeout(()=>{void import('./lib/web/reflex-preview').then(m=>m.previewDraft(text)).then(matches=>{if(alive){whisper=matches;if(matches.length)mind.engine?.flare(matches.map(m=>m.id));}}).catch(()=>{});},45);
+  return()=>{alive=false;clearTimeout(timer);};
+ });
  const healthAsked=$derived(!!app&&app.adult&&app.health===null);
  async function choose(changes:{health?:boolean;adult?:boolean}){
   try{app=await owner.setPrefs(changes);}catch{/* the question stays until it's answered */}
  }
- // Every conversation, kept on this Mac (lib/chats.ts); `lines` is the one open now.
+ // Every conversation, kept on this device (lib/chats.ts); `lines` is the one open now.
  const opening=chats.load<Line>();
  const openingLines=opening.chats.find(c=>c.id===opening.current)?.lines??[];
  let library=$state(opening);
  let lines=$state<Line[]>(openingLines);
+ const showSupport=$derived(supportCue(lines.filter(l=>l.role==='user').at(-1)?.text??''));
  // When the AI notice was last shown in this conversation. A new chat shows it at the top; a chat
  // carried over from before gets it again with the first message of this session.
  let noticedAt=$state(openingLines.length?0:Date.now());
@@ -62,7 +93,7 @@
  let confirmDelete=$state<string|null>(null);
  let copied=$state<string|null>(null);
  // The chat just deleted, for a moment: one word brings it back.
- let undoChat=$state<{chat:chats.Chat<Line>;wasCurrent:boolean}|null>(null);
+ let undoChat=$state<{chat:chats.Chat<Line>;wasCurrent:boolean;persisted:chats.Chat<Line>|null}|null>(null);
  let undoTimer:ReturnType<typeof setTimeout>|undefined;
  // A search that opened a chat: the matching message is shown and lit.
  let found=$state('');
@@ -76,10 +107,15 @@
  let thread:HTMLElement|undefined=$state();
  let composer:HTMLFormElement;
  let input:HTMLTextAreaElement;
- const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const still=$derived(motion.reduced);
  // The composer's warmth: every key adds heat, focus keeps an ember, and it cools when you stop.
  let heat=$state(0);
  let focused=$state(false);
+ $effect(()=>{if(!active){input?.blur();focused=false;detailsOpen=false;mind.engine?.setTyping(false);}});
+ let detailsOpen=$state(false);
+ let localProgress=$state<{phase:string;loaded:number;total:number;detail?:string;modelLabel?:string}|null>(null);
+ let replyDraft=$state('');
+ async function cancelLocal(){(await import('./lib/web/qwen')).cancelQwen();}
  let heatRaf=0;
  // The memory under the cursor in the field (or pinned by a click), shown above the composer.
  let peek=$state<{memory:OwnerMemory;pinned:boolean}|null>(null);
@@ -88,21 +124,23 @@
  let hoverId=$state<string|null>(null);
  let link:number|null=null;
 
- // Any AI can answer: a free model on this Mac, Claude, or any OpenAI-compatible service (AiChooser.svelte).
+ // Any AI can answer: a free model on this device, Claude, or any OpenAI-compatible service (AiChooser.svelte).
  let choosing=$state(false);
  /** Attempts made before an AI was ready saved nothing; start the thread clean once one is. */
  function ready(s:OwnerStatus){status=s;if(s.ai)choosing=false;lines=lines.filter(l=>!l.error);keep();}
- const answering=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this Mac`:status.provider.kind==='anthropic'?'Claude':status.provider.model);
- // Where this conversation goes, said plainly: a model on this Mac keeps it here; a cloud key sends it to that service.
+ function chooseAI(){detailsOpen=false;choosing=true;}
+ const answering=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this device`:status.provider.kind==='anthropic'?'Claude':status.provider.model);
+ // Where this conversation goes, said plainly: a model on this device keeps it here; a cloud key sends it to that service.
  const where=$derived.by(()=>{
+  if(__WEB__)return 'stays on this device';
   const p=status?.provider;
   if(!p)return '';
-  if(p.kind==='ollama')return 'stays on this Mac';
+  if(p.kind==='ollama')return 'stays on this device';
   if(p.kind==='anthropic')return 'sent to Anthropic with your key';
-  try{const h=new URL(p.url).hostname;return /^(localhost|127\.|\[?::1)/.test(h)?'stays on this Mac':`sent to ${h} with your key`;}catch{return 'sent to your AI service';}
+  try{const h=new URL(p.url).hostname;return /^(localhost|127\.|\[?::1)/.test(h)?'stays on this device':`sent to ${h} with your key`;}catch{return 'sent to your AI service';}
  });
  const onMac=$derived(where.startsWith('stays'));
- const privacy=$derived(onMac?'This chat and your memories stay on this Mac':`Your messages are ${where} · your memories stay on this Mac`);
+ const privacy=$derived(onMac?'This chat and your memories stay on this device':`Your messages are ${where} · your memories stay on this device`);
  // The memories behind one reply, opened in place: each one's light shoots from the sky into its row.
  let openUsed=$state<number|null>(null);
  let litRows=$state<string[]>([]);
@@ -143,7 +181,11 @@
   if(!t?.saved)return;
   untagError='';
   try{
-   const fixed=await owner.untag(t.saved.id,tag);
+   const was=t.saved.id;
+   const fixed=await owner.untag(was,tag);
+   supersede(was,fixed.nodeId);
+   const next=await owner.memory(fixed.nodeId).catch(()=>null);
+   if(next){cache([next]);mind.engine?.place(asField(next));}
    t.saved={...t.saved,id:fixed.nodeId,tags:t.saved.tags.filter(x=>x!==tag)};
    lines=[...lines];untagging=null;keep();
   }catch(e){untagError=e instanceof Error?e.message:String(e);}
@@ -159,7 +201,7 @@
   catch(e){undoError={receipt,text:e instanceof Error?e.message:String(e)};}
  }
  /** When a memory happened: an import's original day when it has one, else when it was saved. */
- const agoOf=(m:OwnerMemory)=>ago(new Date(moment(m)??Date.parse(m.createdAt)).toISOString());
+ const agoOf=(m:OwnerMemory)=>{const at=moment(m);return at===null?'date unknown':ago(new Date(at).toISOString());};
 
  // Lines the field adds (another AI's saves) are never written here: they carry other agents' words,
  // and a suppress in the store must take them away, so they live only while the app is open. For the
@@ -182,7 +224,9 @@
   if(chats.said(lines)||!current){const c=chats.blank<Line>();library={current:c.id,chats:[c,...library.chats]};}
   lines=[];born=0;noticedAt=Date.now();resetView();showChats=false;
   if(prefs.keepChats)chats.save(library);
-  void tick().then(()=>input?.focus());
+  // Safari pans a focused textarea before the keyboard has its final size.
+  // Keep the new conversation still; the person opens the keyboard themselves.
+  input?.blur();
  }
  /** Open an earlier conversation and carry on where it left off. */
  function openChat(id:string,query=''){
@@ -202,36 +246,36 @@
  function renameChat(id:string){
   const t=renameText.trim().slice(0,80);
   library.chats=library.chats.map(c=>c.id===id?{...c,title:t||chats.titleOf(c.lines),named:!!t}:c);
-  renaming=null;chats.save(library);
+  renaming=null;chats.saveManagement(library,prefs.keepChats);
  }
  /** A rename starts with the old name selected, so typing replaces it. */
  function picked(el:HTMLInputElement){el.focus();el.select();}
- function pinChat(id:string){library.chats=library.chats.map(c=>c.id===id?{...c,pinned:!c.pinned}:c);chats.save(library);}
- /** Deletes the conversation from this Mac. What Vestige remembered from it stays in Vestige. */
+ function pinChat(id:string){library.chats=library.chats.map(c=>c.id===id?{...c,pinned:!c.pinned}:c);chats.saveManagement(library,prefs.keepChats);}
+ /** Deletes the conversation from this device. What Vestige remembered from it stays in Vestige. */
  function deleteChat(id:string){
   confirmDelete=null;
   const gone=library.chats.find(c=>c.id===id);
-  if(gone){undoChat={chat:gone,wasCurrent:id===library.current};clearTimeout(undoTimer);undoTimer=setTimeout(()=>undoChat=null,10000);}
+  if(gone){undoChat={chat:gone,wasCurrent:id===library.current,persisted:chats.savedChat<Line>(id)};clearTimeout(undoTimer);undoTimer=setTimeout(()=>undoChat=null,10000);}
   const rest=library.chats.filter(c=>c.id!==id);
   if(id===library.current){
    const next=rest.filter(c=>chats.said(c.lines)).sort((a,b)=>b.updatedAt-a.updatedAt)[0]??chats.blank<Line>();
    library={current:next.id,chats:rest.some(c=>c.id===next.id)?rest:[next,...rest]};
    lines=next.lines;born=lines.length;resetView();
   }else library={...library,chats:rest};
-  chats.save(library);
+  chats.saveManagement(library,prefs.keepChats);
  }
  /** Brings back the chat just deleted, exactly as it was. */
  function restoreChat(){
   if(!undoChat)return;
-  const {chat,wasCurrent}=undoChat;undoChat=null;clearTimeout(undoTimer);
+  const {chat,wasCurrent,persisted}=undoChat;undoChat=null;clearTimeout(undoTimer);
   library={current:wasCurrent?chat.id:library.current,chats:[chat,...library.chats.filter(c=>c.id!==chat.id)]};
   if(wasCurrent){lines=chat.lines;born=lines.length;resetView();}
-  chats.save(library);
+  chats.saveManagement(library,prefs.keepChats,persisted??undefined);
  }
  async function copyChat(c:chats.Chat<Line>){
   try{await navigator.clipboard.writeText(chats.transcript(c,persona.user??'You',persona.companion));copied=c.id;setTimeout(()=>{if(copied===c.id)copied=null;},2000);}catch{/* the words can still be selected by hand */}
  }
- function resetView(){peek=null;draft='';openCame=null;openUsed=null;litRows=[];unlink();}
+ function resetView(){peek=null;draft='';detailsOpen=false;choosing=false;openCame=null;openUsed=null;litRows=[];unlink();}
  /** What came back in earlier conversations, read again from the store. */
  async function rehydrate(){
   const cards=lines.flatMap(l=>l.turn?.came_back??[]).filter(c=>!c.content);
@@ -292,14 +336,19 @@
  }
 
  async function send(){
+  // Unlock WebAudio synchronously inside the Send tap / Enter gesture for Apple iOS Safari!
+  primeRsbAudio();
   const message=draft.trim();
   if(!message||busy)return;
+  if(matchMedia('(max-width:767px)').matches)input?.blur();
+  detailsOpen=false;
   const history:ChatLine[]=[{role:'assistant',text:OPENER},...lines.filter(l=>(l.role==='user'||l.role==='assistant')&&!l.error).map(l=>({role:l.role as 'user'|'assistant',text:l.text}))];
   const quiet=offRecord;
   if(Date.now()-noticedAt>=NOTICE_EVERY){lines=[...lines,{role:'notice',text:AI_NOTICE}];noticedAt=Date.now();}
-  lines=[...lines,{role:'user',text:message,...(quiet?{offRecord:true}:{})}];draft='';busy=true;keep();
+  lines=[...lines,{role:'user',text:message,...(quiet?{offRecord:true}:{})}];draft='';replyDraft='';busy=true;keep();
   // This turn writes to its own line, wherever that line sits when the answer comes back.
   const mine=lines[lines.length-1];
+  pendingUser=mine;reflexCard=null;bornThisTurn=undefined;playedThisTurn.clear();
   await scrollDown();
   const at=lines.indexOf(mine);
   mind.begin();
@@ -317,40 +366,56 @@
    mind.engine?.setThinking(false);
    mine.turn=turn;
    await tick();
-   if(turn.saved){
-    const saved:OwnerMemory={id:turn.saved.id,content:turn.saved.memory,nodeType:'note',tags:turn.saved.tags,createdAt:new Date().toISOString(),retentionStrength:1};
-    cache([saved]);
-    // Vestige saved it: the heart threads the new memory into its place and the orb is born there.
-    mind.engine?.born(asField(saved));
-   }
-   // Whatever Backfill raised plays as one moment: the old orb swells and flies to What came back.
-   for(const c of turn.came_back)emit('cameBack',{memoryId:c.memory_id,triggerId:turn.saved?.id??'',entity:c.shared_entity,before:c.old_score,after:c.new_score,receiptId:c.receipt_id,source:'talk'});
+   playReflex(turn);
    // Proof dots name every memory the reply used; fetch the ones the field has not loaded yet.
    void Promise.all([...new Set([...turn.used,...turn.came_back.map(c=>c.memory_id)])].filter(id=>!memories.has(id)).map(id=>owner.memory(id).then(m=>cache([m])).catch(()=>{})));
-   const delay=still?0:turn.came_back.length?2.6:turn.saved?1.0:0.2;
-   lines=[...lines,{role:'assistant',text:turn.reply,turn,reveal:delay,...(quiet?{offRecord:true}:{})}];
+   // The reply is ready. Let the real memory animation run alongside it.
+   const delay=still?0:0.08;
+   const voiceKey=crypto.randomUUID(),chatId=library.current;
+   lines=[...lines,{role:'assistant',text:turn.reply,turn,voiceKey,...(replyDraft||turn.memoryEngine==='browser-rust-quote-v1'||turn.memoryEngine==='browser-h2sk-v1'?{}:{reveal:delay}),...(quiet?{offRecord:true}:{})}];
    setTimeout(()=>mind.engine?.flare(turn.used),(delay+0.3)*1000);
    status=await owner.status().catch(()=>status);
   }catch(err){
    mind.engine?.setThinking(false);
    mine.error=err instanceof Error?err.message:String(err);
+   mine.errorCode=(err as Coded).code;
+   if(mine.errorCode==='hosted_quota'||mine.errorCode==='hosted_unavailable')draft=message;
    // Free's messages are used: the words wait in the composer for when Pro is on.
    if((err as Coded).code==='free_limit_messages'){draft=message;emit('pro',true);}
    // The age wasn't confirmed: the words wait while the question is answered.
    if((err as Coded).code==='age_unconfirmed'){draft=message;app=app?{...app,adult:false}:app;}
    status=await owner.status().catch(()=>status);
-  }finally{mind.end(savedId);busy=false;keep();void refreshPlan();await scrollDown();}
+  }finally{mind.end(savedId??pendingUser?.turn?.saved?.id);busy=false;replyDraft='';pendingUser=undefined;reflexCard=null;keep();void refreshPlan();await scrollDown();}
  }
 
- function onKey(ev:KeyboardEvent){
+ async function resumeOnDevice(line:Line){
+  if(busy)return;busy=true;
+  try{
+   await(await import('./lib/web/model')).selectModel(true);
+   status=await owner.status();emit('aiChanged',status);draft=line.text;
+   await tick();input?.focus();
+  }catch(e){line.error=e instanceof Error?e.message:String(e);line.errorCode=undefined;lines=[...lines];}
+  finally{busy=false;keep();}
+ }
+
+ function onInput(){
+  mind.engine?.setIdle(false);
   const r=composer?.getBoundingClientRect();
-  if(r)mind.engine?.keystroke(r.top+r.height/2);
-  heat=Math.min(1,heat+0.22);warm();
-  if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();void send();}
+  const top=input?.ownerDocument.defaultView?.visualViewport?.offsetTop??0;
+  if(r)mind.engine?.keystroke(r.top+r.height/2-top);
+ }
+ function onKey(ev:KeyboardEvent){
+  if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();void send();}
  }
  function ask(m:OwnerMemory){draft=askAbout(m);peek=null;void tick().then(()=>input?.focus());}
 
  onMount(()=>{
+  const modelProgress=(event:Event)=>{localProgress=(event as CustomEvent).detail;};
+  window.addEventListener('stara-local-progress',modelProgress);
+  const modelReply=(event:Event)=>{if(busy){replyDraft=(event as CustomEvent<string>).detail;void scrollDown();}};
+  window.addEventListener('stara-local-reply',modelReply);
+  const memoryReady=(event:Event)=>{const data=(event as CustomEvent<{message:string;turn:Turn}>).detail;if(!busy||!pendingUser||data.message!==pendingUser.text)return;pendingUser.turn=data.turn;reflexCard=data.turn;lines=[...lines];playReflex(data.turn);void scrollDown();};
+  window.addEventListener('stara-reflex-result',memoryReady);
   void owner.status().then(s=>status=s).catch(()=>{});
   void refreshPlan();
   void owner.prefs().then(p=>app=p).catch(()=>{});
@@ -362,6 +427,7 @@
   const add=(ev:ChatEvent)=>{lines=[...lines,{role:'event',text:ev.text,event:ev}];keep();void scrollDown();};
   takeEvents().forEach(add);
   const offs=[
+   on('aiChanged',s=>{status=s;}),
    // A new conversation: the thread starts over; everything Vestige remembered stays.
    on('newChat',()=>startChat()),
    // Your chats, from the menu.
@@ -384,18 +450,21 @@
    on('imported',()=>{void refreshPlan();void owner.status().then(s=>status=s).catch(()=>{});}),
   ];
   void scrollDown();
-  return()=>{offs.forEach(off=>off());unlink();cancelAnimationFrame(heatRaf);clearInterval(recheck);};
+  return()=>{window.removeEventListener('stara-local-progress',modelProgress);window.removeEventListener('stara-local-reply',modelReply);window.removeEventListener('stara-reflex-result',memoryReady);offs.forEach(off=>off());unlink();cancelAnimationFrame(heatRaf);clearInterval(recheck);};
  });
 </script>
 
 <main class="talk">
  <header>
+ <details class="chat-details" bind:open={detailsOpen}>
+ <summary><span>{persona.companion}</span><span class="summary-label">Chat details</span><span aria-hidden="true">⌄</span></summary>
+ <div class="details-body">
   <p class="who"><span class="name">{persona.companion}</span><span class="role">your companion</span>
-   {#if plan && !free}<span class="badge">✦ Salience Pro</span>{/if}</p>
+   {#if plan?.tier==='pro'}<span class="badge">✦ Salience Pro</span>{/if}</p>
   {#if status?.connected && status.health}
    <p class="line"><span class="dot live"></span><span><b>{status.health.totalMemories.toLocaleString()}</b> memories in your Vestige</span></p>
    {#if status.ai && answering}
-    <p class="line"><span class="dot live"></span><span>Answering with {answering}</span><button class="textlink" onclick={()=>choosing=true}>change</button></p>
+    <p class="line"><span class="dot live"></span><span>Answering with {answering}</span>{#if !__WEB__}<button class="textlink" onclick={chooseAI}>change</button>{/if}</p>
    {/if}
    {#if status.ai && where}
     <p class="line" class:safe={onMac}><span class="dot" class:live={onMac} class:away={!onMac}></span><span>{privacy}</span></p>
@@ -405,14 +474,18 @@
    {/if}
   {:else if status}
    <p class="line"><span class="dot"></span><span>Your Vestige isn't answering yet</span></p>
-   {#if status.ai && answering}<p class="line"><span class="dot live"></span><span>Answering with {answering}</span><button class="textlink" onclick={()=>choosing=true}>change</button></p>{/if}
+   {#if status.ai && answering}<p class="line"><span class="dot live"></span><span>Answering with {answering}</span>{#if !__WEB__}<button class="textlink" onclick={chooseAI}>change</button>{/if}</p>{/if}
   {/if}
  <p class="line chatline"><span class="dot" class:live={chats.said(lines)}></span><span>{showChats?'Your chats':current&&chats.said(lines)?current.title:'A new conversation'}</span>
   <button class="textlink" aria-expanded={showChats} onclick={()=>showChats=!showChats}>{showChats?'back to the chat':`all chats${library.chats.filter(c=>chats.said(c.lines)).length?` (${library.chats.filter(c=>chats.said(c.lines)).length})`:''}`}</button>
   <button class="textlink" onclick={startChat}>new chat</button></p>
+ <p class="line">{lines.filter(l=>l.role==='user').length} messages in this chat</p>
+
+ </div>
+ </details>
  </header>
 
- {#if status && (!status.ai || choosing)}
+ {#if !__WEB__ && status && (!status.ai || choosing)}
   <aside class="choose" aria-label="Choose your AI">
    <p class="chooselead"><b>Choose the AI you talk to.</b> Any AI works: Vestige remembers for it the same way.</p>
    <AiChooser onReady={ready} done={!!status.ai}/>
@@ -420,12 +493,12 @@
  {/if}
 
  {#if showChats}
-  <!-- Your chats: every conversation kept on this Mac, newest first, as words on threads of light. -->
+  <!-- Your chats: every conversation kept on this device, newest first, as words on threads of light. -->
   <section class="chats" aria-label="Your chats">
    <label class="sr" for="chat-search">Search your chats</label>
    <input id="chat-search" class="chatsearch" type="search" bind:value={chatQuery} placeholder="Search your chats" autocomplete="off"/>
-   {#if undoChat}<p class="chathint undo" role="status">“{undoChat.chat.title}” was deleted from this Mac. <button class="textlink" onclick={restoreChat}>undo</button></p>{/if}
-   {#if !prefs.keepChats}<p class="chathint">Keeping chats is off in Settings: new conversations aren’t saved on this Mac.</p>{/if}
+   {#if undoChat}<p class="chathint undo" role="status">“{undoChat.chat.title}” was deleted from this device. <button class="textlink" onclick={restoreChat}>undo</button></p>{/if}
+   {#if !prefs.keepChats}<p class="chathint">Keeping chats is off in Settings: new conversations aren’t saved on this device.</p>{/if}
    {#each listed as g (g.label)}
     <p class="chatgroup">{g.label}</p>
     <ol class="chatlist">
@@ -440,7 +513,7 @@
         <button class="chatopen" onclick={()=>openChat(c.id,chatQuery)}><span class="ctitle">{#if c.pinned}<span class="pin" aria-label="Pinned">✦ </span>{/if}{c.title}</span>
          <span class="cmeta">{ago(new Date(c.updatedAt).toISOString())} · {saidCount(c)} {saidCount(c)===1?'message':'messages'}{c.id===library.current?' · open now':''}</span></button>
         {#if confirmDelete===c.id}
-         <p class="cacts warn">Delete this chat from this Mac? What {persona.companion} remembered stays in Vestige.
+         <p class="cacts warn">Delete this chat from this device? What {persona.companion} remembered stays in Vestige.
           <button class="textlink warn" onclick={()=>deleteChat(c.id)}>delete it</button><button class="textlink" onclick={()=>confirmDelete=null}>keep it</button></p>
         {:else}
          <p class="cacts">
@@ -492,7 +565,7 @@
      {:else if t?.held}
       <!-- Free can't keep it now (moments or memories used): it waits, whole, for Pro. -->
       <div class="chips"><button class="chip held" onclick={()=>emit('pro',true)} title={t.held.memory}>{line.cameHome?'✦ came home with Pro':t.held.limit==='memories'?'✦ kept for Pro · Free holds 25 memories':'✦ waiting for Pro · could bring something back'}</button></div>
-     {:else if t?.save_skipped==='health_off'}
+     {:else if t?.save_skipped==='health_off'||t?.save_skipped==='health_consent'}
       <div class="chips"><span class="chip">not saved · health details are off{app?.health===null?' until you choose':''}</span></div>
      {:else if t?.save_skipped}
       <div class="chips"><button class="chip" onclick={()=>emit('pro',true)}>not saved · Free holds 25 memories</button></div>
@@ -519,6 +592,7 @@
      <span class="avatar" aria-hidden="true"></span>
      <div class="said">
       <p class:found={!!found&&line.text.toLowerCase().includes(found)}>{#if line.reveal!=null && !still}{#each words(line.text) as w}<span class="w" style:--d={`${(line.reveal??0)+w.d}s`}>{w.w}</span>{/each}{:else}{plain(line.text)}{/if}</p>
+
       {#if line.turn?.crisis}
        <div class="help" role="note" aria-label="Where to reach a person now">
         <p class="hlead">{line.turn.crisis==='someone-else'?'You can reach people who help with this, for them and for you, any time, free and confidential:':'You don’t have to carry this alone. You can talk to someone now, any time, free and confidential:'}</p>
@@ -535,15 +609,19 @@
         style:--d={`${Math.max(0,(line.reveal??0)+0.4)}s`}
         onpointerenter={(ev)=>linkTo(cb[0].memory_id,ev.currentTarget,'gold')} onpointerleave={unlink}
         onclick={()=>openCame=openCame===i?null:i}>
-        <span class="spark" aria-hidden="true">✦</span>{cb.length} {cb.length===1?'memory':'memories'} came back
+        <span class="spark" aria-hidden="true">✦</span>{#if ['browser-rust-quote-v1','browser-h2sk-v1'].includes(line.turn.memoryEngine??'')&&cb.length===1&&cb[0].shared_entity}{pretty(cb[0].shared_entity).toUpperCase()} CAME BACK{:else}{cb.length} {cb.length===1?'memory':'memories'} came back{/if}
        </button>
+       {#if ['browser-rust-quote-v1','browser-h2sk-v1'].includes(line.turn.memoryEngine??'')&&cb.length===1&&cb[0].receipt_id}
+        <button class="textlink quick-undo" aria-label={`Undo recall for ${pretty(cb[0].shared_entity)||'this memory'}`} disabled={undone.includes(cb[0].receipt_id)} onclick={()=>void undoCame(cb[0].receipt_id!)}>{undone.includes(cb[0].receipt_id)?'Undone ✓':'Undo'}</button>
+        <code class="quick-receipt">{cb[0].receipt_id}</code>
+       {/if}
        {#if openCame===i}
         <ol class="stars goldline">
          {#each cb as c (c.memory_id)}
           <li class="lit gold" data-came={c.memory_id} data-receipt={c.receipt_id} onpointerenter={(ev)=>linkTo(c.memory_id,ev.currentTarget,'gold')} onpointerleave={unlink}>
            <span class="udot" style:--c="#ffd58a" aria-hidden="true"></span>
-           <p class="cl-who">{c.shared_entity?pretty(c.shared_entity):'Stara noticed'} · <span>{score(c.old_score)}</span> → <b>{score(c.new_score)}</b> days</p>
-           <p class="cl-old">{c.content?voice(c.content,persona.user):c.memory_id}</p>
+           <p class="cl-who">{c.shared_entity?pretty(c.shared_entity):'Stara noticed'} · <span>{score(c.old_score)}</span> → <b>{score(c.new_score)}</b> {__WEB__?'importance':'days'}</p>
+           <p class="cl-old">{c.content?voice(c.content,persona.user,isImported(memories.get(c.memory_id))):c.memory_id}</p>
            {#if c.why}
             <p class="cl-why">{c.why}</p>
             {#if c.path&&c.path.length===1&&c.path[0].startsWith('applies:')}<p class="cl-why">Stara filed it for this kind of moment when it was saved.</p>
@@ -574,7 +652,7 @@
          {@const m=memories.get(id)}
          {@const gold=turnCame.some(c=>c.memory_id===id)}
          <button class="pdot" class:gold style:--c={kindColor(m?.nodeType??'note')} style:--k={`${(line.reveal??0)+0.3+k*0.14}s`}
-          aria-label={`Memory behind this reply: ${m?voice(m.content,persona.user):id}`} title={m?voice(m.content,persona.user):'Open the memories behind this reply'}
+          aria-label={`Memory behind this reply: ${m?memoryVoice(m,persona.user):id}`} title={m?memoryVoice(m,persona.user):'Open the memories behind this reply'}
           onpointerenter={(ev)=>linkTo(id,ev.currentTarget,gold?'gold':'violet')} onpointerleave={unlink}
           onclick={()=>void showUsed(i,used,id)}></button>
         {/each}
@@ -616,7 +694,7 @@
       <ol class="stars goldline">
        <li class="lit gold">
         <span class="udot" style:--c="#ffd58a" aria-hidden="true"></span>
-        <p class="cl-who">Maya · <span>2.40</span> → <b>3.60</b> days</p>
+        <p class="cl-who">Maya · <span>{__WEB__?'1.00':'2.40'}</span> → <b>{__WEB__?'1.50':'3.60'}</b> {__WEB__?'importance':'days'}</p>
         <p class="cl-old">Dinner with Maya at Bangkok Garden. She felt off afterwards.</p>
         <p class="cl-why">It came back because both memories name Maya. A shared name, not proof that one caused the other.</p>
         <p class="cl-why">A real one carries its receipt, with an Undo.</p>
@@ -626,14 +704,17 @@
     </article>
    </div>
   {/if}
-  {#if busy}<article class="assistant thinking"><span class="avatar pulse" aria-hidden="true"></span><p>Remembering…</p></article>{/if}
+  {#if busy&&reflexCard?.came_back.length}<aside class="reflex-card" aria-label="Memory arrived" aria-live="polite">
+   {#each reflexCard.came_back as c}<strong>✦ {pretty(c.shared_entity).toUpperCase()||'A MEMORY'} CAME BACK</strong>{#if c.receipt_id}<button class="textlink" disabled={undone.includes(c.receipt_id)} onclick={()=>void undoCame(c.receipt_id!)}>{undone.includes(c.receipt_id)?'Undone ✓':'Undo'}</button> <code>{c.receipt_id}</code>{/if}{/each}
+  </aside>{/if}
+  {#if busy}<article class="assistant" class:thinking={!replyDraft}><span class="avatar pulse" aria-hidden="true"></span><p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Downloading ${localProgress.modelLabel??'your model'} · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening ${localProgress.modelLabel??'your model'}…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}</p></article>{/if}
  </section>
  {/if}
 
  {#if peek}
   <div class="peek" class:pinned={peek.pinned} role="status">
    <span class="pdot" style:--c={kindColor(peek.memory.nodeType)} aria-hidden="true"></span>
-   <span class="ptext">{voice(peek.memory.content,persona.user)}</span>
+   <span class="ptext">{memoryVoice(peek.memory,persona.user)}</span>
    <span class="when">{agoOf(peek.memory)}</span>
    <span class="acts">
     <button class="textlink" onclick={()=>{if(peek)ask(peek.memory);}}>ask about it ↵</button>
@@ -657,7 +738,7 @@
   </div>
  {:else if healthAsked}
   <div class="offrecord ask" role="group" aria-label="Health details">
-   <span aria-hidden="true">✦</span> Can {persona.companion} remember health details, like allergies, medicines, conditions or a pregnancy, for you and the people you care about? They stay in your Vestige on this Mac, and they’re how {persona.companion} can warn you later.
+   <span aria-hidden="true">✦</span> Can {persona.companion} remember health details, like allergies, medicines, conditions or a pregnancy, for you and the people you care about? They stay in your Vestige on this device, and they’re how {persona.companion} can warn you later.
    <button class="textlink" onclick={()=>void choose({health:true})}>Yes, remember them</button>
    <button class="textlink" onclick={()=>void choose({health:false})}>No, leave them out</button>
   </div>
@@ -670,16 +751,24 @@
   <p class="offrecord" role="status"><span aria-hidden="true">◌</span> Off the record: nothing you say now is saved, so nothing can come back from it.
    <button class="textlink" onclick={()=>{offRecord=false;emit('offRecord',false);}}>remember again</button></p>
  {/if}
- <form class="composer" class:warm={heat>0.16} class:quiet={offRecord} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
-  <textarea bind:this={input} bind:value={draft} onkeydown={onKey} rows="2" placeholder="Say anything. Vestige remembers what matters." aria-label="Message"
-   onfocus={()=>{focused=true;mind.engine?.setTyping(true);heat=Math.max(heat,0.14);warm();}}
-   onblur={()=>{focused=false;mind.engine?.setTyping(false);warm();}}></textarea>
+ {#if whisper.length}<aside class="whisper" aria-label="Memory preview" aria-live="polite">
+  {#each whisper as memory (memory.id)}<button type="button" class="whisper-memory" data-memory-id={memory.id} onclick={()=>void owner.memory(memory.id).then(m=>peek={memory:m,pinned:true})}><span>✦ {memory.entity.includes(':')?memory.entity.slice(memory.entity.indexOf(':')+1).toUpperCase():'A MEMORY'} CAME BACK <small>{memory.rsbTrigger?`${memory.rsbTrigger}${memory.stabilityAfter&&memory.stabilityBefore&&memory.stabilityAfter>memory.stabilityBefore?` · S ${memory.stabilityBefore.toFixed(1)}→${memory.stabilityAfter.toFixed(1)}`:''}${memory.superseded?' · curated':''}`:'preview'}</small></span><q>{memory.content.slice(0,160)}</q>{#if memory.reason}<small class="whisper-reason">{memory.reason}</small>{/if}</button>{/each}
+  <button type="button" class="whisper-close" aria-label="Dismiss memory preview" onclick={()=>{dismissedDraft=draft.trim();whisper=[];}}>×</button>
+ </aside>{/if}
+ <form class="composer" class:quiet={offRecord} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
+  <textarea data-stara-compose bind:this={input} bind:value={draft} onkeydown={onKey} oninput={onInput} rows="2" placeholder={`Talk to ${persona.companion}…`} aria-label="Message"
+   onfocus={()=>{focused=true;detailsOpen=false;mind.engine?.setTyping(true);}}
+   onblur={()=>{focused=false;mind.engine?.setTyping(false);}}></textarea>
   <button type="submit" disabled={busy||!draft.trim()||outOfMessages||ageAsked}>Send <span aria-hidden="true">↵</span></button>
  </form>
- <p class="helpline">Need to talk to someone now? Call or text 988 in the US · <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>helplines everywhere</button></p>
+ <button class="leave-compose" aria-label="Return to conversation" onclick={()=>input.blur()}>Back to chat</button>
+  {#if showSupport}<p class="helpline">Need to talk to someone now? Call or text 988 in the US · <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>helplines everywhere</button></p>{/if}
 </main>
 
 <style>
+ .quick-undo{margin-left:12px;color:#ffdda8}.quick-receipt{display:block;color:#bda581;font-size:9px;letter-spacing:.03em;overflow-wrap:anywhere;margin:2px 0 5px}
+ .whisper{flex:none;position:relative;z-index:4;margin:6px 0 8px;padding:10px 30px 10px 12px;border:1px solid #e9b76f66;border-radius:15px;background:linear-gradient(120deg,#23112bf5,#332017eb);box-shadow:0 0 22px #dc9b4426;max-height:116px;overflow:auto}
+ .whisper-memory{all:unset;display:block;cursor:pointer;width:100%;color:#f5e2c1}.whisper-memory span{display:block;font-size:10px;letter-spacing:.08em;color:#ffdaa0}.whisper-memory small{color:#c0a8cc;margin-left:6px;font-size:10px}.whisper-memory q{display:block;font-size:12px;line-height:1.4;margin-top:4px}.whisper-memory .whisper-reason{display:block;margin:3px 0 0;color:#b89fd4;font-size:10.5px;line-height:1.3}.whisper-close{all:unset;position:absolute;right:10px;top:6px;cursor:pointer;color:#e4caee;font-size:20px}.whisper-memory:focus-visible,.whisper-close:focus-visible{outline:2px solid #eac18f;outline-offset:3px}
  /* Talk has no boxes. Words float on the field's glass; light is the only structure: a glowing
     line beside what you said, a thread of stars for the memories behind a reply, a line of light
     to write on. Actions are words. */
@@ -689,6 +778,13 @@
 
  /* Who you're talking to, then plain sentences, each lit by its own small light. */
  header{margin:0 0 6px;padding-bottom:14px;position:relative}
+ .chat-details summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;font-size:16px;font-weight:600;color:#e8defa;padding:4px 0}
+ .chat-details summary::-webkit-details-marker{display:none}
+ .summary-label{margin-left:auto;font-size:12px;color:#a296bf;font-weight:400}
+ .chat-details{position:relative}
+ .details-body{position:absolute;top:100%;left:-12px;right:-12px;z-index:22;padding:16px 14px;max-height:min(60vh,400px);overflow:auto;overscroll-behavior:contain;background:#100b20f5;backdrop-filter:blur(18px);border:1px solid #b48cff33;border-radius:12px;box-shadow:0 15px 50px #0008}
+ .leave-compose{display:none}
+ .model-progress{font-size:12px;color:#c4b1e6;margin:6px 0}
  header::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,#b48cff55,#b48cff14 60%,transparent)}
  .who{display:flex;align-items:baseline;gap:12px;margin:0 0 8px}
  .name{font-size:22px;font-weight:600;letter-spacing:-.01em;color:#f4efff;text-shadow:0 0 24px #b48cff66}
@@ -762,6 +858,8 @@
  .pulse{animation:pulse 1.05s ease-in-out infinite}
  @keyframes pulse{8%{transform:scale(1.16);box-shadow:0 0 30px #b48cff}22%{transform:scale(1.04)}30%{transform:scale(1.12)}}
  .thinking p{color:#9d98b8}
+ .reflex-card{margin:12px 0 18px 36px;padding:10px 14px;border-left:2px solid #eab958;background:linear-gradient(110deg,#4a321a70,#17112350);border-radius:0 12px 12px 0;color:#ffdfa2;font:13px/1.5 ui-sans-serif,system-ui;box-shadow:0 0 28px #d6a45213}
+ .reflex-card strong{font-size:11px;letter-spacing:.13em}.reflex-card code{font-size:10px;color:#d7ba83;overflow-wrap:anywhere}
  .w{animation:word .7s ease-out both;animation-delay:var(--d)}
  @keyframes word{0%{opacity:0;filter:blur(3px);text-shadow:0 0 18px #c9b0ff}45%{opacity:1;filter:none;color:#f6efff;text-shadow:0 0 14px #b48cffbb}100%{color:#efecfa;text-shadow:0 0 0 #b48cff00}}
  .said{display:grid;gap:8px}
@@ -869,17 +967,18 @@
  .offrecord.limit>span{color:#ffd98a;text-shadow:0 0 10px #ffc95a}
 
  /* Where you write: a line of light that warms as you type, a sheen running along it. */
- .composer{position:relative;display:grid;grid-template-columns:1fr auto;align-items:end;gap:14px;padding:8px 0 10px}
+ .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 12px;flex-shrink:0;min-width:0;border:1px solid #b48cff55;border-radius:16px;background:#100b20f5;box-shadow:0 8px 28px #0005;isolation:isolate}
+ .composer:focus-within{border-color:#cbb0ff;box-shadow:0 0 0 2px #b48cff22,0 0 24px #9b6bff33}
  .composer::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;
   background:linear-gradient(90deg,transparent,color-mix(in srgb,#5a4f86,#e6dbff calc(var(--heat,0) * 100%)) 18%,color-mix(in srgb,#5a4f86,#e6dbff calc(var(--heat,0) * 100%)) 82%,transparent);
   box-shadow:0 0 calc(4px + var(--heat,0) * 18px) color-mix(in srgb,transparent,#b48cff calc(30% + var(--heat,0) * 60%))}
  .composer::before{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;pointer-events:none;background:linear-gradient(110deg,#b48cff00 25%,#ffffff 48%,#ffd58a 52%,#b48cff00 75%) 0 0/250% 100%;opacity:0;transition:opacity .3s;z-index:1}
- .composer.warm::before{opacity:calc(var(--heat,0) * 1.3);animation:sheen 1.6s linear infinite}
+ .composer.warm::before{opacity:0}
  .composer.quiet::after{background:repeating-linear-gradient(90deg,#5a4f86 0 6px,transparent 6px 12px);box-shadow:none}
  @keyframes sheen{to{background-position:-250% 0}}
- textarea{all:unset;box-sizing:border-box;padding:6px 2px;font-size:15.5px;line-height:1.5;color:#efecfa;min-height:46px;max-height:160px;overflow:auto;white-space:pre-wrap}
- textarea::placeholder{color:#6f6a8a}
- .composer button{all:unset;cursor:pointer;padding:6px 2px;font:600 13.5px ui-sans-serif,system-ui;color:color-mix(in srgb,#b8a8e6,#ffffff calc(var(--heat,0) * 100%));text-shadow:0 0 calc(var(--heat,0) * 16px) #b48cff;transition:color .2s}
+ textarea{all:unset;display:block;box-sizing:border-box;width:100%;min-width:0;padding:4px 2px;font-size:16px;line-height:1.5;color:#fff;-webkit-text-fill-color:#fff;caret-color:#edddff;min-height:48px;max-height:160px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap}
+ textarea::placeholder{color:#c5b9df;-webkit-text-fill-color:#c5b9df;opacity:1}
+ .composer button{all:unset;cursor:pointer;min-height:44px;padding:0 4px;font:600 13.5px ui-sans-serif,system-ui;color:color-mix(in srgb,#d9c9fa,#ffffff calc(var(--heat,0) * 100%));text-shadow:0 0 calc(var(--heat,0) * 16px) #b48cff;transition:color .2s}
  .composer button:hover:not(:disabled){color:#fff;text-shadow:0 0 14px #b48cff}
  .composer button:disabled{opacity:.4;cursor:default}
 
@@ -889,5 +988,24 @@
  .exlabel{margin:0;font:600 10px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:#ffd58a;text-shadow:0 0 10px #ffb04a88}
  .example .cameback{cursor:default}
  .user.old .text::after,.reply.old,.reply.old .pdot{animation:none}
+ @media(max-width:767px){
+  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:calc(var(--sky-h,38svh) + 12px) 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent var(--sky-h,38svh),#05040b99 calc(var(--sky-h,38svh) + 90px),#05040bce);box-shadow:none}
+  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent var(--sky-h,38svh),#05040b99 calc(var(--sky-h,38svh) + 90px),#05040bce)}
+  .thread,.chats{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .composer{flex-shrink:0}
+  .choose{position:fixed;top:calc(var(--view-top,0px) + 64px);left:12px;right:12px;z-index:24;max-height:calc(var(--view-h,100dvh) - 88px);box-sizing:border-box;padding:18px;overflow:auto;background:#100b20f5;border:1px solid #b48cff33;border-radius:14px;box-shadow:0 20px 70px #000a}
+  :global(html.composing) .talk > :not(.composer):not(.leave-compose):not(.whisper){display:none}
+  :global(html.composing) .talk .whisper{max-height:86px;margin:0 0 3px}
+  :global(html.keyboard-open) .talk{padding:calc(var(--sky-h,38svh) + 4px) 16px 8px}
+  :global(html.keyboard-open) header{margin:0;padding-bottom:4px}
+  :global(html.keyboard-open) header .who,:global(html.keyboard-open) header .line:not(.chatline){display:none}
+  :global(html.keyboard-open) .thread{padding:6px 2px 10px;gap:12px}
+  :global(html.keyboard-open) textarea{min-height:48px;max-height:64px}
+  :global(html.keyboard-open) .helpline{display:none}
+  :global(html.composing) .talk{background:transparent!important;box-shadow:none;justify-content:flex-end;gap:4px;padding:8px 14px 6px}
+  :global(html.composing) .talk .composer{flex:0 0 auto;padding:8px 10px;margin:0}
+  :global(html.composing) .talk .leave-compose{all:unset;box-sizing:border-box;cursor:pointer;display:block;align-self:center;min-height:28px;font-size:12px;line-height:20px;color:#edddff;padding:4px 12px;background:#100b20e8;border-radius:12px}
+  textarea,input{font-size:16px}
+ }
  @media (prefers-reduced-motion:reduce){.pulse,.reply,.w,.pdot,.user .text::after,.composer.warm::before,.cameback.fresh,.stars{animation:none}}
 </style>

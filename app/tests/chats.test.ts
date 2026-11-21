@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blank, grouped, load, prune, save, search, titleOf, transcript, type Library } from '../src/lib/chats';
+import { blank, grouped, load, prune, save, saveManagement, savedChat, search, titleOf, transcript, type Library } from '../src/lib/chats';
 
 type L = { role: string; text: string };
 
@@ -16,6 +16,36 @@ function memoryStorage(seed: Record<string, string> = {}): Storage {
 }
 
 describe('chat history', () => {
+  it('can rename and pin old chats while saving is off without persisting new words or a new chat',()=>{
+    const storage=memoryStorage(),old={...blank<L>(1),lines:[{role:'user',text:'Already saved.'}]};
+    save({current:old.id,chats:[old]},storage);
+    const continued={...old,title:'Renamed',named:true,pinned:true,lines:[...old.lines,{role:'user',text:'Never save this continuation.'}]};
+    const unsaved={...blank<L>(2),lines:[{role:'user',text:'Never save this new chat.'}]};
+    saveManagement({current:unsaved.id,chats:[unsaved,continued]},false,undefined,storage);
+    const reopened=load<L>(storage);
+    expect(reopened.chats).toHaveLength(1);expect(reopened.chats[0]).toMatchObject({title:'Renamed',pinned:true});
+    expect(reopened.chats[0].lines).toEqual(old.lines);
+    expect(JSON.stringify(reopened)).not.toContain('Never save');
+  });
+  it('deletes and restores only the previously saved snapshot when saving is off',()=>{
+    const storage=memoryStorage(),old={...blank<L>(1),lines:[{role:'user',text:'Already saved.'}]};
+    save({current:old.id,chats:[old]},storage);
+    const snapshot=savedChat<L>(old.id,storage)!;
+    const unsaved={...blank<L>(2),lines:[{role:'user',text:'Unsaved.'}]};
+    saveManagement({current:unsaved.id,chats:[unsaved]},false,undefined,storage);
+    expect(savedChat(old.id,storage)).toBeNull();
+    const continued={...old,lines:[...old.lines,{role:'user',text:'Never save this continuation.'}]};
+    saveManagement({current:old.id,chats:[continued,unsaved]},false,snapshot,storage);
+    expect(load<L>(storage).chats).toHaveLength(1);
+    expect(load<L>(storage).chats[0].lines).toEqual(old.lines);
+  });
+  it('does not leak the first unsaved message through an automatic chat title',()=>{
+    const storage=memoryStorage(),old=blank<L>(1);
+    save({current:old.id,chats:[old]},storage);
+    const continued={...old,title:'Private unsaved message',pinned:true,lines:[{role:'user',text:'Private unsaved message'}]};
+    saveManagement({current:old.id,chats:[continued]},false,undefined,storage);
+    expect(load<L>(storage).chats[0]).toMatchObject({title:'New chat',lines:[],pinned:true});
+  });
   it('moves the old single thread in as the first chat, titled by what you said', () => {
     const old = [{ role: 'user', text: 'Diego just found out he has asthma' }, { role: 'assistant', text: 'I am sorry to hear that.' }];
     const lib = load<L>(memoryStorage({ 'vestige.talk.v1': JSON.stringify(old) }), 1000);

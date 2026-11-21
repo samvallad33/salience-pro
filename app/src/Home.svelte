@@ -7,6 +7,7 @@
  import {fade} from 'svelte/transition';
  import Talk from './Talk.svelte';
  import Live from './Live.svelte';
+ import Connections from './Connections.svelte';
  import Menu from './Menu.svelte';
  import Onboarding from './Onboarding.svelte';
  import Import from './Import.svelte';
@@ -14,15 +15,18 @@
  import Orientation from './Orientation.svelte';
  import Settings from './Settings.svelte';
  import {persona,savePersona} from './lib/persona.svelte';
+ import {motion} from './lib/motion.svelte';
  import {voice} from './lib/voice';
  import {owner,type OwnerMemory} from './lib/desktop/runtime';
  import {changes,score,isHandle,type Change} from './lib/rsb';
  import {machine} from './lib/universe';
  import {MindEngine} from './lib/mind/engine';
- import {fly} from './lib/mind/flight';
+ import {followViewport} from './lib/mind/viewport';
+ import {fly,burst,rsbSwarm} from './lib/mind/flight';
+ import {selectRsbScene,rsbImportanceOf,playRsbSceneAudio,primeRsbAudio,RSB_SCENE_META,RSB_MODES,RSB_TIMING,type RsbSceneMode} from './lib/mind/rsb-director';
  import {mind,asField,panelLeft,NARROW,on,emit,cache,memories,seedSeen,pruneSeen,isSeen,markSeen,tabAnchor,isTalkSave,type CameBackMoment} from './lib/mind/bus';
 
- type Room={tab:'talk'|'came';receiptId?:string;memoryId?:string};
+ type Room={tab:'talk'|'came'|'connections';receiptId?:string;memoryId?:string};
  // First open (or ?onboard=1): meet Vestige and the companion before Talk.
  if(new URLSearchParams(location.search).get('onboard')==='1')savePersona({onboarded:false,oriented:false});
  const welcome=$derived(!persona.onboarded);
@@ -35,7 +39,7 @@
  let ignite=$state(0);
  // Off the record: Talk saves nothing until the person turns remembering back on.
  let offRecord=$state(false);
- // Whether this Mac's Vestige answers, read from the owner every few seconds: the ribbon's status light.
+ // Whether this device's Vestige answers, read from the owner every few seconds: the ribbon's status light.
  let linked=$state<boolean|null>(null);
  $effect(()=>{
   let alive=true;let timer:ReturnType<typeof setTimeout>;
@@ -51,7 +55,15 @@
  let settings=$state(false);
  // The small gold words of a moment ("✦ Tessa came back"), sitting on the orb until its light flies.
  let tag=$state<{key:number;m:CameBackMoment;text:string;x:number;y:number}|null>(null);
- const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let rsbCinema=$state<{key:number;memoryId:string;entity:string;quote:string;rsbType:string;mode:RsbSceneMode;sceneLabel:string;glowHex:string;borderHex:string;oldScore:number;newScore:number;receiptId:string}|null>(null);
+ // 5-second center-stage RSB takeover: small glowing card at TOP, Heart dead-center, orbs flying everywhere.
+ let rsbTakeover=$state(false);
+ let skipRsb=$state<(()=>void)|null>(null);
+ // Smart 45s cooldown: first RSB ignition (and high-surge / preview) gets full 5.0s IMAX takeover;
+ // subsequent rapid ignitions within 45s run a snappy 1.8s top-card + heart pulse so chat is never held hostage.
+ let lastFullRsbAt=0;
+ const still=$derived(motion.reduced);
+ $effect(()=>{const reduced=still;document.documentElement.classList.toggle('reduced-motion',reduced);mind.engine?.setReduced(reduced);});
  const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  const keyOf=(c:{receiptId:string|null;memoryId:string;triggerId:string})=>c.receiptId??`${c.memoryId}:${c.triggerId}`;
  const pretty=(tag:string)=>tag.includes(':')?tag.slice(tag.indexOf(':')+1):tag;
@@ -59,12 +71,14 @@
  const came=(tag:string)=>isHandle(tag)?'A memory':pretty(tag);
 
  function goto(next:Room){
+  const active=document.activeElement;
+  if(active instanceof HTMLElement&&active.matches('textarea,input,[contenteditable="true"]'))active.blur();
   room=next;
   if(next.tab==='came'&&unseen.length){markSeen(unseen);unseen=[];}
  }
  // One universe: changing room moves the camera, the sky never goes away.
  // (The room is read first: an optional call skips its argument while the engine is still loading.)
- $effect(()=>{const r=room.tab==='talk'?'talk':'universe';mind.engine?.setRoom(r);});
+ $effect(()=>{const r=room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe';mind.engine?.setRoom(r);});
 
  function boostsOf(rows:Change[]){
   const b=new Map<string,number>();
@@ -86,6 +100,7 @@
   emit('event',{kind:'raised',text,memoryId:ids[0],receiptId:cs[0].receiptId??undefined});
  }
  function dock(m:CameBackMoment){
+  if(memories.get(m.memoryId)?.importInvalidated||memories.get(m.triggerId)?.importInvalidated)return;
   const k=keyOf(m);
   if(room.tab==='came'){markSeen([k]);emit('arrival',m);return;}
   if(!unseen.includes(k))unseen=[...unseen,k];
@@ -93,13 +108,14 @@
  }
  async function play(m:CameBackMoment){
   const [old,trigger]=await Promise.all([m.old??lookup(m.memoryId),m.trigger??lookup(m.triggerId)]);
+  if(old?.importInvalidated||trigger?.importInvalidated||memories.get(m.memoryId)?.importInvalidated||memories.get(m.triggerId)?.importInvalidated)return;
   const e=mind.engine;
   if(old)e?.place(asField(old));
   const key=Date.now();
   const talk=room.tab==='talk';
   // No field to play in (no WebGPU, hidden window, reduced motion, a narrow Talk): no swell and
   // no flight; the light settles in gold and the moment still reaches the tab or the overview.
-  if(!e||document.hidden||still||(narrow&&talk)){
+  if(!e||document.hidden||still){
    if(trigger&&m.source==='other')e?.place(asField(trigger));
    e?.settle(m.memoryId);
    // Moment words belong on the sky beside the chat, never over Talk's header (Sam, 2026-10-24).
@@ -109,6 +125,7 @@
    return;
   }
   if(m.source==='other'&&trigger){e.comet(asField(trigger));await wait(1100);}
+  if(memories.get(m.memoryId)?.importInvalidated||memories.get(m.triggerId)?.importInvalidated)return;
   e.swell(m.memoryId,m.entity);
   await wait(700);
   // In the overview the words are already on the page: the light goes to its hero orb instead.
@@ -123,18 +140,96 @@
    return;
   }
   const words=`✦ ${came(m.entity)} came back`;
-  const spot=e.where(m.memoryId);
-  if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-30};
-  // Talk's own card for this exact receipt, when it shows one, is joined to the orb in gold.
-  setTimeout(()=>{
-   const el=m.source==='talk'&&m.receiptId?document.querySelector(`.talk [data-receipt="${m.receiptId}"]`)?.getBoundingClientRect():null;
-   if(el)e.thread({id:m.memoryId},[panelLeft(),el.top+el.height/2],'gold',0.95,0.6);
-  },400);
-  await wait(1900);
+  const quoteText=old?.content||"";
+  const linkedCount=[...memories.values()].filter(x=>x.tags?.includes(m.entity)).length;
+  const mode=selectRsbScene({
+   explicitMode:m.previewMode,
+   tags:old?.tags,
+   nodeType:old?.nodeType,
+   createdAt:old?.createdAt,
+   hasConstraint:m.h2sk?.hasConstraint,
+   hasConflict:m.h2sk?.hasConflict,
+   linkedCount,
+   hops:m.h2sk?.hops,
+   retrievabilityJump:m.h2sk?.retrievabilityJump??(typeof old?.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined),
+   surprisal:m.h2sk?.surprisal,
+   before:m.before,
+   after:m.after,
+  });
+  const meta=RSB_SCENE_META[mode];
+  const importance=rsbImportanceOf(m.before,m.after);
+  const rsbType=old?.tags?.find(t=>t.startsWith("rsb:")&&!t.startsWith("rsb:mode="))?.slice(4)||meta.label;
+  const nowMs=Date.now();
+  const isHighSurge=Boolean(m.before&&m.after&&m.before>0&&m.after/m.before>=1.5);
+  const fullTakeover=Boolean(m.previewMode)||lastFullRsbAt===0||(nowMs-lastFullRsbAt>=RSB_TIMING.cooldownMs)||(isHighSurge&&mode==='alert');
+
+  rsbCinema={
+   key,memoryId:m.memoryId,entity:came(m.entity),quote:quoteText,rsbType,mode,
+   sceneLabel:meta.label,glowHex:meta.glowHex,borderHex:meta.borderHex,
+   oldScore:m.before??1,newScore:m.after??1.5,receiptId:m.receiptId||"",
+  };
+
+  if(!fullTakeover){
+   // Smart cooldown active (<45s): snappy 1.8s glowing top-card + Heart pulse without blocking Talk!
+   e.thread('heart',{id:m.memoryId},'gold',1.7,0.5);
+   const spot=e.where(m.memoryId);
+   if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
+   await wait(RSB_TIMING.quickMs);
+   const from=e.release(m.memoryId);
+   if(tag?.key===key)tag=null;
+   if(rsbCinema?.key===key)rsbCinema=null;
+   if(from)await fly({from,to:()=>tabAnchor(),tone:'gold',duration:900,impact:'big',label:words,
+    via:(f,t)=>[{x:f.x,y:Math.max(4,t.y-32)},{x:t.x-70,y:Math.max(4,t.y-32)}]});
+   dock(m);
+   return;
+  }
+
+  if(!m.previewMode)lastFullRsbAt=nowMs;
+  // ── 5-SECOND CENTER-STAGE RSB SCENE (TOP GLOWING CARD + HEART DEAD-CENTER + FLYING ORBS) ──
+  rsbTakeover=true;
+  e.startRsbScene({mode,importance,durationSec:RSB_TIMING.totalSec});
+  const stopAudio=playRsbSceneAudio(mode);
+  const stopSwarm=rsbSwarm(()=>e.heart(),mode,3650);
+  const sceneTimers:ReturnType<typeof setTimeout>[]=[];
+  let skipped=false;
+  const finishWait=new Promise<void>(resolve=>{
+   skipRsb=()=>{skipped=true;resolve();};
+   sceneTimers.push(setTimeout(resolve,Math.round(RSB_TIMING.cardHoldEnd*1000)));
+  });
+  // DETONATION right at 1.35s (after the 300ms dead-air freeze): Heart bursts + golden threads radiate across the sky!
+  const detMs=Math.round(RSB_TIMING.detonateAt*1000);
+  sceneTimers.push(setTimeout(()=>{
+   if(skipped)return;
+   const h=e.heart();
+   burst({x:h.x,y:h.y,r:Math.max(34,h.r*0.5)},'gold','big');
+   e.thread('heart',{id:m.memoryId},'gold',2.6,0.5);
+   const w=innerWidth,vh=innerHeight;
+   e.thread('heart',[w*0.12,vh*0.24],'gold',1.4,0.6);
+   e.thread('heart',[w*0.88,vh*0.26],meta.secondaryTone,1.4,0.6);
+   const spot=e.where(m.memoryId);
+   if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
+  },detMs));
+  // Secondary revelation shimmer pulse at 2.45s
+  sceneTimers.push(setTimeout(()=>{
+   if(skipped)return;
+   const w=innerWidth,vh=innerHeight,h=e.heart();
+   e.thread('heart',[w*0.16,vh*0.78],meta.secondaryTone,1.3,0.6);
+   e.thread('heart',[w*0.84,vh*0.76],'gold',1.3,0.6);
+   burst({x:h.x,y:h.y,r:Math.max(26,h.r*0.38)},'gold','small');
+  },detMs+1100));
+
+  await finishWait;
+  skipRsb=null;
+  sceneTimers.forEach(clearTimeout);
+  stopSwarm();
+  if(skipped)stopAudio();
+  e.endRsbScene();
   const from=e.release(m.memoryId);
   if(tag?.key===key)tag=null;
-  // The words ride the light to the tab, and it lands with the big burst.
-  if(from)await fly({from,to:()=>tabAnchor(),tone:'gold',duration:1100,impact:'big',label:words,
+  if(rsbCinema?.key===key)rsbCinema=null;
+  rsbTakeover=false;
+  // The recalled golden crystal orb launches into the Universe tab as Talk glides back in.
+  if(from&&!skipped)await fly({from,to:()=>tabAnchor(),tone:'gold',duration:1100,impact:'big',label:words,
    via:(f,t)=>[{x:f.x,y:Math.max(4,t.y-32)},{x:t.x-70,y:Math.max(4,t.y-32)}]});
   dock(m);
  }
@@ -147,6 +242,7 @@
  }
  /** A raise that does not get its own moment: its light settles in gold and the tab counts it. */
  function quiet(m:CameBackMoment){
+  if(memories.get(m.memoryId)?.importInvalidated||memories.get(m.triggerId)?.importInvalidated)return;
   const t=memories.get(m.triggerId);
   if(t&&m.source==='other')mind.engine?.place(asField(t));
   const o=memories.get(m.memoryId);
@@ -155,6 +251,14 @@
   dock(m);
  }
  onMount(()=>{
+  if(__WEB__){
+   void import('./lib/web/instant').then(m=>m.prepareInstant()).catch(()=>{});
+   void import('./lib/web/h2sk').then(m=>m.prepareH2sk()).catch(()=>{});
+   void Promise.all([import('./lib/web/model'),import('./lib/web/local-model'),import('./lib/web/qwen')]).then(([model,library,runtime])=>{
+    if(model.isLocalModel()&&!model.isQuoteMode()&&library.activeModelId()===library.DEFAULT_MODEL.id)void runtime.loadQwen().catch(()=>{});
+   });
+  }
+  const stopViewport=followViewport(document.documentElement,window,composing=>mind.engine?.setImmersiveTyping(composing));
   const offs=[
    on('offRecord',v=>{offRecord=v;}),
    on('cameBack',m=>{
@@ -191,14 +295,14 @@
   void engine.ok.then(async ok=>{
    if(!ok){gpu=false;return;}
    document.documentElement.classList.add('gpu');
-   mind.attach(engine);place();
+   mind.attach(engine);place();engine.setImmersiveTyping(document.documentElement.classList.contains('composing'));
    const [list,receipts]=await Promise.all([owner.field().catch(()=>({memories:[] as OwnerMemory[]})),owner.receipts().catch(()=>({receipts:[]}))]);
    cache(list.memories);
    const rows=changes(receipts.receipts);
    const raises=rows.filter(c=>c.direction==='raise');
    engine.setMemories(list.memories.map(asField));
    engine.setBoosts(boostsOf(rows));
-   engine.setRoom(room.tab==='talk'?'talk':'universe');engine.wake();engine.loop();
+   engine.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');engine.wake();engine.loop();
    // Welcome back: what came back while the person was away wears gold and is waiting on the tab.
    seedSeen(raises.map(keyOf));
    const away=raises.filter(c=>!isSeen(keyOf(c)));
@@ -232,9 +336,9 @@
   // Presence: after a minute without input the heart rests; any input wakes it with a beat.
   let idle:ReturnType<typeof setTimeout>;
   const poke=()=>{mind.engine?.setIdle(false);clearTimeout(idle);idle=setTimeout(()=>mind.engine?.setIdle(true),60000);};
-  poke();addEventListener('pointermove',poke);addEventListener('keydown',poke);
+  poke();addEventListener('pointermove',poke);
 
-  // A quiet 2D starfield, only when this Mac can't run the WebGPU sky.
+  // A quiet 2D starfield, only when this device can't run the WebGPU sky.
   const ctx=stars.getContext('2d');let frame=0;
   const dots=Array.from({length:220},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.3+.2,p:Math.random()*6.28}));
   const draw=(t:number)=>{
@@ -282,17 +386,39 @@
    if(alive)timer=setTimeout(watch,4000);
   };
   void watch();
-  return()=>{offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointermove',poke);removeEventListener('keydown',poke);mind.detach();engine.destroy();};
+  // Instant scene preview using real cached memories (Alt+Shift+1..5, Alt+Shift+G, or window.__staraPreviewRsb(mode?)). Zero hardcoded quotes!
+  let previewIdx=0;
+  const previewRsb=(explicit?:RsbSceneMode)=>{
+   primeRsbAudio();
+   const mode=explicit??RSB_MODES[previewIdx++%RSB_MODES.length];
+   const existing=[...memories.values()].filter(x=>!x.supersededBy&&!x.importInvalidated);
+   const picked=existing.length?existing[previewIdx%existing.length]:null;
+   const id=picked?.id??`preview-rsb-${mode}`;
+   const mem:OwnerMemory=picked??{id,content:'',nodeType:'fact',tags:[`rsb:mode=${mode}`],createdAt:new Date().toISOString(),retentionStrength:1,retrievalStrength:1,source:'stara'};
+   if(!picked){cache([mem]);mind.engine?.place(asField(mem));}
+   const entity=picked?.tags?.find(t=>!t.startsWith('rsb:'))??RSB_SCENE_META[mode].label;
+   emit('cameBack',{memoryId:id,triggerId:`preview-trig-${Date.now()}`,entity,before:1.0,after:1.5,receiptId:`eff-${mode}`,source:'talk',old:mem,previewMode:mode});
+  };
+  (window as unknown as {__staraPreviewRsb?:(mode?:RsbSceneMode)=>void}).__staraPreviewRsb=previewRsb;
+  const onHotKey=(ev:KeyboardEvent)=>{
+   if(!ev.altKey||!ev.shiftKey)return;
+   const k=ev.key.toLowerCase();
+   if(k==='g'){ev.preventDefault();previewRsb();return;}
+   const idx=['1','2','3','4','5'].indexOf(k);
+   if(idx>=0){ev.preventDefault();previewRsb(RSB_MODES[idx]);}
+  };
+  addEventListener('keydown',onHotKey);
+  return()=>{stopViewport();offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
  });
 </script>
 
-<svelte:head><title>Vestige</title></svelte:head>
-<svelte:window onkeydown={e=>{if(e.key==='Escape'&&(settings||bring||pro)&&!e.defaultPrevented){e.preventDefault();settings=false;bring=false;pro=false;}}}/>
+<svelte:head><title>{room.tab==='talk'?'Stara · Talk':room.tab==='connections'?'Stara · Connections':'Stara · Your universe'}</title></svelte:head>
+<svelte:window onkeydown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){if(skipRsb){e.preventDefault();skipRsb();return;}if(settings||bring||pro){e.preventDefault();settings=false;bring=false;pro=false;}}}}/>
 <canvas class="sky" bind:this={stars} aria-hidden="true"></canvas>
 <div class="nebula" aria-hidden="true"></div>
 <canvas class="field" class:off={!gpu} bind:this={field} aria-hidden="true"></canvas>
 
-<nav aria-label="Vestige" class:hidden={welcome} inert={welcome}>
+<nav aria-label="Vestige" class:hidden={welcome} class:rsb-dim={rsbTakeover} inert={welcome||rsbTakeover}>
  <Menu bind:offRecord/>
  <button class="tab-came" class:calling={unseen.length>0} class:on={room.tab==='came'} aria-current={room.tab==='came'?'page':undefined}
   aria-label={unseen.length?`Universe, ${unseen.length} came back`:'Universe'} onclick={()=>goto({tab:'came'})}>
@@ -301,7 +427,7 @@
   {#if unseen.length}<span class="badge" aria-hidden="true">{unseen.length}</span>{/if}
  </button>
  <button class:on={room.tab==='talk'} aria-current={room.tab==='talk'?'page':undefined} onclick={()=>goto({tab:'talk'})}>Talk</button>
- <button onclick={()=>{goto({tab:'came'});emit('section','ais');}}>Connections</button>
+ <button class:on={room.tab==='connections'} aria-current={room.tab==='connections'?'page':undefined} onclick={()=>goto({tab:'connections'})}>Connections</button>
  <button class="gear" class:on={settings} aria-label="Settings" title="Settings" onclick={()=>{settings=!settings;bring=false;pro=false;}}>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h3M11 12h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><circle cx="9" cy="12" r="2"/></svg>
  </button>
@@ -311,25 +437,54 @@
 </nav>
 
 <!-- Talk stays mounted so a turn in flight keeps its reply while the person looks at What came back. -->
-<div class="room talkroom" class:away={room.tab!=='talk'||welcome} inert={room.tab!=='talk'||welcome||bring||pro||settings}><Talk/></div>
+<div class="room talkroom" class:rsb-dim={rsbTakeover} hidden={room.tab!=='talk'||welcome} inert={room.tab!=='talk'||welcome||bring||pro||settings||rsbTakeover}><Talk active={room.tab==='talk'&&!welcome&&!bring&&!pro&&!settings&&!rsbTakeover}/></div>
 {#if bring&&!welcome}<div class="bringroom" role="dialog" aria-modal="true" aria-label="Bring your memories home" transition:fade={{duration:still?0:220}}><button class="x" aria-label="Close" onclick={()=>bring=false}>×</button><div class="roomscroll"><Import onDone={()=>bring=false}/></div></div>{/if}
  {#if settings&&!welcome}<div class="bringroom" role="dialog" aria-modal="true" aria-label="Settings" transition:fade={{duration:still?0:220}}><button class="x" aria-label="Close" onclick={()=>settings=false}>×</button><div class="roomscroll"><Settings recording={!offRecord} onDone={()=>settings=false}/></div></div>{/if}
  {#if pro&&!welcome}<div class="bringroom" role="dialog" aria-modal="true" aria-label="Salience Pro" transition:fade={{duration:still?0:220}}><button class="x" aria-label="Close" onclick={()=>pro=false}>×</button><div class="roomscroll"><Pro onDone={()=>pro=false}/></div></div>{/if}
 {#if welcome}<div out:fade={{duration:still?0:400}}><Onboarding/></div>{/if}
 <!-- Once, after the welcome: what the heart, Your universe and Talk are, each pointed at by a thread of light. -->
-{#if !welcome&&!persona.oriented&&room.tab==='talk'&&!narrow&&!bring&&!pro&&!settings}<Orientation/>{/if}
+{#if !welcome&&!persona.oriented&&room.tab==='talk'&&!narrow&&!bring&&!pro&&!settings&&!rsbTakeover}<Orientation/>{/if}
 {#if room.tab==='came'}
- <div class="room" in:fade={{duration:still?0:260,delay:still?0:120}} out:fade={{duration:still?0:120}}><Live focusReceipt={room.receiptId} focusMemory={room.memoryId}/></div>
+ <div class="room"><Live focusReceipt={room.receiptId} focusMemory={room.memoryId}/></div>
 {/if}
+{#if room.tab==='connections'&&!welcome}<div class="room"><Connections/></div>{/if}
 
-{#if tag&&room.tab==='talk'}
+{#if tag&&room.tab==='talk'&&!rsbTakeover}
  {#key tag.key}
   <button class="cameword" style:left={`${tag.x}px`} style:top={`${tag.y}px`} aria-live="polite"
    onclick={()=>goto({tab:'came',receiptId:tag?.m.receiptId??undefined})}>{tag.text}</button>
  {/key}
 {/if}
 
+{#if rsbTakeover}
+ <div class="rsb-letterbox top" aria-hidden="true" transition:fade={{duration:400}}></div>
+ <div class="rsb-letterbox bottom" aria-hidden="true" transition:fade={{duration:400}}></div>
+{/if}
+
+{#if rsbCinema&&room.tab==='talk'}
+ <div class="rsb-cinema-top" role="status" aria-live="polite" aria-label="Memory awakening"
+  style:--rsb-glow={rsbCinema.glowHex} style:--rsb-border={rsbCinema.borderHex}
+  transition:fade={{duration:340}}>
+  <div class="rsb-cinema-card" data-rsb-mode={rsbCinema.mode}>
+   <div class="rsb-cinema-header">
+    <span class="rsb-cinema-pulse" aria-hidden="true">✦</span>
+    <span class="rsb-cinema-title">{rsbCinema.entity.toUpperCase()}</span>
+    <span class="rsb-cinema-scene">{rsbCinema.sceneLabel}</span>
+    <span class="rsb-cinema-badge">{`${score(rsbCinema.oldScore)} → ${score(rsbCinema.newScore)} S`}</span>
+    {#if skipRsb}<button class="rsb-cinema-skip" type="button" onclick={()=>skipRsb?.()}>Skip</button>{/if}
+   </div>
+   {#if rsbCinema.quote}<p class="rsb-cinema-quote">“{rsbCinema.quote.slice(0, 150)}{rsbCinema.quote.length > 150 ? "…" : ""}”</p>{/if}
+   {#if rsbCinema.receiptId}
+    <div class="rsb-cinema-footer">
+     <code class="rsb-cinema-receipt">{rsbCinema.receiptId.slice(0, 18)}</code>
+    </div>
+   {/if}
+  </div>
+ </div>
+{/if}
+
 <style>
+ :global(html.reduced-motion *){animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
  :global(html),:global(body){margin:0;background:#04040a;color:#e8e6f4;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
  .sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:0}
  .field{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;background:#04040a;transition:opacity .32s ease}
@@ -337,17 +492,17 @@
  .nebula{position:fixed;inset:0;z-index:0;pointer-events:none;background:
   radial-gradient(ellipse 60% 45% at 78% 18%,#3a1f6b55,transparent 70%),
   radial-gradient(ellipse 50% 40% at 12% 85%,#0f4a5a44,transparent 70%)}
- .room{position:relative;z-index:1}
+ .room{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+ .room > :global(*){pointer-events:auto}
+ .room[hidden]{display:none}
  /* The close mark keeps its own band above the scrolling page, so nothing ever slides under it. */
  .bringroom{position:fixed;top:0;right:0;bottom:0;width:min(600px,42vw);z-index:25;box-sizing:border-box;display:flex;flex-direction:column;background:linear-gradient(180deg,#070510f2,#050409f7);backdrop-filter:blur(18px);border-left:1px solid #2e2450}
  .roomscroll{flex:1;min-height:0;overflow-y:auto;padding:12px 40px 40px}
  .bringroom .x{all:unset;flex:none;align-self:flex-end;margin:14px 18px 0 0;padding:4px 6px;cursor:pointer;font-size:22px;line-height:1;color:#cdb8ff;transition:color .2s,text-shadow .2s}
  .bringroom .x:hover,.bringroom .x:focus-visible{color:#fff;text-shadow:0 0 12px #b48cff}
  @media (max-width:900px){.bringroom{width:100%}.roomscroll{padding:12px 20px 32px}.bringroom .x{margin-right:10px}}
- .talkroom{transition:opacity .2s ease,visibility 0s}
- .talkroom.away{opacity:0;visibility:hidden;transition:opacity .12s ease,visibility 0s .12s}
  /* The navigation ribbon: a band of violet light that belongs to the sky, not a black pill. */
- nav.hidden{opacity:0;pointer-events:none}
+ nav.hidden{display:none;opacity:0;pointer-events:none}
  nav{transition:opacity .4s;position:fixed;top:14px;right:calc(var(--panel-w,600px) / 2);transform:translateX(min(50%,calc(var(--panel-w,600px) / 2 - 12px)));z-index:10;display:flex;align-items:center;gap:2px;padding:4px 12px 4px 4px;border-radius:999px;background:linear-gradient(100deg,#2a1c5a59,#5b3fb040 45%,#2a1c5a59);border:1px solid #b9a3ff2e;backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 0 40px #8a5cff26,inset 0 1px 0 #ffffff14;animation:ribbon 9s ease-in-out infinite}
  @keyframes ribbon{50%{box-shadow:0 0 56px #8a5cff40,inset 0 1px 0 #ffffff1f}}
  nav .gear{padding:8px 10px}
@@ -379,6 +534,18 @@
  /* The words of a moment, gold light on the sky: no plate behind them. */
  .cameword{all:unset;position:fixed;z-index:6;transform:translate(-50%,-50%);color:#ffe2a8;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 14px #ffb04a,0 0 2px #000;cursor:pointer;animation:wordin .5s cubic-bezier(.2,.7,.2,1) both}
  .cameword:hover,.cameword:focus-visible{color:#fff3d6;text-shadow:0 0 20px #ffb04a}
+ @media(max-width:767px){
+  :global(html){height:100%;overflow:hidden;overscroll-behavior:none}
+  :global(body){position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+  :global(#app){position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+  .field,.sky,.nebula{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh)}
+  nav{top:calc(var(--view-top,0px) + 8px);max-width:calc(100vw - 16px);box-sizing:border-box;padding:4px}
+  nav button{padding:8px 6px}
+  nav :global(.trigger){padding:8px 6px}
+  nav .live{margin-left:4px}
+  :global(html.composing) nav{opacity:0;pointer-events:none}
+  .bringroom{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh)}
+ }
  @keyframes wordin{from{opacity:0;transform:translate(-50%,-30%) scale(.9)}}
  /* A landing comet's tail: soft, so the ghosts read as one streak of light. */
  :global(.flight.ghost.tail){filter:blur(3px)}
@@ -392,4 +559,25 @@
  :global(.flight-spark.violet),:global(.flight-spark.teal){background:#efe8ff;box-shadow:0 0 8px #b48cff}
  @media (prefers-reduced-motion:reduce){.cameword,.calling,.badge,.tab-orb.ignite{animation:none}}
 
+ .talkroom,.room{transition:opacity .48s cubic-bezier(.22,1,.36,1),transform .48s cubic-bezier(.22,1,.36,1)}
+ .talkroom.rsb-dim{opacity:0!important;transform:translateX(28px);pointer-events:none!important}
+ nav.rsb-dim{opacity:0!important;pointer-events:none!important}
+ .rsb-letterbox{position:fixed;left:0;right:0;height:min(5.5vh,42px);background:#020206;z-index:34;pointer-events:none}
+ .rsb-letterbox.top{top:0;box-shadow:0 10px 36px #020206cc}
+ .rsb-letterbox.bottom{bottom:0;box-shadow:0 -10px 36px #020206cc}
+ /* Compact glowing TOP card: small, jewel-like, radiating archetype aura while keeping center 82% wide open for the Heart! */
+ .rsb-cinema-top{position:fixed;top:max(12px,calc(5.5vh + 10px));left:50%;transform:translateX(-50%);z-index:36;width:min(440px,calc(100vw - 28px));pointer-events:none}
+ .rsb-cinema-card{pointer-events:auto;padding:11px 16px;border-radius:16px;background:linear-gradient(135deg,#120a1fd6 0%,#1f1210dc 100%);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--rsb-border,#ffd58a88);box-shadow:0 0 28px color-mix(in srgb,var(--rsb-glow,#ffd58a) 45%,transparent),0 0 72px color-mix(in srgb,var(--rsb-glow,#ffb04a) 22%,transparent),inset 0 1px 0 #ffffff24;animation:cinemaCardTop .5s cubic-bezier(.16,1,.3,1) both,rsbCardGlow 1.6s ease-in-out infinite alternate}
+ .rsb-cinema-header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+ .rsb-cinema-pulse{color:var(--rsb-glow,#ffe2a8);font-size:14px;text-shadow:0 0 12px var(--rsb-glow,#ffb04a),0 0 24px var(--rsb-glow,#ff8c00);animation:ignite .75s ease-in-out infinite alternate}
+ .rsb-cinema-title{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;font-weight:700;letter-spacing:.13em;color:#fff4dc;text-transform:uppercase;text-shadow:0 0 10px var(--rsb-glow,#ffb04a)}
+ .rsb-cinema-scene{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;font-weight:700;letter-spacing:.11em;color:var(--rsb-glow,#ffd58a);opacity:.92;text-transform:uppercase}
+ .rsb-cinema-badge{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:7px;background:color-mix(in srgb,var(--rsb-glow,#ffd58a) 18%,transparent);color:#fff0cc;border:1px solid var(--rsb-border,#ffd58a66)}
+ .rsb-cinema-skip{all:unset;cursor:pointer;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:#d5bdf0b8;padding:2px 6px;border-radius:6px;border:1px solid #ffffff20;transition:color .18s,border-color .18s}
+ .rsb-cinema-skip:hover,.rsb-cinema-skip:focus-visible{color:#fff;border-color:var(--rsb-border,#ffd58a88)}
+ .rsb-cinema-quote{margin:7px 0 0;color:#fff;font-size:13px;line-height:1.42;font-weight:450;font-style:italic;letter-spacing:-.01em;text-shadow:0 1px 8px #000c;display:-webkit-box;line-clamp:2;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .rsb-cinema-footer{display:flex;align-items:center;justify-content:flex-end;margin-top:5px;font-size:9.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
+ .rsb-cinema-receipt{color:var(--rsb-glow,#ffc98a);opacity:.8}
+ @keyframes cinemaCardTop{from{opacity:0;transform:translateY(-14px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+ @keyframes rsbCardGlow{from{box-shadow:0 0 24px color-mix(in srgb,var(--rsb-glow,#ffd58a) 38%,transparent),0 0 60px color-mix(in srgb,var(--rsb-glow,#ffb04a) 18%,transparent),inset 0 1px 0 #ffffff22}to{box-shadow:0 0 40px color-mix(in srgb,var(--rsb-glow,#ffd58a) 62%,transparent),0 0 96px color-mix(in srgb,var(--rsb-glow,#ffb04a) 32%,transparent),inset 0 1px 0 #ffffff38}}
 </style>

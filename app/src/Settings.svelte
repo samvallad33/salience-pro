@@ -6,10 +6,13 @@
  import {onMount} from 'svelte';
  import {owner,type OwnerStatus,type PlanStatus,type Prefs,type Seal} from './lib/desktop/runtime';
  import {persona,savePersona} from './lib/persona.svelte';
- import {prefs,savePrefs,type Tone,type Length} from './lib/prefs.svelte';
- import {emit} from './lib/mind/bus';
+ import {prefs,savePrefs,DEFAULT_PERSONALITY_SUMMARY,type Tone,type Length} from './lib/prefs.svelte';
+ import {emit,on,mind} from './lib/mind/bus';
+ import {motion,saveMotion} from './lib/motion.svelte';
  import * as chats from './lib/chats';
  import AiChooser from './AiChooser.svelte';
+ import {isBiometricVaultSupported,isBiometricVaultEnrolled,enrollBiometricVault,removeBiometricVault} from './lib/web/vault-prf';
+ import {isVoiceSpeechEnabled,setVoiceSpeechEnabled,isKittenPicoCached,downloadKittenPicoPack,unlockSpeechOnGesture} from './lib/web/speech-pico';
 
  let {onDone,recording=true}:{onDone?:()=>void;recording?:boolean}=$props();
  let status=$state<OwnerStatus|null>(null);
@@ -18,6 +21,7 @@
  let name=$state(persona.user??'');
  let companion=$state(persona.companion);
  let avoidText=$state('');
+ let customPrompt=$state(prefs.customInstructions);
  let saved=$state<string|null>(null);
  let error=$state('');
  let seal=$state<Seal|null>(null);
@@ -26,8 +30,35 @@
  // Whether Talk is remembering right now (Home knows), so the choice opens on the truth.
  // svelte-ignore state_referenced_locally
  let offRecord=$state(!recording);
- const MOTION='vestige.motion.v1';
- let motion=$state<'full'|'reduced'>('full');
+ let exporting=$state(false);
+ let resetting=$state(false),hasRecovery=$state(false);
+ let vaultEnrolled=$state(__WEB__&&isBiometricVaultEnrolled());
+ let vaultSupported=$state(__WEB__&&isBiometricVaultSupported());
+ let voiceSpeak=$state(__WEB__&&isVoiceSpeechEnabled());
+ let picoCached=$state(false);
+ let picoProgress=$state<number|null>(null);
+ async function toggleBiometricVault(){
+  error='';
+  try{
+   if(vaultEnrolled){removeBiometricVault();vaultEnrolled=false;flash('vault');}
+   else{const ok=await enrollBiometricVault(name||'Stara Owner');vaultEnrolled=ok;flash('vault');}
+  }catch(e){error=e instanceof Error?e.message:String(e);}
+ }
+ async function toggleOfflineVoice(){
+  voiceSpeak=!voiceSpeak;
+  if(voiceSpeak)unlockSpeechOnGesture();
+  setVoiceSpeechEnabled(voiceSpeak);flash('voice');
+  if(voiceSpeak&&!picoCached){
+   picoProgress=0;
+   await downloadKittenPicoPack((l,t)=>{picoProgress=Math.round((l/Math.max(1,t))*100);}).catch(()=>false);
+   picoCached=await isKittenPicoCached();picoProgress=null;
+  }
+ }
+ async function resetStore(restore=false){
+  resetting=true;error='';
+  try{await(await import('./lib/web/store-reset')).swapBrowserStore(restore);}
+  catch(e){error=e instanceof Error?e.message:String(e);resetting=false;}
+ }
 
  const TONES:{id:Tone;label:string;hint:string}[]=[
   {id:'warm',label:'Warm',hint:'a thoughtful friend'},
@@ -37,11 +68,15 @@
  ];
  const LENGTHS:{id:Length;label:string}[]=[{id:'short',label:'Short'},{id:'balanced',label:'Balanced'},{id:'detailed',label:'Detailed'}];
  const where=$derived.by(()=>{
+  if(__WEB__){
+   if(!status?.provider)return 'Checking your selected AI…';
+   return status.provider.kind==='browser'?'Your selected local model writes replies on this device. Your messages and memories stay in this browser.':'Your saved memory library stays private on this device. Personal identifiers are protected before fast inference.';
+  }
   const p=status?.provider;
   if(!p)return 'No AI is chosen yet.';
-  if(p.kind==='ollama')return 'What you say in Talk stays on this Mac: the AI runs here.';
+  if(p.kind==='ollama')return 'What you say in Talk stays on this device: the AI runs here.';
   if(p.kind==='anthropic')return 'What you say in Talk is sent to Anthropic with your key, to write each reply.';
-  try{const h=new URL(p.url).hostname;return /^(localhost|127\.|\[?::1)/.test(h)?'What you say in Talk stays on this Mac: the AI runs here.':`What you say in Talk is sent to ${h} with your key, to write each reply.`;}catch{return 'What you say in Talk is sent to the AI service you chose.';}
+  try{const h=new URL(p.url).hostname;return /^(localhost|127\.|\[?::1)/.test(h)?'What you say in Talk stays on this device: the AI runs here.':`What you say in Talk is sent to ${h} with your key, to write each reply.`;}catch{return 'What you say in Talk is sent to the AI service you chose.';}
  });
 
  function flash(what:string){saved=what;setTimeout(()=>{if(saved===what)saved=null;},1800);}
@@ -56,6 +91,16 @@
   savePrefs({avoid:[...prefs.avoid.filter(x=>x.toLowerCase()!==t.toLowerCase()),t]});
   avoidText='';flash('avoid');
  }
+ function saveCustomPrompt(){
+  savePrefs({customInstructions:customPrompt});
+  customPrompt=prefs.customInstructions;
+  flash('personality');
+ }
+ function resetCustomPrompt(){
+  customPrompt='';
+  savePrefs({customInstructions:'',askFollowUp:true,tone:'warm'});
+  flash('personality');
+ }
  async function checkSeal(){
   sealing=true;seal=null;error='';
   try{seal=await owner.seal();}catch(e){error=e instanceof Error?e.message:String(e);}finally{sealing=false;}
@@ -67,9 +112,14 @@
   try{app=await owner.setPrefs({health:on});flash('health');}catch(e){error=e instanceof Error?e.message:String(e);}
  }
  function setMotion(m:'full'|'reduced'){
-  motion=m;
-  try{const v=JSON.parse(localStorage.getItem(MOTION)??'{}');localStorage.setItem(MOTION,JSON.stringify({...v,motion:m}));}catch{/* per-viewer */}
+  saveMotion(m);
   flash('motion');
+ }
+ async function exportCopy(){
+  exporting=true;error='';
+  try{const {downloadCopy}=await import('./lib/web/export');await downloadCopy();flash('export');}
+  catch{error='Your copy could not be downloaded. Please try again.';}
+  finally{exporting=false;}
  }
  function clearChats(){chats.clear();emit('chatsCleared',true);confirmClear=false;flash('chats');}
  function replay(which:'welcome'|'orientation'){
@@ -79,17 +129,18 @@
  }
 
  onMount(()=>{
+  if(__WEB__)void import('./lib/web/store-reset').then(m=>m.recoveryAvailable()).then(s=>hasRecovery=s.available).catch(()=>{});
   void owner.status().then(s=>status=s).catch(()=>{});
   void owner.plan().then(p=>plan=p).catch(()=>{});
   void owner.prefs().then(p=>app=p).catch(()=>{});
-  try{const v=JSON.parse(localStorage.getItem(MOTION)??'null');if(v?.motion==='reduced')motion='reduced';}catch{/* defaults */}
+  return on('aiChanged',s=>{status=s;});
  });
 </script>
 
 <section class="settings" aria-label="Settings">
  <p class="eyebrow">✦ SETTINGS</p>
  <h2>Make {persona.companion} yours.</h2>
- <p class="lede">Everything here stays on this Mac, and you can change any of it at any time.</p>
+ <p class="lede">Everything here stays on this device, and you can change any of it at any time.</p>
  {#if error}<p class="err" role="alert">{error}</p>{/if}
 
  <div class="group">
@@ -110,6 +161,21 @@
   <p class="row" role="group" aria-label="Reply length">
    <span class="k">Replies</span>{#each LENGTHS as l (l.id)}<button class="word" class:on={prefs.length===l.id} aria-pressed={prefs.length===l.id} onclick={()=>savePrefs({length:l.id})}>{l.label}</button>{/each}
   </p>
+  <p class="row" role="group" aria-label="Follow-up questions">
+   <span class="k">Follow-up</span>
+   <button class="word" class:on={prefs.askFollowUp} aria-pressed={prefs.askFollowUp} onclick={()=>savePrefs({askFollowUp:true})}>Say something, then ask a question</button>
+   <button class="word" class:on={!prefs.askFollowUp} aria-pressed={!prefs.askFollowUp} onclick={()=>savePrefs({askFollowUp:false})}>Just respond</button>
+  </p>
+  <p class="sub">Personality instructions</p>
+  <p class="hint">Default: {DEFAULT_PERSONALITY_SUMMARY} Customize how {persona.companion} speaks, thinks, or challenges you.</p>
+  <form class="fields" onsubmit={(e)=>{e.preventDefault();saveCustomPrompt();}}>
+   <textarea class="persona-box" bind:value={customPrompt} maxlength="1200" rows="3" placeholder="Optional custom instructions — e.g. Be super direct and challenge my blind spots, or keep things gentle and poetic." aria-label="Custom personality instructions"></textarea>
+   <p class="acts">
+    <button class="primary" type="submit">Save personality</button>
+    {#if prefs.customInstructions||!prefs.askFollowUp||prefs.tone!=='warm'}<button class="textlink" type="button" onclick={resetCustomPrompt}>Reset to default</button>{/if}
+    {#if saved==='personality'}<span class="ok">Saved ✓</span>{/if}
+   </p>
+  </form>
   <p class="sub">Never bring these up unless I do</p>
   <p class="hint">Topics, people or memories {persona.companion} should leave alone. They stay in your memory; {persona.companion} just won’t raise them first.</p>
   {#if prefs.avoid.length}
@@ -121,15 +187,17 @@
   </form>
  </div>
 
- <div class="group">
-  <h3>Your AI</h3>
-  <AiChooser onReady={(s)=>status=s}/>
- </div>
+ {#if !__WEB__}
+  <div class="group">
+   <h3>Your AI</h3>
+   <AiChooser onReady={(s)=>status=s}/>
+  </div>
+ {/if}
 
  <div class="group">
   <h3>Memory and privacy</h3>
   <ul class="facts">
-   <li>Your memories stay on this Mac, in your own Vestige{status?.store?`: ${status.store}`:''}.</li>
+   <li>Your memories stay on this device, in your own Vestige{status?.store?`: ${status.store}`:''}.</li>
    <li>{where}</li>
    <li>Every change to a memory has a receipt you can open and undo. Nothing is sold, and there is no tracking.</li>
   </ul>
@@ -147,48 +215,62 @@
   </p>
   <p class="acts">
    <button class="textlink" onclick={()=>{emit('goto',{tab:'came'});emit('section','who');onDone?.();}}>See what {persona.companion} knows: people, places, moments</button>
-   <button class="textlink" disabled={sealing} onclick={()=>void checkSeal()}>{sealing?'Checking the chain…':'Check my memory’s seal'}</button>
-   <button class="textlink" onclick={()=>void owner.openDashboard()}>Open the full dashboard</button>
+   {#if !__WEB__}
+    <button class="textlink" disabled={sealing} onclick={()=>void checkSeal()}>{sealing?'Checking the chain…':'Check my memory’s seal'}</button>
+    <button class="textlink" onclick={()=>void owner.openDashboard()}>Open the full dashboard</button>
+   {/if}
   </p>
   {#if seal}<p class="hint" class:ok={seal.chainValid}>{seal.chainValid&&seal.locallyVerified?'Sealed':'The chain did not verify'} · {seal.framesVerified.toLocaleString()} entries rechecked just now.</p>{/if}
+  {#if __WEB__}
+   {#if vaultSupported}
+    <p class="acts"><button class="textlink" onclick={()=>void toggleBiometricVault()}>{vaultEnrolled?'Remove FaceID / TouchID Hardware Vault':'Lock Star Universe with FaceID / TouchID (WebAuthn PRF)'}</button>{#if saved==='vault'}<span class="ok">Saved ✓</span>{/if}</p>
+    <p class="hint">Derives an AES-256-GCM key directly inside your device Secure Enclave or TPM (0 bytes added). Without your face or thumb, stored OPFS/IndexedDB memories are unreadable.</p>
+   {/if}
+   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?'Offline Voice Output: On (Kitten-TTS-2 Pico · 4.0 MB)':'Enable Offline Spoken Voice (Kitten-TTS-2 Pico · 4.0 MB)'}</button>{#if picoProgress!==null}<span class="ok">{picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
+   <p class="acts"><button class="textlink" disabled={exporting} onclick={()=>void exportCopy()}>{exporting?'Preparing your copy…':'Download my chats and memories'}</button>{#if saved==='export'}<span class="ok" role="status">Download prepared ✓</span>{/if}</p>
+   <p class="hint">A JSON copy of saved chats, active memories, receipts and customization from this browser; no license key is included. Source archives are separate files: download their originals and review selections from Import your history. A Stara copy can restore its memories through that import; chat restoration is not available yet.</p>
+   <p class="acts"><button class="textlink warn" disabled={resetting||mind.busy} onclick={()=>void resetStore()}>Reset chats and memories</button><button class="textlink" disabled={resetting||mind.busy||!hasRecovery} onclick={()=>void resetStore(true)}>Restore previous store</button></p>
+   <p class="hint">Start with an empty chat and memory library. A recovery copy stays on this device, ready to restore. Your model download, source archives and settings are kept.</p>
+  {/if}
  </div>
 
  <div class="group">
   <h3>Chats</h3>
   <p class="row" role="group" aria-label="Keep my chats">
-   <span class="k">Keep my chats on this Mac</span>
+   <span class="k">Keep my chats on this device</span>
    <button class="word" class:on={prefs.keepChats} aria-pressed={prefs.keepChats} onclick={()=>savePrefs({keepChats:true})}>On</button>
    <button class="word" class:on={!prefs.keepChats} aria-pressed={!prefs.keepChats} onclick={()=>savePrefs({keepChats:false})}>Off</button>
   </p>
-  <p class="hint">Chats are only kept on this Mac. Turning this off stops saving new ones; what {persona.companion} remembered stays in your Vestige either way.</p>
+  <p class="hint">Chats are only kept on this device. Turning this off stops saving new ones; what {persona.companion} remembered stays in your Vestige either way.</p>
   <p class="acts">
    <button class="textlink" onclick={()=>{emit('goto',{tab:'talk'});emit('chats',true);onDone?.();}}>See your chats</button>
    {#if confirmClear}
-    <span class="warn">Delete every chat from this Mac? Your memories stay.</span><button class="textlink warn" onclick={clearChats}>Delete them</button><button class="textlink" onclick={()=>confirmClear=false}>Keep them</button>
-   {:else}<button class="textlink" onclick={()=>confirmClear=true}>Delete all chats from this Mac</button>{/if}
+    <span class="warn">Delete every chat from this device? Your memories stay.</span><button class="textlink warn" onclick={clearChats}>Delete them</button><button class="textlink" onclick={()=>confirmClear=false}>Keep them</button>
+   {:else}<button class="textlink" onclick={()=>confirmClear=true}>Delete all chats from this device</button>{/if}
    {#if saved==='chats'}<span class="ok">Done ✓</span>{/if}
   </p>
  </div>
 
  <div class="group">
   <h3>Moments</h3>
-  <p class="row" role="group" aria-label="Notifications">
+  {#if !__WEB__}<p class="row" role="group" aria-label="Notifications">
    <span class="k">Notify me when a memory comes back</span>
    <button class="word" class:on={app?.notify!==false} aria-pressed={app?.notify!==false} onclick={()=>void setNotify(true)}>On</button>
    <button class="word" class:on={app?.notify===false} aria-pressed={app?.notify===false} onclick={()=>void setNotify(false)}>Off</button>
   </p>
-  <p class="hint">A quiet Mac notification. While the window is in front, the moment plays in the app instead.</p>
+  <p class="hint">A quiet device notification. While the window is in front, the moment plays in the app instead.</p>{/if}
   <p class="row" role="group" aria-label="Motion">
    <span class="k">Motion</span>
-   <button class="word" class:on={motion==='full'} aria-pressed={motion==='full'} onclick={()=>setMotion('full')}>Full</button>
-   <button class="word" class:on={motion==='reduced'} aria-pressed={motion==='reduced'} onclick={()=>setMotion('reduced')}>Reduced</button>
+   <button class="word" class:on={motion.choice==='full'} aria-pressed={motion.choice==='full'} onclick={()=>setMotion('full')}>Full</button>
+   <button class="word" class:on={motion.choice==='reduced'} aria-pressed={motion.choice==='reduced'} onclick={()=>setMotion('reduced')}>Reduced</button>
    {#if saved==='motion'||saved==='notify'}<span class="ok">Saved ✓</span>{/if}
   </p>
  </div>
 
  <div class="group">
   <h3>Your plan</h3>
-  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: your universe has no Free limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages, ${Math.max(0,plan.memoriesLimit-plan.memories)} memories and ${Math.max(0,plan.momentsLimit-plan.moments)} moments left.`:'Reading your plan…'}</p>
+  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: lifelong external working memory is active without limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages, ${Math.max(0,plan.memoriesLimit-plan.memories)} memories and ${Math.max(0,plan.momentsLimit-plan.moments)} moments left.`:'Reading your plan…'}</p>
+  {#if __WEB__}<p class="hint">Hosted AI has a shared daily allowance on both plans. Qwen runs on your device after its first download.</p>{/if}
   <p class="acts"><button class="textlink gold" onclick={()=>emit('pro',true)}>{plan?.tier==='pro'?'Manage Salience Pro':'See Salience Pro'}</button></p>
  </div>
 
@@ -228,9 +310,12 @@
  .fields{display:grid;gap:12px}
  .fields label{display:grid;gap:2px}
  .fields label span{font-size:13px;color:#c9c3e2}
- input{all:unset;box-sizing:border-box;width:100%;padding:7px 0;border-bottom:1px solid #4a3d78;color:#f4f0ff;font:15px ui-sans-serif,system-ui;transition:border-color .2s}
+ input{all:unset;box-sizing:border-box;width:100%;padding:7px 0;border-bottom:1px solid #4a3d78;color:#f4f0ff;font:16px ui-sans-serif,system-ui;transition:border-color .2s}
  input:focus{border-bottom-color:#d9c6ff}
  input::placeholder{color:#5f5a7a}
+ .persona-box{all:unset;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:10px;border:1px solid #4a3d7888;background:#100c2099;color:#f4f0ff;font:14px/1.5 ui-sans-serif,system-ui;resize:vertical;min-height:68px;transition:border-color .2s}
+ .persona-box:focus{border-color:#d9c6ff}
+ .persona-box::placeholder{color:#6a648a}
  .inline{display:flex;align-items:baseline;gap:16px}
  .inline input{flex:1;min-width:0}
  /* Choices are words: the chosen one lights. */

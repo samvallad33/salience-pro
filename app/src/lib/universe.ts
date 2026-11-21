@@ -81,7 +81,8 @@ export function layout(tags: readonly { tag: string; count: number }[], limit = 
  * When a memory's moment was: the original moment an import kept (its validFrom) when that is
  * earlier than the save, else when it was saved. Null when neither reads as a date.
  */
-export function moment(m: Pick<OwnerMemory, 'createdAt' | 'validFrom'>): number | null {
+export function moment(m: Pick<OwnerMemory, 'createdAt' | 'validFrom'> & {importSource?:{createdAt:string|null}}): number | null {
+  if(m.importSource){const original=m.importSource.createdAt?Date.parse(m.importSource.createdAt):NaN;return Number.isFinite(original)?original:null;}
   const saved = Date.parse(m.createdAt);
   const valid = m.validFrom ? Date.parse(m.validFrom) : Number.NaN;
   if (Number.isFinite(valid) && (!Number.isFinite(saved) || valid < saved)) return valid;

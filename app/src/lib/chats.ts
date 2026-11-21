@@ -70,6 +70,29 @@ export function save<L extends Said>(lib: Library<L>, storage: Storage | undefin
   try { storage?.setItem(KEY, JSON.stringify(prune(lib))); } catch { /* per-viewer convenience only */ }
 }
 
+/** Snapshot already on disk, never the unsaved continuation visible in Talk. */
+export function savedChat<L extends Said>(id:string,storage:Storage|undefined=globalThis.localStorage):Chat<L>|null{
+  const saved=read(storage,KEY);
+  return valid<L>(saved)?saved.chats.find(c=>c.id===id)??null:null;
+}
+
+/** Rename, pin, delete and undo-delete must not turn saving back on. With
+ * saving off, apply those actions only to the previously saved transcript. */
+export function saveManagement<L extends Said>(lib:Library<L>,keepNew:boolean,restored?:Chat<L>,storage:Storage|undefined=globalThis.localStorage):void{
+  if(keepNew){save(lib,storage);return;}
+  const saved=read(storage,KEY);
+  const previous=new Map((valid<L>(saved)?saved.chats:[]).map(c=>[c.id,c]));
+  if(restored)previous.set(restored.id,restored);
+  if(!previous.size)return;
+  const kept=lib.chats.filter(c=>previous.has(c.id)).map(c=>{
+    const before=previous.get(c.id)!;
+    return {...before,title:c.named?c.title:titleOf(before.lines),named:c.named,pinned:c.pinned};
+  });
+  if(!kept.length){clear(storage);return;}
+  const current=kept.some(c=>c.id===lib.current)?lib.current:kept[0].id;
+  save({current,chats:kept},storage);
+}
+
 /** Forget every chat on this Mac (memories stay in Vestige). */
 export function clear(storage: Storage | undefined = globalThis.localStorage): void {
   try { storage?.removeItem(KEY); storage?.removeItem(LEGACY); } catch { /* nothing kept */ }

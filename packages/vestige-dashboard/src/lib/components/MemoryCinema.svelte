@@ -32,6 +32,8 @@
 	} from '$lib/graph/cinema/auteur';
 	import type { SemanticRole } from '$lib/graph/cinema/storm';
 	import type { CinemaSandbox } from '$lib/graph/cinema/sandbox';
+	import { CinemaSoundtrack } from '$lib/graph/cinema/soundtrack';
+	import { FallbackCinemaCanvas } from '$lib/graph/cinema/fallback-canvas';
 
 	interface Props {
 		nodes: GraphNode[];
@@ -51,7 +53,11 @@
 	let totalBeats = $state(0);
 	let narrationSource = $state<CinemaNarration['source'] | null>(null);
 	let webgpuActive = $state(false);
+	let fallbackActive = $state(false);
 	let voiceOn = $state(false);
+	let scoreOn = $state(true);
+	let letterboxOn = $state(true);
+	let paused = $state(false);
 	let localAiOn = $state(false);
 	// Hide all UI chrome (top bar + captions) for a clean demo capture. Toggle
 	// with H. Default on; flip to off to record the pure storm with nothing
@@ -64,15 +70,24 @@
 	let tension = $state(0); // 0..1 for the tension sparkline
 	let logline = $state('');
 	let plan = $state<DirectorPlan | null>(null);
+	// Dramatic Act Title Card & Anamorphic Optical Cut Flash state.
+	let actCardTitle = $state('');
+	let actCardSub = $state('');
+	let cutFlashTone = $state<'none' | 'gold' | 'crimson'>('none');
 
 	let canvasHost = $state<HTMLDivElement | undefined>(undefined);
 	let sandbox: CinemaSandbox | null = null;
+	let fallbackCanvas: FallbackCinemaCanvas | null = null;
+	let soundtrack: CinemaSoundtrack | null = null;
 	let director: CinemaDirector | null = null;
 	let path: CinemaPath | null = null;
 	let narration: CinemaNarration | null = null;
 	let rafId = 0;
 	let lastFrame = 0;
 	let typeTimer: ReturnType<typeof setInterval> | null = null;
+	let actCardTimer: ReturnType<typeof setTimeout> | null = null;
+	let cutFlashTimer: ReturnType<typeof setTimeout> | null = null;
+	let lastActShown = '';
 	let renderFailures = 0;
 	// ENDLESS DREAM MODE — after the tour ends, fire a new random crazier figure
 	// on this timer so the storm never sits idle. ($state so the template's
@@ -172,6 +187,32 @@
 		return mode === 'surprise' ? 'connection' : mode;
 	}
 
+	const ACT_SUBTITLES: Record<'I' | 'II' | 'III', string> = {
+		I: 'AWAKENING',
+		II: 'FRACTURE',
+		III: 'RESOLUTION',
+	};
+
+	function flashActCard(title: string, sub: string) {
+		if (reducedMotion) return;
+		if (actCardTimer) clearTimeout(actCardTimer);
+		actCardTitle = title;
+		actCardSub = sub;
+		actCardTimer = setTimeout(() => {
+			actCardTitle = '';
+			actCardSub = '';
+		}, 2100);
+	}
+
+	function triggerCutFlash(tone: 'gold' | 'crimson') {
+		if (reducedMotion) return;
+		if (cutFlashTimer) clearTimeout(cutFlashTimer);
+		cutFlashTone = tone;
+		cutFlashTimer = setTimeout(() => {
+			cutFlashTone = 'none';
+		}, 520);
+	}
+
 	function onBeat(beat: CinemaBeat, index: number, shot: ResolvedShot | null) {
 		beatIndex = index + 1;
 		const text = narration?.beats[index]?.text ?? beat.node.label ?? '';
@@ -183,19 +224,34 @@
 			directorNote = shot.why;
 			act = shot.act;
 			tension = shot.tension;
+			soundtrack?.setTension(shot.tension);
+			soundtrack?.cue(shot.scoreCue);
+			if (shot.act !== lastActShown) {
+				lastActShown = shot.act;
+				flashActCard(`ACT ${shot.act}`, ACT_SUBTITLES[shot.act]);
+			}
+			if (shot.cut === 'hard_cut' || shot.stormMode === 'contradiction') {
+				triggerCutFlash('crimson');
+			} else if (shot.cut === 'match_cut' || shot.stormMode === 'surprise') {
+				triggerCutFlash('gold');
+			}
 		}
+		const mode: StormMode = shot?.stormMode ?? 'connection';
+		const energy = shot?.tension ?? 0;
 		if (sandbox && webgpuActive) {
 			const wp = currentPositions?.get(beat.nodeId);
 			if (wp) {
-				const mode: StormMode = shot?.stormMode ?? 'connection';
 				// Pass act + 0-based beat index so the storm holds Act I dimmer AND
 				// fades in extra-soft on beats 0/1 (which otherwise wash to white).
 				sandbox.transitionTo(stormRole(mode), wp, shot?.act ?? 'I', index);
 			}
+			sandbox.setTension(energy);
 			// Drive flythrough strength from beat energy: high-tension beats fly
 			// THROUGH the storm (relaxed clamp + streak); reduced-motion = no streak.
-			const energy = shot?.tension ?? 0;
-			sandbox.setFlythrough(reducedMotion ? 0 : energy * 0.8);
+			sandbox.setFlythrough(reducedMotion ? 0 : energy * 0.85);
+		} else if (fallbackCanvas && fallbackActive) {
+			fallbackCanvas.transitionTo(stormRole(mode), index, energy);
+			fallbackCanvas.setFlythrough(reducedMotion ? 0 : energy * 0.85);
 		}
 	}
 
@@ -206,9 +262,15 @@
 		cancelAnimationFrame(rafId);
 		stopDreamMode();
 		if (typeTimer) clearInterval(typeTimer);
+		if (actCardTimer) clearTimeout(actCardTimer);
+		if (cutFlashTimer) clearTimeout(cutFlashTimer);
 		director?.stop();
 		sandbox?.dispose();
 		sandbox = null;
+		fallbackCanvas?.dispose();
+		fallbackCanvas = null;
+		soundtrack?.dispose();
+		soundtrack = null;
 		director = null;
 		narration = null;
 		renderFailures = 0;
@@ -217,6 +279,15 @@
 		plan = null;
 		act = 'I';
 		tension = 0;
+		paused = false;
+		lastActShown = '';
+		actCardTitle = '';
+		actCardSub = '';
+		cutFlashTone = 'none';
+
+		// Boot procedural Cinema Score synchronously inside the Launch tap gesture (iOS Safari compliant!).
+		soundtrack = new CinemaSoundtrack();
+		soundtrack.start(!scoreOn);
 
 		open = true;
 		stage = 'planning';
@@ -249,8 +320,9 @@
 		narration = await resolveNarration(path, localAiOn ? localAiFetcher() : fetchBackendNarration);
 		narrationSource = narration.source;
 
-		// Try the WebGPU storm; fall back silently to camera + captions.
+		// Try the WebGPU storm; fall back to high-DPI procedural volumetric canvas on iOS Safari / non-WebGPU.
 		webgpuActive = false;
+		fallbackActive = false;
 		if (canvasHost) {
 			try {
 				const { CinemaSandbox, isWebGPUSupported } = await import('$lib/graph/cinema/sandbox');
@@ -260,9 +332,18 @@
 					webgpuActive = true;
 				}
 			} catch (e) {
-				console.warn('[cinema] WebGPU sandbox unavailable, camera-only mode:', e);
+				console.warn('[cinema] WebGPU sandbox unavailable, booting volumetric fallback:', e);
 				sandbox = null;
 				webgpuActive = false;
+			}
+			if (!webgpuActive) {
+				try {
+					fallbackCanvas = new FallbackCinemaCanvas(canvasHost);
+					fallbackActive = true;
+				} catch {
+					fallbackCanvas = null;
+					fallbackActive = false;
+				}
 			}
 		}
 
@@ -279,9 +360,12 @@
 			onComplete: () => {
 				stage = 'done';
 				statusLine =
-					reducedMotion || !webgpuActive
+					reducedMotion || (!webgpuActive && !fallbackActive)
 						? 'End of tour.'
 						: '∞ Dreaming — endless generative figures';
+				if (!reducedMotion && (webgpuActive || fallbackActive)) {
+					flashActCard('∞', 'ENDLESS DREAM');
+				}
 				startDreamMode();
 			},
 		}, { reducedMotion, shots, centerOnOrigin: webgpuActive });
@@ -289,7 +373,9 @@
 		stage = 'playing';
 		statusLine = webgpuActive
 			? 'Rendering 150k-particle semantic storm on WebGPU…'
-			: 'Cinematic flythrough (captions mode).';
+			: fallbackActive
+				? 'Rendering volumetric cinema storm (iOS / WebGL-safe)…'
+				: 'Cinematic flythrough (captions mode).';
 		lastFrame = performance.now();
 		director.start();
 		loop();
@@ -304,41 +390,40 @@
 	// every frame reflects the latest pointer position with no backlog.
 	async function loop() {
 		const now = performance.now();
-		const dt = Math.max(0, Math.min(0.05, (now - lastFrame) / 1000));
+		const dt = paused ? 0 : Math.max(0, Math.min(0.05, (now - lastFrame) / 1000));
 		lastFrame = now;
 		// The camera director is the bulletproof core — it must advance every
 		// frame regardless of whether the WebGPU render succeeds.
-		try {
-			director?.update(dt);
-		} catch (e) {
-			console.warn('[cinema] director error:', e);
+		if (!paused) {
+			try {
+				director?.update(dt);
+			} catch (e) {
+				console.warn('[cinema] director error:', e);
+			}
 		}
-		// Compose interactive parallax ON TOP of the director's camera. The user
-		// nudges yaw/pitch/zoom; we ease toward 0 when idle so the scripted film is
-		// seamless. sandbox.render() re-clamps distance + lookAt(origin), so the
-		// user can never break the framing — this is purely additive sugar.
-		if (!reducedMotion && sandbox && webgpuActive) {
-			const cam = sandbox.cameraRef;
+		// Compose interactive parallax ON TOP of the director's camera.
+		if (!reducedMotion && (sandbox || fallbackCanvas)) {
 			const idle = performance.now() - lastInputAt > IDLE_MS;
 			const yawT = idle ? 0 : pointer.x * MAX_YAW;
 			const pitchT = idle ? 0 : pointer.y * MAX_PITCH;
-			// Snappier response: faster damping while the user is actively steering
-			// (lam 9 ≈ ~110ms to converge → feels immediate), gentle glide home when
-			// idle (lam 1.5) so the handoff back to the film stays cinematic.
 			const lam = idle ? 1.5 : 9.0;
-			camOff.yaw = damp(camOff.yaw, yawT, lam, dt);
-			camOff.pitch = damp(camOff.pitch, pitchT, lam, dt);
-			if (idle) zoomTarget = damp(zoomTarget, 0, 1.2, dt);
-			zoomLive = damp(zoomLive, zoomTarget, 8.0, dt);
-			// Spherical offset around the director's current camera position
-			// (target = origin).
-			const dir = cam.position.clone();
-			const sph = new THREE.Spherical().setFromVector3(dir);
-			sph.theta += camOff.yaw;
-			sph.phi = THREE.MathUtils.clamp(sph.phi + camOff.pitch, 0.2, Math.PI - 0.2);
-			sph.radius *= 1 - zoomLive * 0.35;
-			dir.setFromSpherical(sph);
-			cam.position.copy(dir);
+			const stepDt = dt || 0.016;
+			camOff.yaw = damp(camOff.yaw, yawT, lam, stepDt);
+			camOff.pitch = damp(camOff.pitch, pitchT, lam, stepDt);
+			if (idle) zoomTarget = damp(zoomTarget, 0, 1.2, stepDt);
+			zoomLive = damp(zoomLive, zoomTarget, 8.0, stepDt);
+			if (sandbox && webgpuActive) {
+				const cam = sandbox.cameraRef;
+				const dir = cam.position.clone();
+				const sph = new THREE.Spherical().setFromVector3(dir);
+				sph.theta += camOff.yaw;
+				sph.phi = THREE.MathUtils.clamp(sph.phi + camOff.pitch, 0.2, Math.PI - 0.2);
+				sph.radius *= 1 - zoomLive * 0.35;
+				dir.setFromSpherical(sph);
+				cam.position.copy(dir);
+			} else if (fallbackCanvas && fallbackActive) {
+				fallbackCanvas.setParallax(camOff.yaw, camOff.pitch);
+			}
 		}
 		// Snapshot the sandbox so the async catch can't act on a sandbox that
 		// close() nulled out while the render promise was in flight.
@@ -348,44 +433,49 @@
 				await sb.render(dt); // ← AWAIT: back-pressure, no frame pile-up
 				renderFailures = 0;
 			} catch (e) {
-				// A render failure must never stall the tour. After a few
-				// consecutive failures, drop to camera-only (captions still play).
+				// A render failure must never stall the tour. Fall back to volumetric canvas.
 				if (++renderFailures >= 3 && sandbox === sb) {
-					console.warn('[cinema] WebGPU render failing, dropping to camera-only:', e);
+					console.warn('[cinema] WebGPU render failing, switching to volumetric fallback:', e);
 					webgpuActive = false;
 					sb.dispose();
 					sandbox = null;
+					if (canvasHost && !fallbackCanvas) {
+						try {
+							fallbackCanvas = new FallbackCinemaCanvas(canvasHost);
+							fallbackActive = true;
+						} catch {}
+					}
 				}
 			}
+		} else if (fallbackCanvas && fallbackActive) {
+			fallbackCanvas.render(dt);
 		}
 		// Schedule the NEXT frame only after this one's render resolved.
 		rafId = requestAnimationFrame(loop);
 	}
 
-	// ── ENDLESS DREAM MODE ──────────────────────────────────────────────────
-	// When the scripted tour ends, instead of freezing on the last figure, the
-	// storm enters an infinite generative loop: every few seconds it morphs into
-	// a fresh RANDOM procedural figure (supershape, torus-knot, lissajous, helix,
-	// quantum foam) and detonates a color blast — each one crazier than the last.
-	// The render loop() is already running, so we just fire dreamBeats on a timer.
 	function startDreamMode() {
-		if (reducedMotion || !sandbox || !webgpuActive) return; // honor reduced-motion
+		if (reducedMotion || (!webgpuActive && !fallbackActive)) return;
 		stopDreamMode();
-		// The endless dream gently flies THROUGH the procedural figures.
-		if (!reducedMotion) sandbox?.setFlythrough(0.6);
-		// Fire the first wild figure immediately, then keep going forever.
+		if (!reducedMotion) {
+			sandbox?.setFlythrough(0.65);
+			fallbackCanvas?.setFlythrough(0.55);
+		}
 		sandbox?.dreamBeat();
+		fallbackCanvas?.dreamBeat();
+		soundtrack?.setTension(0.55);
 		caption = '';
 		chip = 'Dreaming';
 		dreamTimer = setInterval(() => {
-			// Sandbox may have been torn down (close / render-fail fallback).
-			if (!sandbox || !webgpuActive) {
+			if (paused) return;
+			if (!webgpuActive && !fallbackActive) {
 				stopDreamMode();
 				return;
 			}
-			sandbox.dreamBeat();
-		}, 5500); // a beat every ~5.5s — the blast flares then the figure settles
-		           // into its clean shape before the next detonation.
+			sandbox?.dreamBeat();
+			fallbackCanvas?.dreamBeat();
+			soundtrack?.cue('motif');
+		}, 5500);
 	}
 
 	function stopDreamMode() {
@@ -399,31 +489,62 @@
 		cancelAnimationFrame(rafId);
 		stopDreamMode();
 		if (typeTimer) clearInterval(typeTimer);
+		if (actCardTimer) clearTimeout(actCardTimer);
+		if (cutFlashTimer) clearTimeout(cutFlashTimer);
 		if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-		// Reset flythrough + parallax so a Replay never inherits stale offsets.
 		if (sandbox) sandbox.setFlythrough?.(0);
 		camOff.yaw = camOff.pitch = 0;
 		zoomTarget = zoomLive = 0;
 		director?.stop();
 		sandbox?.dispose();
 		sandbox = null;
+		fallbackCanvas?.dispose();
+		fallbackCanvas = null;
+		soundtrack?.dispose();
+		soundtrack = null;
 		director = null;
 		open = false;
 		stage = 'idle';
+		paused = false;
 		webgpuActive = false;
+		fallbackActive = false;
+		actCardTitle = '';
+		actCardSub = '';
+		cutFlashTone = 'none';
 	}
 
-	// a11y: Escape closes the fullscreen overlay; the close button auto-focuses
-	// on open so keyboard users land inside the dialog.
+	// Sync Score mute checkbox to live procedural soundtrack.
+	$effect(() => {
+		soundtrack?.setMuted(!scoreOn);
+	});
+
+	// Resize WebGPU & fallback canvas cleanly on window resize / iOS orientation flip.
+	$effect(() => {
+		if (!open || typeof window === 'undefined') return;
+		const onResize = () => {
+			sandbox?.resize();
+			fallbackCanvas?.resize();
+		};
+		window.addEventListener('resize', onResize, { passive: true });
+		return () => window.removeEventListener('resize', onResize);
+	});
+
+	// a11y: Escape closes; H hides chrome; L toggles 2.39:1 letterbox; Space pauses/resumes.
 	let closeBtn = $state<HTMLButtonElement | undefined>(undefined);
 	function onOverlayKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			close();
 		} else if (e.key === 'h' || e.key === 'H') {
-			// Toggle UI chrome for a clean demo capture (hide top bar + captions).
 			e.preventDefault();
 			cinemaChrome = !cinemaChrome;
+		} else if (e.key === 'l' || e.key === 'L') {
+			e.preventDefault();
+			letterboxOn = !letterboxOn;
+		} else if (e.key === ' ' && stage === 'playing') {
+			e.preventDefault();
+			paused = !paused;
+			if (!paused) lastFrame = performance.now();
 		}
 	}
 	$effect(() => {
@@ -460,7 +581,11 @@
 		};
 		let pinchPrev: number | null = null;
 		const onTouchMove = (e: TouchEvent) => {
-			if (e.touches.length === 2) {
+			if (e.touches.length === 1) {
+				pointer.x = (e.touches[0].clientX / window.innerWidth) * 2 - 1;
+				pointer.y = -(e.touches[0].clientY / window.innerHeight) * 2 + 1;
+				markInput();
+			} else if (e.touches.length === 2) {
 				const dx = e.touches[0].clientX - e.touches[1].clientX;
 				const dy = e.touches[0].clientY - e.touches[1].clientY;
 				const dist = Math.hypot(dx, dy);
@@ -560,6 +685,28 @@
 	>
 		<div class="cinema-canvas" bind:this={canvasHost}></div>
 
+		<!-- Filmic 35mm optical vignette + micro-grain + anamorphic cut-flash sweep -->
+		<div class="cinema-vignette" aria-hidden="true"></div>
+		{#if cutFlashTone !== 'none'}
+			<div class="cinema-cut-flash {cutFlashTone}" aria-hidden="true"></div>
+		{/if}
+
+		<!-- 2.39:1 Anamorphic Cinema Letterbox Bars (toggleable with L) -->
+		{#if letterboxOn}
+			<div class="cinema-bar cinema-bar-top" aria-hidden="true"></div>
+			<div class="cinema-bar cinema-bar-bottom" aria-hidden="true"></div>
+		{/if}
+
+		<!-- Dramatic Act Interstitial Title Card -->
+		{#if actCardTitle}
+			<div class="cinema-act-card" aria-hidden="true">
+				<span class="cinema-act-rule"></span>
+				<div class="cinema-act-roman">{actCardTitle}</div>
+				<div class="cinema-act-sub">{actCardSub}</div>
+				<span class="cinema-act-rule"></span>
+			</div>
+		{/if}
+
 		<!-- Press H to hide all chrome for a clean demo capture. A tiny restore hint
 		     shows while hidden so it's never a trap. -->
 		{#if !cinemaChrome}
@@ -572,8 +719,8 @@
 		<!-- Top bar: status + close -->
 		<div class="cinema-top glass-subtle">
 			<div class="flex items-center gap-2 text-xs text-dim">
-				<span class="cinema-dot" class:active={stage === 'playing'}></span>
-				<span>{statusLine}</span>
+				<span class="cinema-dot" class:active={stage === 'playing' && !paused}></span>
+				<span>{paused ? 'Paused (Space to resume)' : statusLine}</span>
 				{#if plan}
 					<span class="cinema-badge" title="Who directed this film">
 						{plan.source === 'deterministic' ? 'Auteur (local)' : 'Auteur (AI)'}
@@ -582,10 +729,17 @@
 				{#if narrationSource}
 					<span class="cinema-badge">{narrationSource === 'backend-llm' ? 'AI narration' : 'Live captions'}</span>
 				{/if}
-				{#if webgpuActive}<span class="cinema-badge cinema-badge-gpu">WebGPU</span>{/if}
+				{#if webgpuActive}<span class="cinema-badge cinema-badge-gpu">WebGPU 150K</span>
+				{:else if fallbackActive}<span class="cinema-badge cinema-badge-gpu">Volumetric 2D</span>{/if}
 				{#if stage === 'playing'}<span class="cinema-act">Act {act}</span>{/if}
 			</div>
 			<div class="flex items-center gap-2">
+				<label class="cinema-toggle" title="Procedural ambient cinema soundtrack">
+					<input type="checkbox" bind:checked={scoreOn} /> Score
+				</label>
+				<label class="cinema-toggle" title="2.39:1 anamorphic cinema letterbox (L)">
+					<input type="checkbox" bind:checked={letterboxOn} /> 2.39:1
+				</label>
 				<label class="cinema-toggle" title="Speak narration aloud">
 					<input type="checkbox" bind:checked={voiceOn} /> Voice
 				</label>
@@ -648,9 +802,98 @@
 		inset: 0;
 		z-index: 0;
 	}
+	/* 35mm optical vignette framing the viewport edges */
+	.cinema-vignette {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		pointer-events: none;
+		background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(2, 2, 10, 0.72) 100%);
+	}
+	/* Anamorphic horizontal optical lens flare sweep on dramatic hard/match cuts */
+	.cinema-cut-flash {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		pointer-events: none;
+		animation: cinema-flare-sweep 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+	}
+	.cinema-cut-flash.crimson {
+		background: radial-gradient(ellipse 90% 10% at 50% 50%, rgba(255, 45, 85, 0.55) 0%, rgba(255, 30, 80, 0.16) 45%, transparent 75%);
+	}
+	.cinema-cut-flash.gold {
+		background: radial-gradient(ellipse 95% 9% at 50% 50%, rgba(255, 214, 102, 0.58) 0%, rgba(167, 139, 250, 0.18) 48%, transparent 78%);
+	}
+	@keyframes cinema-flare-sweep {
+		0% { opacity: 0; transform: scaleX(0.35); }
+		22% { opacity: 1; transform: scaleX(1.15); }
+		100% { opacity: 0; transform: scaleX(1.6); }
+	}
+	/* 2.39:1 Anamorphic Cinema Letterbox Bars */
+	.cinema-bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: clamp(28px, 6.2vh, 66px);
+		background: linear-gradient(180deg, #010105 0%, rgba(1, 1, 6, 0.96) 100%);
+		z-index: 2;
+		pointer-events: none;
+		animation: cinema-bar-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.cinema-bar-top {
+		top: 0;
+		border-bottom: 1px solid rgba(167, 139, 250, 0.12);
+	}
+	.cinema-bar-bottom {
+		bottom: 0;
+		border-top: 1px solid rgba(167, 139, 250, 0.12);
+	}
+	@keyframes cinema-bar-in {
+		from { transform: scaleY(0); opacity: 0; }
+		to { transform: scaleY(1); opacity: 1; }
+	}
+	/* Dramatic Act Interstitial Title Card */
+	.cinema-act-card {
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		pointer-events: none;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.45rem;
+		animation: cinema-act-fade 2.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.cinema-act-rule {
+		width: min(180px, 36vw);
+		height: 1px;
+		background: linear-gradient(90deg, transparent, rgba(255, 224, 150, 0.7), transparent);
+	}
+	.cinema-act-roman {
+		font-size: clamp(0.75rem, 1.4vw, 0.95rem);
+		letter-spacing: 0.42em;
+		text-transform: uppercase;
+		color: rgba(255, 217, 138, 0.92);
+		text-shadow: 0 0 24px rgba(255, 200, 90, 0.55);
+	}
+	.cinema-act-sub {
+		font-size: clamp(1.35rem, 3.6vw, 2.4rem);
+		font-weight: 300;
+		letter-spacing: 0.32em;
+		text-transform: uppercase;
+		color: #fff;
+		text-shadow: 0 4px 36px rgba(0, 0, 0, 0.92), 0 0 28px rgba(167, 139, 250, 0.45);
+	}
+	@keyframes cinema-act-fade {
+		0% { opacity: 0; transform: scale(0.96); letter-spacing: 0.2em; }
+		20% { opacity: 1; transform: scale(1); }
+		75% { opacity: 1; transform: scale(1.02); }
+		100% { opacity: 0; transform: scale(1.05); }
+	}
 	.cinema-top {
 		position: relative;
-		z-index: 2;
+		z-index: 5;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -742,7 +985,7 @@
 	}
 	.cinema-caption-wrap {
 		position: relative;
-		z-index: 2;
+		z-index: 5;
 		margin-top: auto;
 		padding: 1rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
 		max-width: 720px;

@@ -3,7 +3,7 @@
 // Field and chat are linked only by ids the owner returns, never by matching words.
 import {SvelteMap} from 'svelte/reactivity';
 import type {MindEngine, FieldMemory} from './engine';
-import type {OwnerMemory, PlanStatus} from '../desktop/runtime';
+import type {OwnerMemory, OwnerStatus, PlanStatus, H2skSignals} from '../desktop/runtime';
 
 let engine: MindEngine | null = null;
 /** Saves made by Talk: their raises are Talk's to show, and they are not "another AI". */
@@ -33,10 +33,14 @@ export type CameBackMoment = {
   source: 'talk' | 'other';
   old?: OwnerMemory | null;
   trigger?: OwnerMemory | null;
+  h2sk?: H2skSignals;
+  previewMode?: 'embrace' | 'alert' | 'eureka' | 'timebridge' | 'constellation';
 };
 /** A quiet line the field adds to the chat thread. */
 export type ChatEvent = { kind: 'away' | 'other' | 'raised'; text: string; memoryId?: string; receiptId?: string };
 type Events = {
+  /** A provider choice applies to every mounted view before another turn. */
+  aiChanged: OwnerStatus;
   /** field → chat: the memory under the cursor, or null. */
   peek: { memory: OwnerMemory; pinned: boolean } | null;
   /** field → chat: light the bubble that saved this memory. */
@@ -44,7 +48,7 @@ type Events = {
   /** anything → chat: fill the composer and focus it. */
   compose: string;
   /** anything → Home: change room. */
-  goto: { tab: 'talk' | 'came'; receiptId?: string; memoryId?: string };
+  goto: { tab: 'talk' | 'came' | 'connections'; receiptId?: string; memoryId?: string };
   /** field → chat: a quiet line in the thread. */
   event: ChatEvent;
   /** Talk or the watcher → Home's moment runner. */
@@ -114,6 +118,10 @@ export const universeMemo: { view: string; entity: string | null; picked: string
 /** Memory content by id, filled from the field list and lookups, for peeks, dots and cards. Reactive, so a late lookup fills in what is already on screen. */
 export const memories = new SvelteMap<string, OwnerMemory>();
 export function cache(list: OwnerMemory[]) { for (const m of list) memories.set(m.id, m); }
+/** Keep earlier wording available to receipts while retiring it from Explore. */
+export function supersede(id:string,nextId:string){if(id===nextId)return;const old=memories.get(id);if(old)memories.set(id,{...old,supersededBy:nextId});engine?.forget(id);}
+export function activeMemories(){return [...memories.values()].filter(m=>!m.supersededBy&&!m.importInvalidated);}
+export function invalidateImport(batch:string,invalidated:boolean){for(const m of memories.values())if(m.importBatch===batch){memories.set(m.id,{...m,importInvalidated:invalidated});if(invalidated)engine?.forget(m.id);}}
 /**
  * Saves made by Talk carry the exact tag `companion`, and Stara's own writes carry `companion-link`
  * (the trigger of a raise she picked), `companion-filing`, `companion-asked` or `companion-answered`

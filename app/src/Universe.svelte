@@ -15,7 +15,10 @@
  import {emit,mind,cache,memories as fetched} from './lib/mind/bus';
  import {owner} from './lib/desktop/runtime';
  import {persona} from './lib/persona.svelte';
- import {voice} from './lib/voice';
+ import {memoryVoice} from './lib/voice';
+ import {motion as motionPrefs,saveMotion} from './lib/motion.svelte';
+ import IdentityGlyph from './IdentityGlyph.svelte';
+ import {identityGlyph} from './lib/identity-glyph';
 
  let {
   all,changes,lookup,born=null,rail=true,counts=[],clearLeft=0,
@@ -33,15 +36,11 @@
 
  // Motion: full or reduced, and the ambient breathing can be paused. Every action works either way.
  const MOTION='vestige.motion.v1';
- const prefersStill=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- let motion=$state<'full'|'reduced'>(prefersStill?'reduced':'full');
  let paused=$state(false);
- try{const v=JSON.parse(localStorage.getItem(MOTION)??'null');if(v?.motion==='reduced'||v?.motion==='full')motion=v.motion;if(typeof v?.paused==='boolean')paused=v.paused;}catch{/* per-viewer convenience only */}
- $effect(()=>{try{localStorage.setItem(MOTION,JSON.stringify({motion,paused}));}catch{/* per-viewer convenience only */}});
- const still=$derived(motion==='reduced');
+ try{const v=JSON.parse(localStorage.getItem(MOTION)??'null');if(typeof v?.paused==='boolean')paused=v.paused;}catch{/* per-viewer convenience only */}
+ $effect(()=>{try{localStorage.setItem(MOTION,JSON.stringify({motion:motionPrefs.choice,paused}));}catch{/* per-viewer convenience only */}});
+ const still=$derived(motionPrefs.reduced);
 
- /** The icon and colour for an anchor: person, place, topic, or the kind of thing (food, file…). */
- const markOf=(a:{tag:string;kind:string})=>a.kind==='thing'?a.tag.slice(0,a.tag.indexOf(':')):a.kind;
  // Opening someone or something loads its newest memories from the whole store, not just the recent ones.
  let loading=$state(false);
  $effect(()=>{
@@ -227,7 +226,7 @@
   // Below the time line: the words live above it, so gold never crosses them.
   return `M${a.x} ${a.y} Q${mx} ${a.y+lift*1.7} ${b.x} ${b.y}`;
  };
- const said=(m:OwnerMemory)=>voice(m.content,persona.user);
+ const said=(m:OwnerMemory)=>memoryVoice(m,persona.user);
  const excerpt=(m:OwnerMemory|undefined,n=64)=>{if(!m)return '';const t=said(m);return t.length>n?t.slice(0,n-1)+'…':t;};
  const headline=(m:OwnerMemory|undefined)=>{if(!m)return '';const s=said(m).split(/(?<=[.!?])\s/)[0];return s.length>70?s.slice(0,69)+'…':s;};
  const who=(m:OwnerMemory)=>m.tags.includes('imported')?(m.source?.replace(/^Imported from /,'')??'an import'):m.tags.includes('companion')?'Talk':m.source||'another AI';
@@ -249,17 +248,6 @@
  const arrive=(_:Element)=>({delay:still?0:180,duration:still?0:620,css:(k:number)=>`opacity:${k};transform:scale(${0.55+0.45*(1-(1-k)**3)})`});
 </script>
 
-{#snippet icon(kind:string)}
- <svg viewBox="0 0 24 24" aria-hidden="true">
-  {#if kind==='person'}<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>
-  {:else if kind==='place'}<path d="M12 21s-6.5-6.3-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.7 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/>
-  {:else if kind==='food'}<path d="M8 3v8M5.5 3v5a2.5 2.5 0 0 0 5 0V3M8 11v10M16.5 21V3c-2 1.5-3 4-3 7h3"/>
-  {:else if kind==='file'}<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>
-  {:else if kind==='topic'}<path d="M9 4 7 20M17 4l-2 16M4.5 9h16M3.5 15h16"/>
-  {:else}<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/>{/if}
- </svg>
-{/snippet}
-
 <svelte:window onkeydown={keys}/>
 
 <section class="world {tone}" class:still class:paused class:dragging class:replaying bind:this={root} bind:clientWidth={W} bind:clientHeight={H} onpointermove={track_}
@@ -273,12 +261,14 @@
     {#each anchors as a (a.tag)}<line class="tether" class:aside={a.aside} x1={HEART.x} y1={HEART.y} x2={a.x} y2={a.y}/>{/each}
    </svg>
    {#each anchors as a,i (a.tag)}
+    {@const glyph=identityGlyph(a.tag)}
     <button class="anchor {a.kind}" class:aside={a.aside} tabindex={a.aside?-1:0} aria-hidden={a.aside} style:left={`${a.x}px`} style:top={`${a.y}px`} style:--d={`${(i%6)*0.7}s`}
+     style:--identity-accent={glyph.accent} style:--identity-soft={glyph.soft} style:--identity-duration={`${glyph.duration}s`} style:--identity-delay={`${glyph.delay}s`}
      onclick={()=>choose(a.tag,{x:a.x,y:a.y})} aria-label={`${a.name}, ${a.count} ${a.count===1?'memory':'memories'}`}>
-     <span class="mark {markOf(a)}" aria-hidden="true">{@render icon(markOf(a))}</span><span class="name">{a.name}</span><span class="n">{a.count}</span>
+     <span class="mark" aria-hidden="true"><IdentityGlyph tag={a.tag} size={26}/></span><span class="name">{a.name}</span><span class="n">{a.count}</span>
     </button>
    {/each}
-   <p class="guide" style:top={`${HEART.y+Math.min(W,H)*0.12}px`}>{anchors.length?'Choose someone to explore what you remember.':'When you mention people and places, they gather here around your heart.'}</p>
+   {#if !anchors.length}<p class="guide" style:top={`${HEART.y+Math.min(W,H)*0.12}px`}>When you mention people and places, they gather here around your heart.</p>{/if}
    {#if anchors.length}
     <p class="guide okey" style:top={`${HEART.y+Math.min(W,H)*0.12+28}px`} aria-hidden="true">
      {#if anchors.some(a=>a.kind==='person')}<span class="k person"><i></i>people</span>{/if}{#if anchors.some(a=>a.kind==='place')}<span class="k place"><i></i>places</span>{/if}{#if anchors.some(a=>a.kind==='thing')}<span class="k thing"><i></i>things</span>{/if}{#if anchors.some(a=>a.kind==='topic')}<span class="k topic"><i></i>topics</span>{/if}
@@ -335,6 +325,7 @@
     <button class="station {m?memoryKind(m):'neutral'}" class:gold={came.has(p.id)} class:trigger={triggers.has(p.id)} class:on={picked===p.id}
      class:dim={!!lit&&!lit.has(p.id)} class:horb={!!born&&isTarget}
      style:left={`${p.x}px`} style:top={`${p.y}px`}
+     style:--orb-delay={`${-(i%8)*.85}s`} style:--orb-duration={`${6.5+(i%5)*.7}s`}
      onclick={()=>open(p.id)} aria-pressed={picked===p.id}
      aria-label={`${excerpt(m,80)}. ${chr.label(p.t,i)}${came.has(p.id)?'. Came back':''}${triggers.has(p.id)?'. Brought memories back':''}`}>
      {#if showTitles}<span class="title" style:width={`${Math.min(200,gap-14)}px`}>{headline(m)}</span>{/if}
@@ -359,7 +350,7 @@
      <p class="eyebrow">{came.has(chosen.id)?'✦ Came back · ':''}{who(chosen)} · {month(moment(chosen))}</p>
      <p class="text" id="read-text">{said(chosen)}</p>
      {#if pickedWhy&&current}
-      <p class="why">Brought back by “{excerpt(lookup(current.triggerId),90)}” · both name {nameOf(pickedWhy.entity)} · {days(pickedWhy.before)} → {days(pickedWhy.after)} days of stability</p>
+      <p class="why">Brought back by “{excerpt(lookup(current.triggerId),90)}” · {__WEB__?pickedWhy.reason:`both name ${nameOf(pickedWhy.entity)}`} · {days(pickedWhy.before)} → {days(pickedWhy.after)} {__WEB__?'importance':'days of stability'}</p>
      {/if}
      <div class="tools" role="group" aria-label="This memory">
       <button class="talk" onclick={()=>talkAbout(chosen)}>Talk about this</button>
@@ -391,7 +382,7 @@
      {#if receipts}
       <ul class="receipts">
        {#each current.changes as c (c.receiptId??c.memoryId)}
-        <li><span class="dir {c.direction}">{c.direction==='raise'?'raised':c.direction==='lower'?'lowered':'undone'}</span>{excerpt(lookup(c.memoryId),48)||c.memoryId} · {days(c.before)} → {days(c.after)} days · {c.entity||'—'} · {c.receiptId??'no receipt'}</li>
+        <li><span class="dir {c.direction}">{c.direction==='raise'?'raised':c.direction==='lower'?'lowered':'undone'}</span>{excerpt(lookup(c.memoryId),48)||c.memoryId} · {days(c.before)} → {days(c.after)} {__WEB__?'importance':'days'} · {c.entity||'—'} · {c.receiptId??'no receipt'}</li>
        {/each}
        <li class="fine">Replay redraws what was recorded. Watching it changes nothing. A shared name shows why an earlier moment matters again, not that one caused the other.</li>
       </ul>
@@ -410,7 +401,7 @@
  {/if}
 
  <div class="motion" role="group" aria-label="Motion">
-  <button onclick={()=>motion=motion==='full'?'reduced':'full'} aria-pressed={motion==='reduced'}>Motion {motion==='full'?'full':'reduced'}</button>
+  <button onclick={()=>saveMotion(motionPrefs.choice==='full'?'reduced':'full')} aria-pressed={motionPrefs.reduced}>Motion {motionPrefs.choice}</button>
   <button onclick={()=>paused=!paused} aria-pressed={paused}>{paused?'Resume':'Pause'} breathing</button>
  </div>
 </section>
@@ -429,17 +420,18 @@
 
  /* The overview: people and places around the heart. */
  .anchor{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:#efe9ff;cursor:pointer;padding:10px 14px;border-radius:24px;font:600 14px ui-sans-serif,system-ui}
- .anchor:hover .mark,.anchor:focus-visible .mark{transform:scale(1.35);box-shadow:0 0 28px #e2d6ff,0 0 60px #8a5cffaa}
+ .anchor:hover .mark,.anchor:focus-visible .mark{scale:1.13;box-shadow:0 0 0 1px color-mix(in srgb,var(--identity-accent) 55%,transparent),0 0 28px var(--identity-soft),0 0 54px var(--identity-soft)}
  .anchor:focus-visible{outline:none}
  .anchor:focus-visible .name{text-decoration:underline;text-underline-offset:4px}
- .anchor .mark{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9b0ff 40%,#6e4ad8);box-shadow:0 0 18px #b48cff,0 0 40px #8a5cff66;transition:transform .25s,box-shadow .25s;animation:glow 4.6s ease-in-out var(--d,0s) infinite}
- .anchor.place .mark{border-radius:4px;rotate:45deg;background:radial-gradient(circle at 35% 30%,#fff,#9ff7e2 40%,#1f8f78);box-shadow:0 0 18px #6ff3d6,0 0 36px #6ff3d655}
- .anchor.thing .mark{width:14px;height:14px;background:radial-gradient(circle,#fff,#ffd58a 50%,#a86a1a)}
- .anchor .name{text-shadow:0 0 14px #000,0 0 4px #000}
+ .anchor .mark{position:relative;isolation:isolate;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 26%,color-mix(in srgb,var(--identity-accent) 22%,#fff) 0%,color-mix(in srgb,var(--identity-accent) 13%,#18102d) 32%,#100b22 76%);box-shadow:0 0 0 1px color-mix(in srgb,var(--identity-accent) 35%,transparent),0 0 22px var(--identity-soft),0 0 44px color-mix(in srgb,var(--identity-soft) 65%,transparent);transition:scale .25s,box-shadow .25s;animation:identity-float var(--identity-duration,10s) ease-in-out var(--identity-delay,0s) infinite;will-change:transform}
+ .anchor .mark::before{content:'';position:absolute;inset:-15px;z-index:-2;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,var(--identity-soft),transparent);opacity:.65;animation:identity-aura 6.5s ease-in-out var(--identity-delay,0s) infinite;will-change:transform,opacity}
+ .anchor .mark::after{content:'';position:absolute;inset:4px;border:1px solid color-mix(in srgb,var(--identity-accent) 22%,transparent);border-radius:50%;pointer-events:none;opacity:.65;z-index:-1}
+ .anchor .name{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.01em;text-shadow:0 0 14px #000,0 0 4px #000}
  .anchor .n{font:500 11px ui-monospace,Menlo,monospace;color:#a9a3c8;text-shadow:0 0 8px #000}
- @keyframes glow{50%{box-shadow:0 0 26px #d9c6ff,0 0 56px #8a5cff88}}
- .paused .anchor .mark{animation-play-state:paused}
- .still .anchor .mark{animation:none}
+ @keyframes identity-float{0%,100%{transform:translate3d(-1px,1px,0) rotate(-1deg)}50%{transform:translate3d(1px,-4px,0) rotate(2deg)}}
+ @keyframes identity-aura{0%,100%{opacity:.4;transform:scale(.94)}50%{opacity:.85;transform:scale(1.13)}}
+ .paused .anchor .mark,.paused .anchor .mark::before,.paused .station .dot,.paused .who h2::before{animation-play-state:paused}
+ .still .anchor .mark,.still .anchor .mark::before,.still .station .dot{animation:none;transform:none;translate:none}
  .guide{position:absolute;left:50%;transform:translateX(-50%);margin:0;color:#cfc8ea;font-size:14px;text-align:center;text-shadow:0 0 14px #000;pointer-events:none;white-space:nowrap}
 
  /* A person's page. */
@@ -457,7 +449,8 @@
  .halo,.spark{mix-blend-mode:screen}
  .halo.lower{filter:hue-rotate(190deg) saturate(.6)}
  .station{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;border:0;background:none;cursor:pointer;padding:0;display:grid;place-items:center;transition:opacity .4s}
- .station .dot{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e9e2ff 45%,#9d8ad8);box-shadow:0 0 14px #d9c6ffaa,0 0 34px #8a5cff55;transition:transform .25s,box-shadow .25s}
+ .station .dot{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e9e2ff 45%,#9d8ad8);box-shadow:0 0 14px #d9c6ffaa,0 0 34px #8a5cff55;transition:transform .25s,box-shadow .25s;animation:memory-light var(--orb-duration,8s) ease-in-out var(--orb-delay,0s) infinite;will-change:translate,opacity}
+ @keyframes memory-light{0%,100%{translate:0 1px;opacity:.84}50%{translate:0 -2px;opacity:1}}
  .station.gold .dot{background:radial-gradient(circle at 35% 30%,#fff,#ffe2a8 45%,#c98a2a);box-shadow:0 0 16px #ffd58a,0 0 38px #ffb04a55}
  .station.trigger .dot{box-shadow:0 0 0 2px #ffd58a99,0 0 18px #ffd58a}
  .station:hover .dot{transform:scale(1.45);box-shadow:0 0 22px #e2d6ff,0 0 46px #8a5cff99}
@@ -525,9 +518,6 @@
  .still .who h2::before{animation:none}
 
  /* ---------- What a memory is: colour and shape. Gold is only what happened to it. ---------- */
- .anchor .mark{background:radial-gradient(circle at 35% 30%,#fff,#c69aff 42%,#7a4ad8);box-shadow:0 0 18px #c69aff,0 0 40px #c69aff66}
- .anchor.place .mark{background:radial-gradient(circle at 35% 30%,#fff,#65eacd 42%,#1f8f78);box-shadow:0 0 18px #65eacd,0 0 36px #65eacd55}
- .anchor.thing .mark{width:15px;height:15px;border-radius:4px;background:radial-gradient(circle at 35% 30%,#fff,#d5d9ee 45%,#7d82a0);box-shadow:0 0 16px #d5d9eecc,0 0 32px #d5d9ee55}
  .station.event .dot{background:radial-gradient(circle at 35% 30%,#fff,#85bfff 45%,#2f6fc0);box-shadow:0 0 14px #85bfffaa,0 0 34px #85bfff44}
  .station.preference .dot{border-radius:0;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);width:20px;height:20px;background:radial-gradient(circle,#fff,#f6a4d2 45%,#c2508f);box-shadow:none;filter:drop-shadow(0 0 8px #f6a4d2)}
  .station.fact .dot{background:transparent;border:2.5px solid #d5d9ee;box-shadow:0 0 12px #d5d9ee88;width:12px;height:12px}
@@ -547,20 +537,8 @@
  .k.place i{border-radius:2px;rotate:45deg;width:8px;height:8px;background:#65eacd;box-shadow:0 0 8px #65eacd}
  .k.thing i{border-radius:2px;background:#d5d9ee;box-shadow:0 0 8px #d5d9ee}
 
- /* Each light carries the icon of what it is: a person, a place, food, a file, or something else. */
- .anchor .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;rotate:0deg}
- .anchor .mark svg{width:17px;height:17px;fill:none;stroke:#1b1033;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
- .anchor .mark.person{background:radial-gradient(circle at 35% 30%,#fff,#c69aff 48%,#7a4ad8);box-shadow:0 0 18px #c69aff,0 0 40px #c69aff66}
- .anchor .mark.place{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#65eacd 48%,#1f8f78);box-shadow:0 0 18px #65eacd,0 0 40px #65eacd55}
- .anchor .mark.place svg{stroke:#06302a}
- .anchor .mark.food{background:radial-gradient(circle at 35% 30%,#fff,#ffb37a 48%,#c0662a);box-shadow:0 0 18px #ffb37a,0 0 40px #ffb37a55}
- .anchor .mark.food svg{stroke:#3a1a06}
- .anchor .mark.file,.anchor .mark.symbol{background:radial-gradient(circle at 35% 30%,#fff,#d5d9ee 48%,#7d82a0);box-shadow:0 0 16px #d5d9eecc,0 0 32px #d5d9ee55}
- .anchor .mark.service{background:radial-gradient(circle at 35% 30%,#fff,#85bfff 48%,#2f6fc0);box-shadow:0 0 18px #85bfff,0 0 40px #85bfff55}
- .anchor .mark.service svg,.anchor .mark.file svg,.anchor .mark.symbol svg{stroke:#0d1a33}
- .anchor .mark.topic{background:radial-gradient(circle at 35% 30%,#fff,#9fd0ff 48%,#3d6fc4);box-shadow:0 0 18px #85bfff,0 0 40px #85bfff55}
- .anchor .mark.topic svg{stroke:#0d1a33}
  .anchor.topic .name{font-weight:600}
  .k.topic i{background:#9fd0ff;box-shadow:0 0 8px #85bfff}
  .words .text,.trigger-text{max-height:var(--textmax,320px);overflow-y:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 28px),transparent);padding-bottom:14px}
+ @media(prefers-reduced-motion:reduce){.anchor .mark,.anchor .mark::before,.station .dot{animation:none;transform:none;translate:none;transition:none}}
 </style>

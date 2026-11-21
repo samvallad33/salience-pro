@@ -502,6 +502,11 @@ pub struct ImportSplit {
 }
 
 pub fn gate_import(tier: Tier, counts: &Counts, drafts: Vec<Draft>) -> ImportSplit {
+    let mut intents = HashSet::new();
+    let drafts: Vec<Draft> = crate::import::chronological(&drafts)
+        .into_iter()
+        .filter(|draft| intents.insert(crate::import::intent_id(draft)))
+        .collect();
     if tier == Tier::Pro {
         return ImportSplit {
             now: drafts,
@@ -701,6 +706,10 @@ impl Meter {
         owner: &Owner,
         drafts: Vec<Draft>,
     ) -> Result<ImportSplit, OwnerError> {
+        let _pending = self
+            .pending
+            .lock()
+            .map_err(|_| error("usage_unavailable", "The memory counter is busy"))?;
         let tier = self.tier();
         if tier == Tier::Pro {
             return Ok(gate_import(tier, &Counts::default(), drafts));
@@ -708,7 +717,18 @@ impl Meter {
         let split = gate_import(tier, &Counts::read(owner)?, drafts);
         if !split.held.is_empty() {
             let mut usage = Usage::load(&self.dir, 0);
-            usage.held_imports.extend(split.held.iter().cloned());
+            let mut intents: HashSet<String> = usage
+                .held_imports
+                .iter()
+                .map(crate::import::intent_id)
+                .collect();
+            usage.held_imports.extend(
+                split
+                    .held
+                    .iter()
+                    .filter(|draft| intents.insert(crate::import::intent_id(draft)))
+                    .cloned(),
+            );
             usage.save(&self.dir).map_err(|e| {
                 error(
                     "usage_unavailable",
@@ -745,6 +765,20 @@ impl Meter {
         license: &License,
         today: &str,
     ) -> Result<Released, OwnerError> {
+        self.unlock_with_health(owner, license, today, true)
+    }
+
+    pub fn unlock_with_health(
+        &self,
+        owner: &Owner,
+        license: &License,
+        today: &str,
+        health_allowed: bool,
+    ) -> Result<Released, OwnerError> {
+        let _pending = self
+            .pending
+            .lock()
+            .map_err(|_| error("usage_unavailable", "The memory counter is busy"))?;
         license.save(&self.dir).map_err(|e| {
             error(
                 "usage_unavailable",
@@ -752,7 +786,7 @@ impl Meter {
             )
         })?;
         let mut usage = Usage::load(&self.dir, 0);
-        let released = release(owner, &mut usage, today);
+        let released = release_with_health(owner, &mut usage, today, health_allowed);
         usage.save(&self.dir).map_err(|e| {
             error(
                 "usage_unavailable",
@@ -778,9 +812,27 @@ pub struct Released {
 /// Saves everything that waited for Pro, oldest first, through the owner's gate like any save, so
 /// Backfill fires on each one now. Anything the owner doesn't take stays held for next time.
 pub fn release(owner: &Owner, usage: &mut Usage, today: &str) -> Released {
+    release_with_health(owner, usage, today, true)
+}
+
+pub fn release_with_health(
+    owner: &Owner,
+    usage: &mut Usage,
+    today: &str,
+    health_allowed: bool,
+) -> Released {
     let mut out = Released::default();
     let mut kept = Vec::new();
     for held in std::mem::take(&mut usage.held) {
+        if !health_allowed
+            && held
+                .tags
+                .iter()
+                .any(|tag| crate::companion::HEALTH.iter().any(|p| tag.starts_with(p)))
+        {
+            kept.push(held);
+            continue;
+        }
         // Saved the way Talk saves: its situations, its own RSB handle and the companion tag.
         let tags =
             crate::companion::save_tags(&held.memory, &held.tags, &held.situations, &held.index);
@@ -801,9 +853,23 @@ pub fn release(owner: &Owner, usage: &mut Usage, today: &str) -> Released {
     let drafts = std::mem::take(&mut usage.held_imports);
     if !drafts.is_empty() {
         let mut waiting = Vec::new();
-        for chunk in drafts.chunks(200) {
+        let allowed: Vec<Draft> = drafts
+            .into_iter()
+            .filter_map(|draft| {
+                if !health_allowed && crate::import::has_health(&draft) {
+                    waiting.push(draft);
+                    None
+                } else {
+                    Some(draft)
+                }
+            })
+            .collect();
+        for chunk in allowed.chunks(200) {
             match crate::import::save(owner, chunk, today) {
-                Ok(saved) => out.imported += saved.saved + saved.kept,
+                Ok(saved) => {
+                    out.imported += saved.saved + saved.kept;
+                    waiting.extend(crate::import::retry_drafts(chunk, &saved));
+                }
                 Err(_) => waiting.extend_from_slice(chunk),
             }
         }
@@ -818,6 +884,37 @@ mod tests {
     use super::*;
 
     const DAY: i64 = 24 * 3600 * 1000;
+
+    #[test]
+    fn pro_release_retains_failed_imports_and_withheld_health_details() {
+        let health = draft("health", &["person:Maya", "allergy:peanut"], "2020-01-01");
+        let first = draft("first", &["person:Rosa"], "2021-01-01");
+        let failed = draft("failed", &["person:Tessa"], "2022-01-01");
+        let mut usage = Usage {
+            held_imports: vec![health.clone(), first, failed.clone()],
+            ..Usage::default()
+        };
+        let (owner, server) = crate::import::tests::serving(vec![(
+            200,
+            json!({"results":[
+                {"index":0,"status":"ok","decision":"create","nodeId":"mem-0000000000000001"},
+                {"index":1,"status":"rejected","reason":"retry later"}
+            ]}),
+        )]);
+        let released = release_with_health(&owner, &mut usage, "2026-11-05", false);
+        server.join().unwrap();
+        assert_eq!(released.imported, 1);
+        assert_eq!(released.still_held, 2);
+        assert_eq!(usage.held_imports, vec![health, failed]);
+    }
+
+    #[test]
+    fn repeating_a_reviewed_draft_does_not_consume_extra_free_slots() {
+        let one = draft("same", &["person:Rosa"], "2021-01-01");
+        let split = gate_import(Tier::Free, &counts(24, 0), vec![one.clone(), one]);
+        assert_eq!(split.now.len(), 1);
+        assert!(split.held.is_empty());
+    }
 
     fn counts(memories: u64, moments: u64) -> Counts {
         Counts {

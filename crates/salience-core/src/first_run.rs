@@ -39,12 +39,12 @@ pub fn prepare_store(store: &Path, holds_store: bool) -> std::io::Result<bool> {
         Err(e) => return Err(e),
     }
     let secret = random_token()?;
-    let created = !store.exists();
+    let _created = !store.exists();
     std::fs::create_dir_all(store)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if created {
+        if _created {
             std::fs::set_permissions(store, std::fs::Permissions::from_mode(0o700))?;
         }
     }

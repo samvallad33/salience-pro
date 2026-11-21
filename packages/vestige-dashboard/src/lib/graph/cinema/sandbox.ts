@@ -54,6 +54,7 @@ export class CinemaSandbox {
 	private scene!: THREE.Scene;
 	private camera!: THREE.PerspectiveCamera;
 	private storm!: SemanticComputeStorm;
+	private starfield: THREE.Points | null = null;
 	private post: { renderAsync: () => Promise<void> } | null = null;
 	private booted = false;
 
@@ -65,6 +66,8 @@ export class CinemaSandbox {
 	// apparent motion vector. Camera velocity is derived per-frame from the
 	// position delta (one Vector3, no compute). 0 = no streak (reduced-motion).
 	private flythrough = 0;
+	private tension = 0.3;
+	private elapsed = 0;
 	private prevCamPos = new THREE.Vector3();
 	private camVel = new THREE.Vector3();
 
@@ -91,6 +94,10 @@ export class CinemaSandbox {
 			Scene: new () => THREE.Scene;
 			PerspectiveCamera: new (fov: number, aspect: number, near: number, far: number) => THREE.PerspectiveCamera;
 			Color: new (hex: number) => THREE.Color;
+			BufferGeometry: new () => THREE.BufferGeometry;
+			Float32BufferAttribute: new (array: Float32Array, itemSize: number) => THREE.BufferAttribute;
+			PointsMaterial: new (params: object) => THREE.PointsMaterial;
+			Points: new (geom: THREE.BufferGeometry, mat: THREE.PointsMaterial) => THREE.Points;
 		};
 		const tsl = (await import('three/tsl')) as typeof import('three/tsl');
 		// bloom() lives in the TSL display helpers; import the node module.
@@ -133,6 +140,46 @@ export class CinemaSandbox {
 
 		// The compute storm (150k GPU particles).
 		this.storm = new this.deps.StormCtor(renderer, this.scene, {});
+
+		// Deep cosmic 3,000-star backdrop orbiting far behind the storm so the figure
+		// floats inside an infinite 3D universe instead of a flat void.
+		try {
+			if (webgpu.BufferGeometry && webgpu.Float32BufferAttribute && webgpu.PointsMaterial && webgpu.Points) {
+				const starCount = 3000;
+				const pos = new Float32Array(starCount * 3);
+				const col = new Float32Array(starCount * 3);
+				for (let i = 0; i < starCount; i++) {
+					const u = Math.random();
+					const v = Math.random();
+					const theta = u * Math.PI * 2;
+					const phi = Math.acos(2 * v - 1);
+					const r = 140 + Math.random() * 420;
+					pos[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+					pos[i * 3 + 1] = Math.cos(phi) * r;
+					pos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+					const tint = Math.random();
+					if (tint < 0.25) { col[i * 3] = 0.65; col[i * 3 + 1] = 0.82; col[i * 3 + 2] = 1.0; }
+					else if (tint < 0.45) { col[i * 3] = 1.0; col[i * 3 + 1] = 0.88; col[i * 3 + 2] = 0.68; }
+					else if (tint < 0.60) { col[i * 3] = 0.82; col[i * 3 + 1] = 0.68; col[i * 3 + 2] = 1.0; }
+					else { col[i * 3] = 0.92; col[i * 3 + 1] = 0.94; col[i * 3 + 2] = 1.0; }
+				}
+				const sGeom = new webgpu.BufferGeometry();
+				sGeom.setAttribute('position', new webgpu.Float32BufferAttribute(pos, 3));
+				sGeom.setAttribute('color', new webgpu.Float32BufferAttribute(col, 3));
+				const sMat = new webgpu.PointsMaterial({
+					size: 1.35,
+					vertexColors: true,
+					transparent: true,
+					opacity: 0.68,
+					depthWrite: false,
+					sizeAttenuation: true,
+				});
+				this.starfield = new webgpu.Points(sGeom, sMat);
+				this.scene.add(this.starfield);
+			}
+		} catch {
+			this.starfield = null;
+		}
 
 		// Selective MRT bloom: scene pass emits an emissive MRT; bloom only the
 		// emissive channel so the storm blazes against the void without washing
@@ -201,6 +248,11 @@ export class CinemaSandbox {
 		if (this.booted) this.storm.setStreak(s);
 	}
 
+	/** Dramatic tension scalar 0..1 — modulates cinema lens FOV breathing & starfield drift. */
+	setTension(t: number): void {
+		this.tension = THREE.MathUtils.clamp(t, 0, 1);
+	}
+
 	/** Pass-through: set the storm streak strength directly. */
 	setStreak(s: number): void {
 		if (this.booted) this.storm.setStreak(s);
@@ -217,6 +269,22 @@ export class CinemaSandbox {
 	 * clamp that to a safe distance band here as a final guarantee. */
 	async render(deltaSeconds: number): Promise<void> {
 		if (!this.booted) return;
+		const dtSafe = Math.max(0, Math.min(deltaSeconds, 0.05));
+		this.elapsed += dtSafe;
+
+		// Dynamic anamorphic cinema lens FOV breathing (56° calm → 70° warp plunge).
+		const speedMag = this.camVel.length();
+		const targetFov = THREE.MathUtils.clamp(56 + this.flythrough * 10 + this.tension * 4 + Math.min(speedMag * 0.12, 4), 52, 74);
+		if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+			this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-dtSafe * 3.2));
+			this.camera.updateProjectionMatrix();
+		}
+
+		// Slowly drift the cosmic starfield so the whole universe breathes.
+		if (this.starfield) {
+			this.starfield.rotation.y += dtSafe * (0.012 + this.tension * 0.018);
+			this.starfield.rotation.x = Math.sin(this.elapsed * 0.06) * 0.08;
+		}
 
 		// Camera velocity (world units / sec) from the position delta this frame —
 		// one Vector3 subtract, no compute. Captured BEFORE the clamp so it tracks
@@ -273,6 +341,12 @@ export class CinemaSandbox {
 
 	dispose(): void {
 		if (!this.booted) return;
+		if (this.starfield) {
+			this.scene.remove(this.starfield);
+			this.starfield.geometry?.dispose();
+			(this.starfield.material as THREE.Material | undefined)?.dispose?.();
+			this.starfield = null;
+		}
 		this.storm?.dispose();
 		this.renderer?.dispose?.();
 		if (this.renderer?.domElement?.parentNode) {

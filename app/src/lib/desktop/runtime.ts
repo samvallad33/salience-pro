@@ -1,5 +1,7 @@
 // The sole Tauri import boundary. No arbitrary renderer-selected operation.
-import { invoke } from '@tauri-apps/api/core';
+import { invoke as nativeInvoke } from '@tauri-apps/api/core';
+import { invoke as browserInvoke } from '../web/owner';
+async function invoke<T>(command:string,args?:{request?:unknown}):Promise<T>{return __WEB__?browserInvoke<T>(command,args):nativeInvoke<T>(command,args);}
 import { exactId, message, type DashboardReads, type Overview, type MemoryDetail, type Receipt } from '../contract';
 type ReadCommand = 'dashboard_overview'|'memory_get'|'memory_trace'|'receipt_get';
 async function read<T>(command:ReadCommand,id?:string):Promise<T> {
@@ -52,7 +54,7 @@ export const owner = Object.freeze({
   connectAgent:async(id:string)=>{try{return await invoke<boolean>('agents_connect',{request:{id}});}catch(error){throw message_(error);}},
   // The paid turn: remember with exact tags, let Backfill raise what matters, reply from it.
   // Off the record (remember false), nothing from the message is saved.
-  turn:async(message:string,history:ChatLine[],today:string,deep:boolean,remember=true,names?:{companion?:string;user?:string|null;tone?:string;length?:string;avoid?:string[]})=>{
+  turn:async(message:string,history:ChatLine[],today:string,deep:boolean,remember=true,names?:{companion?:string;user?:string|null;tone?:string;length?:string;avoid?:string[];askFollowUp?:boolean;customInstructions?:string})=>{
     const extra={...(names?.companion?{companion:names.companion}:{}),...(names?.user?{user:names.user}:{}),
       ...(names?.tone?{tone:names.tone}:{}),...(names?.length?{length:names.length}:{}),...(names?.avoid?.length?{avoid:names.avoid}:{})};
     try { return await invoke<Turn>('companion_turn',{request:{message,history,today,deep,remember,...extra}}); }
@@ -93,22 +95,26 @@ function coded(error:unknown):Coded{
   if(error&&typeof error==='object'&&'code' in error&&typeof error.code==='string')e.code=error.code;
   return e;
 }
-export type PlanStatus={tier:'free'|'pro';messagesUsed:number;messagesLimit:number;memories:number;memoriesLimit:number;moments:number;momentsLimit:number;held:number;heldImports:number;proAvailable:boolean;displayKey:string|null;email:string|null;leaseEndsMs:number|null};
+export type PlanStatus={tier:'free'|'pro';messagesUsed:number;messagesLimit:number;memories:number;memoriesLimit:number;moments:number;momentsLimit:number;held:number;heldImports:number;proAvailable:boolean;activationAvailable?:boolean;displayKey:string|null;email:string|null;leaseEndsMs:number|null};
 export type ProUnlocked={status:PlanStatus;released:{saved:string[];imported:number;stillHeld:number}};
 export type Passage={key:string;text:string;date:string|null|undefined;source:string;title:string|null;kind:string|null};
 export type Draft={key:string;memory:string;kind:string;tags:string[];date:string|null;source:string};
 export type ImportSaved={saved:number;kept:number;failed:{key:string;reason:string}[];ids:string[];oldest:string|null;newest:string|null;held?:number};
 export type ChatLine = {role:'user'|'assistant';text:string};
 /** One memory the judge picked and RSB raised: why it matters now, and the exact tags joining it (a needed tag, a name, or a GhostLink chain). Chats saved before the judge carry neither. */
-export type CameBack = {memory_id:string;content:string;shared_entity:string;reason:string;why?:string;path?:string[];old_score:number|null;new_score:number|null;receipt_id:string|null};
+export type H2skSignals = {hasConstraint?:boolean;hasConflict?:boolean;hops?:number;surprisal?:number;retrievabilityJump?:number};
+export type CameBack = {memory_id:string;content:string;shared_entity:string;reason:string;why?:string;path?:string[];old_score:number|null;new_score:number|null;receipt_id:string|null;h2sk?:H2skSignals};
 export type Turn = {model:string;reply:string;saved:{id:string;memory:string;tags:string[]}|null;save_error:string|null;came_back:CameBack[];needs?:string[];used:string[];held?:{memory:string;kind:string;tags:string[];atMs:number;situations?:string[];limit?:string}|null;save_skipped?:string|null;
  /** What Stara asked before guessing: a word of the person's own, or a name that sounds like one she knows. */
+ memoryEngine?:'browser-rust-quote-v1'|'browser-rust-routing-v1'|'browser-local-v1'|'browser-h2sk-v1'|'vestige-core-v6.2.3-wasm';
+ memoryProof?:string;
+ voice_error?:string;
  asked?:{Word:string}|{Name:[string,string]}|null;
  /** A word the person just taught her: "gg means good game". */
  learned?:string|null;
  /** The risk the message showed, when Stara put support first: nothing was saved or brought back. */
  crisis?:string|null};
-export type ProviderKind='anthropic'|'ollama'|'open_ai';
+export type ProviderKind='anthropic'|'ollama'|'open_ai'|'browser';
 export type Corrected={nodeId:string;supersedes:string;receiptId:string;newContentPreview?:string};
 export type Seal={memoryId:string;receiptId:string|null;chainValid:boolean;framesVerified:number;segmentsVerified:number;sealedSegmentsVerified:number;gateAllowed:boolean;locallyVerified:boolean;payloadDigest:string};
 export type AgentLink={id:string;name:string;config:string;installed:boolean;connected:boolean;entry:unknown;how:string;note:string};
@@ -118,6 +124,6 @@ export type AiTest={model:string;reply:string;ms:number};
 export type Prefs={notify:boolean;health:boolean|null;adult:boolean;version:string};
 export type ModelPull={model:string;status:string;completed:number;total:number;done:boolean;error:string|null};
 export type OwnerStatus = {connected:boolean;ai:boolean;name?:string|null;provider?:{kind:ProviderKind;model:string;url:string;hasKey:boolean}|null;health:{status:string;version:string;totalMemories:number;averageRetention:number}|null;error:{code:string;message:string}|null;port:number;dashboard:string;store:string;install:string};
-export type OwnerMemory = {id:string;content:string;nodeType:string;tags:string[];createdAt:string;validFrom?:string|null;retentionStrength:number;source?:string|null;reviewCount?:number;retrievalStrength?:number};
+export type OwnerMemory = {id:string;content:string;nodeType:string;tags:string[];createdAt:string;validFrom?:string|null;retentionStrength:number;source?:string|null;reviewCount?:number;retrievalStrength?:number;supersedes?:string;supersededBy?:string;importBatch?:string;importInvalidated?:boolean;importSource?:{createdAt:string|null;source:string;title:string;sourcePart?:string;charOffset?:number;sourceTimestamp?:string|number}};
 export type BackfillChange = {memory_id:string;trigger_id:string;shared_entity:string;reason:string;old_score:number;new_score:number;direction:'raise'|'lower'};
 export type BackfillPreview = {trigger_id:string;changes:BackfillChange[];would_change:number;scanned:number;reason?:string};

@@ -76,6 +76,40 @@
       ]
     },
     {
+      "path": "src/lib/components/__tests__/AmbientAwarenessStrip.test.ts",
+      "upstream": "apps/dashboard/src/lib/components/__tests__/AmbientAwarenessStrip.test.ts",
+      "sha256": "77fb70e7e106059c7ec60305bc7a6a6d25fa3eae4938ba2ca6c2965b3e5b32c0",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/__tests__/ContradictionArcs.test.ts",
+      "upstream": "apps/dashboard/src/lib/components/__tests__/ContradictionArcs.test.ts",
+      "sha256": "809fb4c6b8eb91bb9ca4c1c95033e2b5230dd444f33c506653e59d50f93070ec",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/__tests__/DuplicateCluster.test.ts",
+      "upstream": "apps/dashboard/src/lib/components/__tests__/DuplicateCluster.test.ts",
+      "sha256": "5781e61ec30cbf823d34866667b360a46f1a321592a885baf071a4c67d748f67",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/__tests__/MemoryAuditTrail.test.ts",
+      "upstream": "apps/dashboard/src/lib/components/__tests__/MemoryAuditTrail.test.ts",
+      "sha256": "306a799d643351dc7067db6d71858712dae4ea8524546065ed43964378c3ef31",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>"
+      ]
+    },
+    {
       "path": "src/lib/components/AmbientAwarenessStrip.svelte",
       "upstream": "apps/dashboard/src/lib/components/AmbientAwarenessStrip.svelte",
       "sha256": "50c2bb33a10ebbadbb04856bfc5ac4ae229e4593fc868a7cdfa6d6efd8752381",
@@ -101,6 +135,41 @@
       ]
     },
     {
+      "path": "src/lib/components/audit-trail-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/audit-trail-helpers.ts",
+      "sha256": "72249413f56b670f44d0b16cdd605f7260ecc39ba7463eaee4f5c8972e876a65",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/awareness-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/awareness-helpers.ts",
+      "sha256": "a196f3c3dd75365294269152bc3b529507c4346afcd781da46c340edf51ed326",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/blackbox-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/blackbox-helpers.ts",
+      "sha256": "fe37e491677a7f3ec991d0acfbd2876b8e04b290c52518fb4dee4ae98f03e374",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>",
+        "<samvalladares21@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/contradiction-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/contradiction-helpers.ts",
+      "sha256": "74effb0dc7fd35f7d9d76c2c38380363086c0070b8f7534d29f90a3b029b0457",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
       "path": "src/lib/components/ContradictionArcs.svelte",
       "upstream": "apps/dashboard/src/lib/components/ContradictionArcs.svelte",
       "sha256": "70c99c269ea1529f75b0611def0667ac3f366e2fc3d07d50b5f8e174a1130d71",
@@ -120,6 +189,15 @@
       "path": "src/lib/components/DuplicateCluster.svelte",
       "upstream": "apps/dashboard/src/lib/components/DuplicateCluster.svelte",
       "sha256": "0c706fc1a54990afe58d4797ef061e12e878c07fc55d112265e929fc1b9302f3",
+      "authors": [
+        "<143034159+samvallad33@users.noreply.github.com>",
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/components/duplicates-helpers.ts",
+      "upstream": "apps/dashboard/src/lib/components/duplicates-helpers.ts",
+      "sha256": "530476aa9d082640824320e0d872aa5d509a96d55c8e91615658207730f4c897",
       "authors": [
         "<143034159+samvallad33@users.noreply.github.com>",
         "<liverpool1.fan10@gmail.com>"
@@ -163,7 +241,7 @@
     {
       "path": "src/lib/components/MemoryCinema.svelte",
       "upstream": "apps/dashboard/src/lib/components/MemoryCinema.svelte",
-      "sha256": "11db4dee16a296b249bef4b1a3a759cdc1a5668d9162baf3f1ef49cafe603500",
+      "sha256": "c176b39184c236d2612ebfdb5efad1c5d6588d2cb9232ce4a5d19c5c085b0b60",
       "authors": [
         "<samvalladares21@gmail.com>"
       ]
@@ -224,84 +302,6 @@
       "path": "src/lib/components/VerdictBar.svelte",
       "upstream": "apps/dashboard/src/lib/components/VerdictBar.svelte",
       "sha256": "a06f9a1696cb21823025a1f4aa2f84d3f5ac962d307f32fa76982d2ec87a96d1",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>",
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/__tests__/AmbientAwarenessStrip.test.ts",
-      "upstream": "apps/dashboard/src/lib/components/__tests__/AmbientAwarenessStrip.test.ts",
-      "sha256": "77fb70e7e106059c7ec60305bc7a6a6d25fa3eae4938ba2ca6c2965b3e5b32c0",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/__tests__/ContradictionArcs.test.ts",
-      "upstream": "apps/dashboard/src/lib/components/__tests__/ContradictionArcs.test.ts",
-      "sha256": "809fb4c6b8eb91bb9ca4c1c95033e2b5230dd444f33c506653e59d50f93070ec",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>",
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/__tests__/DuplicateCluster.test.ts",
-      "upstream": "apps/dashboard/src/lib/components/__tests__/DuplicateCluster.test.ts",
-      "sha256": "5781e61ec30cbf823d34866667b360a46f1a321592a885baf071a4c67d748f67",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>",
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/__tests__/MemoryAuditTrail.test.ts",
-      "upstream": "apps/dashboard/src/lib/components/__tests__/MemoryAuditTrail.test.ts",
-      "sha256": "306a799d643351dc7067db6d71858712dae4ea8524546065ed43964378c3ef31",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/audit-trail-helpers.ts",
-      "upstream": "apps/dashboard/src/lib/components/audit-trail-helpers.ts",
-      "sha256": "72249413f56b670f44d0b16cdd605f7260ecc39ba7463eaee4f5c8972e876a65",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>",
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/awareness-helpers.ts",
-      "upstream": "apps/dashboard/src/lib/components/awareness-helpers.ts",
-      "sha256": "a196f3c3dd75365294269152bc3b529507c4346afcd781da46c340edf51ed326",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/blackbox-helpers.ts",
-      "upstream": "apps/dashboard/src/lib/components/blackbox-helpers.ts",
-      "sha256": "fe37e491677a7f3ec991d0acfbd2876b8e04b290c52518fb4dee4ae98f03e374",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>",
-        "<samvalladares21@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/contradiction-helpers.ts",
-      "upstream": "apps/dashboard/src/lib/components/contradiction-helpers.ts",
-      "sha256": "74effb0dc7fd35f7d9d76c2c38380363086c0070b8f7534d29f90a3b029b0457",
-      "authors": [
-        "<143034159+samvallad33@users.noreply.github.com>",
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/components/duplicates-helpers.ts",
-      "upstream": "apps/dashboard/src/lib/components/duplicates-helpers.ts",
-      "sha256": "530476aa9d082640824320e0d872aa5d509a96d55c8e91615658207730f4c897",
       "authors": [
         "<143034159+samvallad33@users.noreply.github.com>",
         "<liverpool1.fan10@gmail.com>"
@@ -377,7 +377,15 @@
     {
       "path": "src/lib/graph/cinema/director.ts",
       "upstream": "apps/dashboard/src/lib/graph/cinema/director.ts",
-      "sha256": "96244a42e38bccb6326109644bef933428d0c1c3b6ee4bb64c45eb5dd531c903",
+      "sha256": "98c11ecfed5811fa21848174d615035fcee6b867957bac234de5a66c499ca1e7",
+      "authors": [
+        "<samvalladares21@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/graph/cinema/fallback-canvas.ts",
+      "upstream": "apps/dashboard/src/lib/graph/cinema/fallback-canvas.ts",
+      "sha256": "6123e25e01dc2f52bd8912f19722dcbb7dd17821134dbc09378caa7ff52dcbbd",
       "authors": [
         "<samvalladares21@gmail.com>"
       ]
@@ -402,7 +410,15 @@
     {
       "path": "src/lib/graph/cinema/sandbox.ts",
       "upstream": "apps/dashboard/src/lib/graph/cinema/sandbox.ts",
-      "sha256": "f0c21ad36d1f6e8c295fd4d0606fde71c48816c48eb3785a64b379d8dbd7346a",
+      "sha256": "1a356bdf109fd82851d3dea4cb3d531e72e1286e21b1996e9500caf0bcb50d96",
+      "authors": [
+        "<samvalladares21@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/graph/cinema/soundtrack.ts",
+      "upstream": "apps/dashboard/src/lib/graph/cinema/soundtrack.ts",
+      "sha256": "25e3d5304a19c488eee140a1fb9fff0596af8e1ef0361320674472714a197592",
       "authors": [
         "<samvalladares21@gmail.com>"
       ]
@@ -475,22 +491,6 @@
       "path": "src/lib/memory-state.ts",
       "upstream": "apps/dashboard/src/lib/memory-state.ts",
       "sha256": "0a65e98acb9f943323bb6915ab134b4be35ef6a62cf4524a2b4ca6f381c2b8cc",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/observatory/ObservatoryStage.svelte",
-      "upstream": "apps/dashboard/src/lib/observatory/ObservatoryStage.svelte",
-      "sha256": "84ec110b0f93f9cd0ffe98dc789e698eb0167bee8d62699e295a4a0677d30a13",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/observatory/RouteStage.svelte",
-      "upstream": "apps/dashboard/src/lib/observatory/RouteStage.svelte",
-      "sha256": "ce97c9cd5fc06d7fc2136f92a40925f4fe1c6e91dd134179dc654ce9081a66ed",
       "authors": [
         "<liverpool1.fan10@gmail.com>"
       ]
@@ -944,6 +944,14 @@
       ]
     },
     {
+      "path": "src/lib/observatory/ObservatoryStage.svelte",
+      "upstream": "apps/dashboard/src/lib/observatory/ObservatoryStage.svelte",
+      "sha256": "84ec110b0f93f9cd0ffe98dc789e698eb0167bee8d62699e295a4a0677d30a13",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
       "path": "src/lib/observatory/overlays/BrainPrintPanel.svelte",
       "upstream": "apps/dashboard/src/lib/observatory/overlays/BrainPrintPanel.svelte",
       "sha256": "f649ff1aeaef57877770bbdb3582b626e0f499b8281f339bd7206a0b1d885228",
@@ -1099,6 +1107,14 @@
       "path": "src/lib/observatory/route-scene.ts",
       "upstream": "apps/dashboard/src/lib/observatory/route-scene.ts",
       "sha256": "1a0f92b01288bcea6f38f7800b6ffbbe683dc6cdfa9a0b2b53df6770e7603369",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/observatory/RouteStage.svelte",
+      "upstream": "apps/dashboard/src/lib/observatory/RouteStage.svelte",
+      "sha256": "ce97c9cd5fc06d7fc2136f92a40925f4fe1c6e91dd134179dc654ce9081a66ed",
       "authors": [
         "<liverpool1.fan10@gmail.com>"
       ]
@@ -1350,9 +1366,41 @@
       ]
     },
     {
+      "path": "src/lib/trace/__tests__/trace-data.test.ts",
+      "upstream": "apps/dashboard/src/lib/trace/__tests__/trace-data.test.ts",
+      "sha256": "b69c59f1828cef4010b1837dfb6c69ac859c26ebeaa394e363ac9643094eec15",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/trace/alive.ts",
+      "upstream": "apps/dashboard/src/lib/trace/alive.ts",
+      "sha256": "593e23eb34dba280d95f3086cf1d2ce8ce75d800ff20862e6766ad6a8e95db82",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/trace/cursor.ts",
+      "upstream": "apps/dashboard/src/lib/trace/cursor.ts",
+      "sha256": "cd69a00ccd37be5237629577915d2d995ad91eeb1501a75d85d7654977f90709",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
       "path": "src/lib/trace/CursorLight.svelte",
       "upstream": "apps/dashboard/src/lib/trace/CursorLight.svelte",
       "sha256": "4f43b7e6e13f7e93cace3d1d292893626d4ce47333f04c9562702bfc59499abb",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/trace/handoff.ts",
+      "upstream": "apps/dashboard/src/lib/trace/handoff.ts",
+      "sha256": "41747f909859c4508e01d2be40646130a8201f1d68c1a887e28de237923362b6",
       "authors": [
         "<liverpool1.fan10@gmail.com>"
       ]
@@ -1382,65 +1430,17 @@
       ]
     },
     {
-      "path": "src/lib/trace/OrganStage.svelte",
-      "upstream": "apps/dashboard/src/lib/trace/OrganStage.svelte",
-      "sha256": "6824f7e6bbd5e38fd9cf669af51a64a414b5992f5d3412bcf062f13a6ca05d2d",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/trace/TraceStage.svelte",
-      "upstream": "apps/dashboard/src/lib/trace/TraceStage.svelte",
-      "sha256": "17e46a80e809a8ad4dd6fb53a9835a4377284f33645045339d614a2165f51b14",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/trace/WordGravity.svelte",
-      "upstream": "apps/dashboard/src/lib/trace/WordGravity.svelte",
-      "sha256": "97ce531ccbc7d0830e54d3a2bd11eeaf79d31fadb68fa8ae2020a5c0c815c9a8",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/trace/__tests__/trace-data.test.ts",
-      "upstream": "apps/dashboard/src/lib/trace/__tests__/trace-data.test.ts",
-      "sha256": "b69c59f1828cef4010b1837dfb6c69ac859c26ebeaa394e363ac9643094eec15",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/trace/alive.ts",
-      "upstream": "apps/dashboard/src/lib/trace/alive.ts",
-      "sha256": "593e23eb34dba280d95f3086cf1d2ce8ce75d800ff20862e6766ad6a8e95db82",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/trace/cursor.ts",
-      "upstream": "apps/dashboard/src/lib/trace/cursor.ts",
-      "sha256": "cd69a00ccd37be5237629577915d2d995ad91eeb1501a75d85d7654977f90709",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
-      "path": "src/lib/trace/handoff.ts",
-      "upstream": "apps/dashboard/src/lib/trace/handoff.ts",
-      "sha256": "41747f909859c4508e01d2be40646130a8201f1d68c1a887e28de237923362b6",
-      "authors": [
-        "<liverpool1.fan10@gmail.com>"
-      ]
-    },
-    {
       "path": "src/lib/trace/organ-stage.svelte.ts",
       "upstream": "apps/dashboard/src/lib/trace/organ-stage.svelte.ts",
       "sha256": "aef97a71674a4a0d531fda8789f8f9aa3657f554b02c2f0843e84b05c39a7578",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/trace/OrganStage.svelte",
+      "upstream": "apps/dashboard/src/lib/trace/OrganStage.svelte",
+      "sha256": "6824f7e6bbd5e38fd9cf669af51a64a414b5992f5d3412bcf062f13a6ca05d2d",
       "authors": [
         "<liverpool1.fan10@gmail.com>"
       ]
@@ -1497,6 +1497,22 @@
       "path": "src/lib/trace/trace-wgsl.ts",
       "upstream": "apps/dashboard/src/lib/trace/trace-wgsl.ts",
       "sha256": "02815a5f9ad32377d5e4225bbc25dcf96d56003153dcff19e91a7977af9c2343",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/trace/TraceStage.svelte",
+      "upstream": "apps/dashboard/src/lib/trace/TraceStage.svelte",
+      "sha256": "17e46a80e809a8ad4dd6fb53a9835a4377284f33645045339d614a2165f51b14",
+      "authors": [
+        "<liverpool1.fan10@gmail.com>"
+      ]
+    },
+    {
+      "path": "src/lib/trace/WordGravity.svelte",
+      "upstream": "apps/dashboard/src/lib/trace/WordGravity.svelte",
+      "sha256": "97ce531ccbc7d0830e54d3a2bd11eeaf79d31fadb68fa8ae2020a5c0c815c9a8",
       "authors": [
         "<liverpool1.fan10@gmail.com>"
       ]

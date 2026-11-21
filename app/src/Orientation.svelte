@@ -9,6 +9,7 @@
  import {mind,panelLeft,emit,tabAnchor} from './lib/mind/bus';
  import {fly} from './lib/mind/flight';
  import {persona,savePersona} from './lib/persona.svelte';
+ import {motion} from './lib/motion.svelte';
 
  type Spot={x:number;y:number};
  type Note={kind:'heart'|'universe'|'talk'|'backfill';title:string;text:string;target:Spot;at:Spot;align:'center'|'right'};
@@ -16,7 +17,7 @@
  let step=$state(0);
  let W=$state(1200),H=$state(800);
  let playing=$state(false);
- const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const still=$derived(motion.reduced);
  const note=$derived(notes[step]??null);
  const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  /** The example's light: a memory that only ever exists in this orientation, forgotten when it lands. */
@@ -33,14 +34,14 @@
   const sky=Math.max(260,left-56);
   const back=gold??talk;
   notes=[
-   {kind:'heart',title:'Your heart',text:`Every memory you share becomes a light around it. It beats when you type, and when something old comes back.`,
+   {kind:'heart',title:'Your heart',text:`Every memory you share becomes a light around it. It beats as you type, and pulses in gold when a forgotten piece of your past wakes up.`,
     target:{x:h.x,y:h.y+h.r*0.55},at:{x:h.x,y:Math.min(H-150,h.y+h.r+96)},align:'center'},
-   ...(tab?[{kind:'universe' as const,title:'Your universe',text:'The people and places you talk about, and every moment that came back, with why.',
+   ...(tab?[{kind:'universe' as const,title:'Your universe',text:'The people, places, and boundaries you care about—and every moment that woke up in hindsight, with why.',
     target:{x:tab.left+14,y:tab.top+tab.height/2},at:{x:sky,y:tab.top+tab.height/2+64},align:'right' as const}]:[]),
-   ...(talk?[{kind:'talk' as const,title:`Talk with ${persona.companion}`,text:`Say anything. ${persona.companion} remembers what matters, with the people and places you name.`,
+   ...(talk?[{kind:'talk' as const,title:`Talk with ${persona.companion}`,text:`Say anything. No folders, no tags. Stara acts as your external working memory so you never have to predict what will matter.`,
     target:{x:talk.left,y:talk.top+talk.height/2},at:{x:sky,y:talk.top+talk.height/2-44},align:'right' as const}]:[]),
    ...(back?[{kind:'backfill' as const,title:'When something comes back',
-    text:`Tell ${persona.companion} something new, like Maya’s peanut allergy, and an older memory about Maya matters again: Backfill raises it. In the chat it comes back in gold, with why and an Undo. In the sky its light rises over the heart and lands in Your universe.`,
+    text:`When a casual detail from years ago suddenly collides with today, Retroactive Salience wakes it up before you make a mistake. In the chat it arrives in gold with an exact receipt. In the sky its light rises and lands in Your universe.`,
     // Under the heart, on open sky: the light rises above it and flies to the top, so the words stay clear of both.
     // The beacon sits on the gold thread just left of the words, so it never covers them.
     target:{x:back.left-(gold?16:0),y:back.top+back.height/2},at:{x:h.x,y:Math.min(H-230,h.y+h.r+80)},align:'center' as const}]:[]),

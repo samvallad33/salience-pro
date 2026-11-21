@@ -1,0 +1,10 @@
+export const IMPORT_PAGE=25;
+export const IMPORT_SOURCE_LIMIT=512*1024*1024;
+export const IMPORT_RECORD_LIMIT=16*1024*1024;
+export const IMPORT_ITEM_LIMIT=250_000;
+export type ImportPhase='reading'|'paused'|'review'|'committing'|'complete'|'blocked'|'error';
+export type ImportJob={id:string;name:string;bytes:number;readBytes:number;phase:ImportPhase;items:number;selected:number;cursor:number;saved:number;duplicates:number;removed:number;createdAt:string;error?:string;tags:string[];healthConsent:boolean;runId?:string;vaultHash?:string;vaultPath?:string;rolledBack?:boolean};
+export type ImportItem={jobId:string;key:string;ordinal:number;content:string;source:string;title:string;createdAt:string|null;tags:string[];kind:string;keep:boolean;removed:number;originalId?:string;choice?:number;sourcePart?:string;charOffset?:number;sourceTimestamp?:string|number};
+export type ImportCandidate=Omit<ImportItem,'jobId'|'key'|'ordinal'|'keep'> & {sourceKey:string};
+export type ImportCommit={jobId:string;cursor:number;nextCursor:number;items:ImportItem[];tags:string[];healthConsent:boolean};
+export type ImportCheckpoint={cursor:number;saved:number;duplicates:number;limit?:string;ids:string[]};

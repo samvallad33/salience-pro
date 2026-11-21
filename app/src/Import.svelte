@@ -1,13 +1,15 @@
 <script lang="ts">
  // Bring your memories home. Two ways in: Quick Start (paste what another AI
  // remembers) or Deep Import (the original ChatGPT or Claude export, read from
- // its ZIP on this Mac). The chosen AI proposes memories, the person keeps what
+ // its ZIP on this device). The chosen AI proposes memories, the person keeps what
  // is right, and the kept ones are saved oldest first with their original dates.
  import {onMount} from 'svelte';
  import {owner,type OwnerStatus,type Passage,type Draft,type ImportSaved} from './lib/desktop/runtime';
  import {QUICK_START_PROMPT,parseQuickStart,readArchive,passageOf,steps,when,ArchiveError,type Conversation} from './lib/import';
  import {mind,emit} from './lib/mind/bus';
  import {persona} from './lib/persona.svelte';
+ import WebImport from './WebImport.svelte';
+ let durable=$state(true);
 
  let {onDone,compact=false}:{onDone?:(saved:ImportSaved|null)=>void;compact?:boolean}=$props();
 
@@ -31,7 +33,7 @@
 
  const today=()=>new Date().toISOString().slice(0,10);
  const local=$derived(status?.provider?.kind==='ollama');
- const reader=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this Mac`:status.provider.kind==='anthropic'?'Claude (Anthropic)':status.provider.url.replace(/^https?:\/\//,'').split('/')[0]);
+ const reader=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this device`:status.provider.kind==='anthropic'?'Claude (Anthropic)':status.provider.url.replace(/^https?:\/\//,'').split('/')[0]);
  const quick=$derived(parseQuickStart(pasted,from));
  const kept=$derived(drafts.filter(d=>d.keep));
  const span=$derived.by(()=>{
@@ -104,6 +106,9 @@
  }
 </script>
 
+{#if durable}
+ <WebImport {onDone} onAiImport={__WEB__?undefined:()=>durable=false}/>
+{:else}
 <section class="bring" class:compact aria-label="Bring your memories home">
  {#if stage==='choose'}
   <p class="eyebrow">✦ BRING YOUR MEMORIES HOME</p>
@@ -118,7 +123,7 @@
     <span>Drop the export from ChatGPT or Claude straight in, ZIP and all. Original dates are kept.</span>
    </button>
   </div>
-  <p class="fine">Your archive is read on this Mac. You choose what is kept.</p>
+  <p class="fine">Your archive is read on this device. You choose what is kept.</p>
 
  {:else if stage==='quick'}
   <p class="eyebrow">✦ QUICK START</p>
@@ -214,7 +219,7 @@
   {#if saved}
    <p class="lede">{saved.saved} {saved.saved===1?'memory':'memories'} brought home{span?`, from ${when(span.from)} to ${when(span.to)}`:''}.{saved.kept?` ${saved.kept} were already here.`:''}</p>
    <p class="soft">When something new makes one of them matter again, it comes back, with a receipt you can open and undo.</p>
-   {#if saved.held}<p class="soft gold">✦ {saved.held} more {saved.held===1?'is':'are'} ready to come home with Salience Pro, kept safe on this Mac until then. <button class="link" onclick={()=>emit('pro',true)}>Unlock Salience Pro</button></p>{/if}
+   {#if saved.held}<p class="soft gold">✦ {saved.held} more {saved.held===1?'is':'are'} ready to come home with Salience Pro, kept safe on this device until then. <button class="link" onclick={()=>emit('pro',true)}>Unlock Salience Pro</button></p>{/if}
    {#if saved.failed.length}<p class="err">{saved.failed.length} could not be saved: {saved.failed[0].reason}</p>{/if}
   {/if}
   <div class="row">
@@ -224,12 +229,13 @@
  {/if}
  {#if error}<p class="err" role="alert">{error}</p>{/if}
 </section>
+{/if}
 
 {#snippet disclose(count:number)}
  {#if status&&!status.ai}
   <p class="soft">Choose the AI that reads your history first (Vestige menu → Choose your AI).</p>
  {:else if local}
-  <p class="ok"><span class="dot" aria-hidden="true"></span>{reader} reads them. Nothing leaves this Mac.</p>
+  <p class="ok"><span class="dot" aria-hidden="true"></span>{reader} reads them. Nothing leaves this device.</p>
  {:else if reader}
   <label class="consent"><input type="checkbox" bind:checked={consent}/> Send {count===1?'this':`these ${count}`} to {reader} so it can find your memories. Only what you choose is sent, and nothing is saved until you review it.</label>
  {/if}
