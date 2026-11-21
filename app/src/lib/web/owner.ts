@@ -391,7 +391,7 @@ LAWS FOR THIS REPLY:
   }
  }
 
- const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). No markdown fences or text outside JSON.`:'';
+ const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). Otherwise set "memory" to "". No markdown fences or text outside JSON.`:'';
  const system=render(promptCandidates)+alert+v62Situated;
  const recallSchema={type:'array',maxItems:2,items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:promptCandidates.length?promptCandidates.map((m,i)=>compact?'m'+i:m.id):['']},reason:{type:'string'}},required:['id','reason']}};
  const schema=compact?{type:'object',additionalProperties:false,properties:{reply:{type:'string'},health:{type:'boolean'}},required:['reply','health']}:{type:'object',additionalProperties:false,properties:{reply:{type:'string'},memory:{type:'string'},kind:{type:'string',enum:['fact','event','preference','note']},tags:{type:'array',items:{type:'string'},maxItems:8},health:{type:'boolean'},came_back:recallSchema},required:['reply','memory','kind','tags','health','came_back']};
@@ -576,62 +576,69 @@ LAWS FOR THIS REPLY:
    if(compact){
     if(!answer||typeof answer.reply!=='string'||!answer.reply.trim()||typeof answer.health!=='boolean'||Object.keys(answer).some(key=>!['reply','health'].includes(key)))throw new Error('Stara did not finish a valid reply. Your memories have not changed. Please try again.');
     answer={...routed!,reply:answer.reply,health:answer.health||routed!.health};
-   }else if(!isLocalModel()&&routed){
-    if(typeof answer.memory==='string'){
-     const mTrim=answer.memory.trim(),mLow=mTrim.toLowerCase();
-     const emptyOrPlaceholder=!mTrim||['[]','{}','none','null','n/a','empty','nothing','nothing to remember','no new personal fact'].includes(mLow)||/^no\s+(?:new\s+)?(?:personal\s+)?(?:fact|memory|info)/i.test(mTrim)||/^mem-[a-z0-9]+$/i.test(mTrim)||mTrim.startsWith('[')||mTrim.startsWith('{')||mLow.includes('large language model');
-     if(emptyOrPlaceholder||(!routed.memory&&message.trim().endsWith('?'))){
-      answer.memory=routed.memory;
-     }else if(mTrim&&routed.memory&&mTrim.split(/\s+/).length<5&&!/[.!?]$/.test(mTrim)){
-      answer.memory=message.trim();
-     }
-    }
-    const isTagGroundedInTurn=(rawTag:string,currentTurnText:string,ownerName?:string):boolean=>{
-     const value=rawTag.includes(':')?rawTag.split(':').slice(1).join(':'):rawTag;
-     const text=currentTurnText.toLowerCase();
-     const tokens=value.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(t=>t.length>=2);
-     if(tokens.length===0)return false;
-     if(rawTag.startsWith('person:')&&ownerName&&tokens.join(' ')===ownerName.toLowerCase().trim())return true;
-     return tokens.every(tok=>{
-      const stem=tok.length>4?tok.slice(0,-1):tok;
-      return text.includes(stem);
-     });
-    };
-    if(answer.memory?.trim()&&Array.isArray(answer.tags)){
-     const groundedModelTags=answer.tags.filter(t=>isTagGroundedInTurn(t,message,names.user));
-     const combinedTags=[...new Set([...groundedModelTags,...routed.tags])];
-     answer.tags=combinedTags.slice(0,8);
-    }
-    if(Array.isArray(answer.came_back)){
-     const merged=new Map<string,{id:string;reason:string}>();
-     for(const item of routed.came_back)if(item?.id&&item?.reason)merged.set(item.id,item);
-     for(const item of answer.came_back){
-      if(!item?.id||!item?.reason||item.id==='')continue;
-      const cand=promptCandidates.find(m=>m.id===item.id);
-      if(!cand)continue;
-      const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
-       ||vestigeRanked.matchedById.has(cand.id)
-       ||routed.came_back.some(p=>p.id===cand.id)
-       ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
-       ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
-      if(deterministicHit)merged.set(item.id,item);
-     }
-     if(!merged.size&&candidates.length&&typeof answer.reply==='string'){
-      const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before'].includes(w)));
-      const uTok=tok(message),rTok=tok(answer.reply);
-      for(const c of candidates){
-       const mTok=tok(c.content);
-       const sharedUser=[...mTok].filter(w=>uTok.has(w));
-       const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-       if(sharedUser.length>=1&&recalledReply.length>=1){
-        merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]}: "${c.content.slice(0,120)}"`});
-       }
+   }else if(!isLocalModel()){
+     const msgTrim=message.trim();
+     const wordsOnly=msgTrim.toLowerCase().match(/[a-z0-9']+/g)??[];
+     const isSimpleGreeting=/^(?:hi|hello|hey|hiya|howdy|yo|sup|thanks|thank you|good morning|good afternoon|good evening|ok|okay|sure|yes|yeah|no|nope|nah|lol|lmao)\b/i.test(msgTrim)&&wordsOnly.length<=6;
+     const fallbackMem=routed?.memory||(wordsOnly.length>=3&&!msgTrim.endsWith('?')&&!isSimpleGreeting?msgTrim:'');
+     if(typeof answer.memory==='string'){
+      const mTrim=answer.memory.trim(),mLow=mTrim.toLowerCase();
+      const emptyOrPlaceholder=!mTrim||['[]','{}','none','null','n/a','empty','nothing','nothing to remember','no new personal fact'].includes(mLow)||/^no\s+(?:new\s+)?(?:personal\s+)?(?:fact|memory|info)/i.test(mTrim)||/^mem-[a-z0-9]+$/i.test(mTrim)||mTrim.startsWith('[')||mTrim.startsWith('{')||mLow.includes('large language model');
+      if(emptyOrPlaceholder||(!routed?.memory&&!fallbackMem&&msgTrim.endsWith('?'))){
+       answer.memory=fallbackMem;
+      }else if(mTrim&&fallbackMem&&mTrim.split(/\s+/).length<5&&!/[.!?]$/.test(mTrim)){
+       answer.memory=msgTrim;
       }
      }
-     answer.came_back=[...merged.values()].slice(0,2);
+     const isTagGroundedInTurn=(rawTag:string,currentTurnText:string,ownerName?:string):boolean=>{
+      const value=rawTag.includes(':')?rawTag.split(':').slice(1).join(':'):rawTag;
+      const text=currentTurnText.toLowerCase();
+      const tokens=value.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(t=>t.length>=2);
+      if(tokens.length===0)return false;
+      if(rawTag.startsWith('person:')&&ownerName&&tokens.join(' ')===ownerName.toLowerCase().trim())return true;
+      return tokens.every(tok=>{
+       const stem=tok.length>4?tok.slice(0,-1):tok;
+       return text.includes(stem);
+      });
+     };
+     if(answer.memory?.trim()&&Array.isArray(answer.tags)){
+      const groundedModelTags=answer.tags.filter(t=>isTagGroundedInTurn(t,message,names.user));
+      const heuristicPeople=routed?[] : (msgTrim.match(/\b[A-Z][a-z]{1,24}\b/g)??[])
+       .filter((w,idx)=>idx>0&&!['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','January','February','March','April','May','June','July','August','September','October','November','December','I'].includes(w))
+       .map(w=>`person:${w}`);
+      const combinedTags=[...new Set([...groundedModelTags,...(routed?.tags??[]),...heuristicPeople])];
+      answer.tags=combinedTags.slice(0,8);
+     }
+     if(routed&&Array.isArray(answer.came_back)){
+      const merged=new Map<string,{id:string;reason:string}>();
+      for(const item of routed.came_back)if(item?.id&&item?.reason)merged.set(item.id,item);
+      for(const item of answer.came_back){
+       if(!item?.id||!item?.reason||item.id==='')continue;
+       const cand=promptCandidates.find(m=>m.id===item.id);
+       if(!cand)continue;
+       const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
+        ||vestigeRanked.matchedById.has(cand.id)
+        ||routed.came_back.some(p=>p.id===cand.id)
+        ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
+        ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
+       if(deterministicHit)merged.set(item.id,item);
+      }
+      if(!merged.size&&candidates.length&&typeof answer.reply==='string'){
+       const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before'].includes(w)));
+       const uTok=tok(message),rTok=tok(answer.reply);
+       for(const c of candidates){
+        const mTok=tok(c.content);
+        const sharedUser=[...mTok].filter(w=>uTok.has(w));
+        const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
+        if(sharedUser.length>=1&&recalledReply.length>=1){
+         merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]}: "${c.content.slice(0,120)}"`});
+        }
+       }
+      }
+      answer.came_back=[...merged.values()].slice(0,2);
+     }
+     if(routed&&typeof answer.health==='boolean')answer.health=routed.health;
     }
-    if(typeof answer.health==='boolean')answer.health=routed.health;
-   }
   }
  }
  if(!answer||typeof answer.reply!=='string'||!answer.reply.trim()||typeof answer.memory!=='string'||typeof answer.health!=='boolean'||!['fact','event','preference','note'].includes(answer.kind)||!Array.isArray(answer.tags)||answer.tags.some(t=>typeof t!=='string')||!Array.isArray(answer.came_back)||answer.came_back.some(p=>!p||typeof p.id!=='string'||typeof p.reason!=='string'))throw new Error('Stara did not finish a valid reply. Your memories have not changed. Please try again.');
