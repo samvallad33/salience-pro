@@ -1,6 +1,7 @@
 import init, { init_lexicon_v2 } from './instant-core/salience_web_core';
 import { gunzipSync } from 'fflate';
 
+let coreInitPromise: Promise<unknown> | undefined;
 let corePromise: Promise<unknown> | undefined;
 let lexiconPromise: Promise<void> | undefined;
 let lexiconsReady = false;
@@ -13,6 +14,16 @@ function canHydrateInBrowser(): boolean {
   const origin = self.location?.origin;
   if (!origin || origin === 'null' || self.location?.hostname === 'stara.test') return false;
   return true;
+}
+
+function initCoreOnly(): Promise<unknown> {
+  if (!coreInitPromise) {
+    coreInitPromise = init().catch(err => {
+      coreInitPromise = undefined;
+      throw err;
+    });
+  }
+  return coreInitPromise;
 }
 
 async function gunzipResponse(response: Response): Promise<Uint8Array> {
@@ -69,7 +80,7 @@ export function hydrateVestigeLexicons(): Promise<void> {
   if (!canHydrateInBrowser()) return Promise.resolve();
   if (!lexiconPromise) {
     lexiconPromise = (async () => {
-      await getWasmCore();
+      await initCoreOnly();
       const bytes = await fetchSingleLexiconBytes();
       init_lexicon_v2(bytes);
       lexiconsReady = true;
@@ -86,10 +97,14 @@ export function areVestigeLexiconsReady(): boolean {
 
 export function getWasmCore(): Promise<unknown> {
   if (!corePromise) {
-    corePromise = init()
-      .then(mod => {
-        if (canHydrateInBrowser()) {
-          void hydrateVestigeLexicons();
+    corePromise = initCoreOnly()
+      .then(async mod => {
+        if (canHydrateInBrowser() && !lexiconsReady) {
+          // Await full FST lexicon hydration before first recall/analyze_turn runs (capped at 4.5s on slow networks).
+          await Promise.race([
+            hydrateVestigeLexicons(),
+            new Promise<void>(resolve => setTimeout(resolve, 4500))
+          ]);
         }
         return mod;
       })

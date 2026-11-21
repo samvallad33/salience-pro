@@ -237,6 +237,7 @@ function isOfflineNetworkFailure(err:unknown):boolean{
 
 async function turn(message:string,history:ChatLine[],today:string,deep:boolean,remember:boolean,names:Names):Promise<Turn>{
  ensurePersistentStorage();
+ if(remember&&message.trim())void appendTurnWal(JSON.stringify({kind:'user_intent',message:message.slice(0,1200),at:Date.now()}));
  const s=await read();if(!s.prefs.adult)throw Object.assign(new Error('Confirm you are 18 or older to start talking.'),{code:'age_unconfirmed'});
  if(!message.trim()||message.length>4000)throw new Error('Say something up to 4,000 characters.');
  // Local Free inference must not wait for billing configuration or an online
@@ -294,7 +295,7 @@ TODAY: ${today}`:fullInstruction;
  }
  const msgLower=message.toLowerCase();
  const msgTokens=new Set((msgLower.match(/[a-z0-9]{4,}/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before','myself','alone','here','there','then','some'].includes(w)));
- const promptCandidates=!compact&&!isLocalModel()?candidates.filter(m=>{
+ const matchedCandidates=!compact&&!isLocalModel()?candidates.filter(m=>{
   if(vestigeRanked.standingRuleIds.includes(m.id))return true;
   if(vestigeRanked.matchedById.has(m.id))return true;
   if(routed?.came_back?.some(p=>p.id===m.id))return true;
@@ -302,6 +303,28 @@ TODAY: ${today}`:fullInstruction;
   if(m.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase())))return true;
   return (m.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
  }):candidates;
+ // Wire 3: Zero-overlap subtext floor — on high-immediacy first-person emotional turns with 0 lexical/FST matches,
+ // surface top 2 highest-salience recent unresolved owner memories so Gemma + came_back can connect zero-overlap subtext.
+ const hasFirstPerson=/\b(?:i|my|me|i['’]m|i['’]ve|i['’]d|i['’]ll)\b/i.test(message);
+ const hasAffectiveSubtext=Boolean(
+  envelope&&(envelope.engagement_move==='HoldSpace'||envelope.affect_valence<-0.15||envelope.affect_arousal>=0.40)
+ )||/\b(?:feel|feeling|feels|tired|exhausted|awake|sleep|tight|anxious|worried|scared|stressed|overwhelmed|alone|quiet|miss|sorry|snapped)\b/i.test(msgLower);
+ let promptCandidates=matchedCandidates;
+ let subtextFloorIds=new Set<string>();
+ if(!compact&&!isLocalModel()&&matchedCandidates.length===0&&candidates.length>0&&hasFirstPerson&&hasAffectiveSubtext){
+  const rankedSalience=[...candidates]
+   .filter(m=>!m.supersededBy)
+   .sort((a,b)=>{
+    const sa=(a.importance??1)*2+(Date.parse(a.createdAt||'0')||0)/1e13;
+    const sb=(b.importance??1)*2+(Date.parse(b.createdAt||'0')||0)/1e13;
+    return sb-sa;
+   })
+   .slice(0,2);
+  if(rankedSalience.length){
+   promptCandidates=rankedSalience;
+   subtextFloorIds=new Set(rankedSalience.map(m=>m.id));
+  }
+ }
  const boundaryPattern=/\b(panic|anxiety|anxious|scared|afraid|fear|terrified|phobia|allergy|allergic|anaphylaxis|toxic|hate|hates|dislike|dislikes|despise|despises|surprise|surprises|suprise|suprises|crowd|crowds|singled out|flood|flooding|bleeding|eliquis|warfarin|blood thinner|nsaid|advil|ibuprofen|dog|puppy|grapes|chocolate)\b/i;
  const boundaryTagPattern=/^(?:avoid|fear|boundary|allergy|dislike|health|condition|medication):/;
  if(routed&&!compact&&!isLocalModel()){
@@ -633,6 +656,7 @@ LAWS FOR THIS REPLY:
        if(!cand)continue;
        const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
         ||vestigeRanked.matchedById.has(cand.id)
+        ||subtextFloorIds.has(cand.id)
         ||routed.came_back.some(p=>p.id===cand.id)
         ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
         ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
