@@ -144,159 +144,134 @@ export function rsbSwarm(center: () => Spot, mode: RsbSceneMode = 'eureka', dura
   const secTone: Tone = RSB_SCENE_META[mode].secondaryTone;
   const detMs = Math.round(RSB_TIMING.detonateAt * 1000); // 1350 ms
 
-  // Phase 1 (120 ms – 860 ms): Gathering orbs pulled INWARD from the cosmos into the centered Heart!
-  const gatherCount = mode === 'constellation' ? 7 : 5;
+  // Phase 1 (140 ms – 820 ms): Graceful inward orbs spiraling into the centered Heart.
+  const gatherCount = mode === 'constellation' ? 5 : 4;
   for (let i = 0; i < gatherCount; i++) {
     schedule(() => {
       const w = vw(), h = vh();
       const c = center();
       const ang = (i / gatherCount) * Math.PI * 2 + (mode === 'constellation' ? i * 2.39996 : 0.4);
-      const sx = Math.max(24, Math.min(w - 24, c.x + Math.cos(ang) * w * 0.46));
-      const sy = Math.max(24, Math.min(h - 24, c.y + Math.sin(ang) * h * 0.42));
+      const sx = Math.max(24, Math.min(w - 24, c.x + Math.cos(ang) * w * 0.42));
+      const sy = Math.max(24, Math.min(h - 24, c.y + Math.sin(ang) * h * 0.38));
       void fly({
-        from: { x: sx, y: sy, r: 6 },
-        to: () => { const cur = center(); return { x: cur.x, y: cur.y, r: 4 }; },
+        from: { x: sx, y: sy, r: 4.5 },
+        to: () => { const cur = center(); return { x: cur.x, y: cur.y, r: 3.5 }; },
         tone: i % 2 === 0 ? 'gold' : secTone,
-        duration: 720,
+        duration: 740,
         via: (f, t) => [
-          { x: f.x + (t.x - f.x) * 0.4 - Math.sin(ang) * 90, y: f.y + (t.y - f.y) * 0.4 + Math.cos(ang) * 90 },
-          { x: t.x + Math.sin(ang) * 45, y: t.y - Math.cos(ang) * 45 },
+          { x: f.x + (t.x - f.x) * 0.4 - Math.sin(ang) * 80, y: f.y + (t.y - f.y) * 0.4 + Math.cos(ang) * 80 },
+          { x: t.x + Math.sin(ang) * 40, y: t.y - Math.cos(ang) * 40 },
         ],
       });
-    }, 110 + i * 75);
+    }, 140 + i * 95);
   }
 
-  // Phase 2 (1350 ms DETONATION!): 5 completely distinct orb flight choreographies!
+  // Phase 2 (1350 ms IGNITION): 5 poised, refined orb flight choreographies (never blinding or cluttered).
   if (mode === 'embrace') {
-    // EMBRACE: Twin counter-weaving rose-gold & violet aurora ribbons floating broadly upward.
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 6; i++) {
       schedule(() => {
         const w = vw(), h = vh(), c = center();
         const side = i % 2 === 0 ? 1 : -1;
-        const tx = Math.max(36, Math.min(w - 36, c.x + side * w * (0.22 + 0.22 * ((i >> 1) / 4))));
-        const ty = Math.max(64, Math.min(h - 48, h * (0.16 + 0.52 * ((i * 0.618) % 1))));
+        const tx = Math.max(36, Math.min(w - 36, c.x + side * w * (0.20 + 0.18 * ((i >> 1) / 3))));
+        const ty = Math.max(64, Math.min(h - 48, h * (0.22 + 0.48 * ((i * 0.618) % 1))));
         void fly({
-          from: { x: c.x, y: c.y, r: 7 },
-          to: () => ({ x: tx, y: ty, r: 8 }),
+          from: { x: c.x, y: c.y, r: 5 },
+          to: () => ({ x: tx, y: ty, r: 5 }),
           tone: i % 3 === 0 ? 'violet' : 'gold',
-          duration: 1350 + (i % 3) * 140,
+          duration: 1450 + (i % 3) * 140,
+          via: (f, t) => [
+            { x: f.x - side * 120, y: f.y + 90 },
+            { x: t.x + side * 90, y: t.y - 90 },
+          ],
+        });
+      }, detMs + i * 140);
+    }
+  } else if (mode === 'alert') {
+    for (let i = 0; i < 6; i++) {
+      schedule(() => {
+        const w = vw(), h = vh(), c = center();
+        const ang = (i / 6) * Math.PI * 2 + 0.25;
+        const tx = Math.max(28, Math.min(w - 28, c.x + Math.cos(ang) * w * 0.38));
+        const ty = Math.max(48, Math.min(h - 28, c.y + Math.sin(ang) * h * 0.36));
+        void fly({
+          from: { x: c.x, y: c.y, r: 5.5 },
+          to: () => ({ x: tx, y: ty, r: 4 }),
+          tone: 'gold',
+          duration: 840,
           impact: i % 2 === 0 ? 'small' : undefined,
           via: (f, t) => [
-            { x: f.x - side * 140, y: f.y + 110 },
-            { x: t.x + side * 110, y: t.y - 110 },
+            { x: f.x + (t.x - f.x) * 0.35, y: f.y + (t.y - f.y) * 0.35 },
+            { x: f.x + (t.x - f.x) * 0.70, y: f.y + (t.y - f.y) * 0.70 },
+          ],
+        });
+      }, detMs + i * 70);
+    }
+  } else if (mode === 'eureka') {
+    for (let i = 0; i < 8; i++) {
+      schedule(() => {
+        const w = vw(), h = vh(), c = center();
+        const ang = (i / 8) * Math.PI * 2 + 0.2;
+        const tx = Math.max(24, Math.min(w - 24, c.x + Math.cos(ang) * w * 0.40));
+        const ty = Math.max(48, Math.min(h - 24, c.y + Math.sin(ang) * h * 0.38));
+        const swirl = (i % 2 === 0 ? 1 : -1) * 105;
+        const tone: Tone = i % 3 === 2 ? 'teal' : i % 3 === 1 ? 'violet' : 'gold';
+        void fly({
+          from: { x: c.x, y: c.y, r: 5.5 },
+          to: () => ({ x: tx, y: ty, r: 6 }),
+          tone,
+          duration: 1120 + (i % 3) * 120,
+          impact: i % 3 === 0 ? 'small' : undefined,
+          via: (f, t) => [
+            { x: f.x + (t.x - f.x) * 0.35 - Math.sin(ang) * swirl, y: f.y + (t.y - f.y) * 0.35 + Math.cos(ang) * swirl },
+            { x: f.x + (t.x - f.x) * 0.72 + Math.sin(ang) * swirl * 0.45, y: f.y + (t.y - f.y) * 0.72 - Math.cos(ang) * swirl * 0.45 },
           ],
         });
       }, detMs + i * 95);
     }
-  } else if (mode === 'alert') {
-    // ALERT: Razor-sharp high-speed 8-point radial intercept shockwave + tight perimeter snaps!
-    for (let i = 0; i < 8; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const ang = (i / 8) * Math.PI * 2;
-        const tx = Math.max(28, Math.min(w - 28, c.x + Math.cos(ang) * w * 0.44));
-        const ty = Math.max(48, Math.min(h - 28, c.y + Math.sin(ang) * h * 0.42));
-        void fly({
-          from: { x: c.x, y: c.y, r: 8 },
-          to: () => ({ x: tx, y: ty, r: 5 }),
-          tone: 'gold',
-          duration: 680,
-          impact: 'small',
-          via: (f, t) => [
-            { x: f.x + (t.x - f.x) * 0.33, y: f.y + (t.y - f.y) * 0.33 },
-            { x: f.x + (t.x - f.x) * 0.66, y: f.y + (t.y - f.y) * 0.66 },
-          ],
-        });
-      }, detMs + i * 35);
-    }
-    if (durationMs > 2300) {
-      for (let i = 0; i < 6; i++) {
-        schedule(() => {
-          const w = vw(), h = vh(), c = center();
-          const ang = (i / 6) * Math.PI * 2 + 0.52;
-          const r = Math.min(w, h) * 0.34;
-          void fly({
-            from: { x: c.x + Math.cos(ang) * r, y: c.y + Math.sin(ang) * r, r: 7 },
-            to: () => ({ x: c.x + Math.cos(ang + Math.PI) * r, y: c.y + Math.sin(ang + Math.PI) * r, r: 7 }),
-            tone: 'gold',
-            duration: 850,
-            via: () => [
-              { x: c.x + Math.cos(ang + 1.1) * r * 1.15, y: c.y + Math.sin(ang + 1.1) * r * 1.15 },
-              { x: c.x + Math.cos(ang + 2.1) * r * 1.15, y: c.y + Math.sin(ang + 2.1) * r * 1.15 },
-            ],
-          });
-        }, detMs + 820 + i * 90);
-      }
-    }
-  } else if (mode === 'eureka') {
-    // EUREKA: 12-comet omni-directional prism starburst blasting to every edge + fast boomerang return!
-    for (let i = 0; i < 12; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const ang = (i / 12) * Math.PI * 2 + 0.15;
-        const tx = Math.max(24, Math.min(w - 24, c.x + Math.cos(ang) * w * 0.47));
-        const ty = Math.max(48, Math.min(h - 24, c.y + Math.sin(ang) * h * 0.44));
-        const swirl = (i % 2 === 0 ? 1 : -1) * 130;
-        const tone: Tone = i % 3 === 2 ? 'teal' : i % 3 === 1 ? 'violet' : 'gold';
-        void fly({
-          from: { x: c.x, y: c.y, r: 8 },
-          to: () => ({ x: tx, y: ty, r: 9 }),
-          tone,
-          duration: 980 + (i % 3) * 110,
-          impact: i % 2 === 0 ? 'small' : undefined,
-          via: (f, t) => [
-            { x: f.x + (t.x - f.x) * 0.35 - Math.sin(ang) * swirl, y: f.y + (t.y - f.y) * 0.35 + Math.cos(ang) * swirl },
-            { x: f.x + (t.x - f.x) * 0.72 + Math.sin(ang) * swirl * 0.5, y: f.y + (t.y - f.y) * 0.72 - Math.cos(ang) * swirl * 0.5 },
-          ],
-        });
-      }, detMs + i * 55);
-    }
   } else if (mode === 'timebridge') {
-    // TIMEBRIDGE: Wide, glowing golden time-streams sweeping horizontally across the entire viewport!
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       schedule(() => {
         const w = vw(), h = vh(), c = center();
         const leftToRight = i % 2 === 0;
-        const laneY = Math.max(96, Math.min(h - 64, h * (0.2 + 0.62 * ((i * 0.618) % 1))));
+        const laneY = Math.max(96, Math.min(h - 64, h * (0.22 + 0.56 * ((i * 0.618) % 1))));
         const sx = leftToRight ? 24 : w - 24;
         const ex = leftToRight ? w - 24 : 24;
         void fly({
-          from: { x: sx, y: laneY, r: 7 },
-          to: () => ({ x: ex, y: h - laneY * 0.65, r: 7 }),
+          from: { x: sx, y: laneY, r: 5 },
+          to: () => ({ x: ex, y: h - laneY * 0.65, r: 5 }),
           tone: 'gold',
-          duration: 1450 + (i % 3) * 150,
-          impact: i % 3 === 0 ? 'small' : undefined,
+          duration: 1500 + (i % 3) * 150,
           via: () => [
-            { x: c.x - (leftToRight ? 120 : -120), y: c.y - 70 },
-            { x: c.x + (leftToRight ? 120 : -120), y: c.y + 70 },
+            { x: c.x - (leftToRight ? 110 : -110), y: c.y - 60 },
+            { x: c.x + (leftToRight ? 110 : -110), y: c.y + 60 },
           ],
         });
-      }, detMs + i * 130);
+      }, detMs + i * 165);
     }
   } else {
-    // CONSTELLATION: 8 outer Fibonacci star-anchors fire converging beams into the Heart, then radiate a sigil ring!
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       schedule(() => {
         const w = vw(), h = vh(), c = center();
         const ang = i * 2.399963 + 0.5;
-        const rX = w * (0.30 + 0.16 * ((i * 0.618) % 1));
-        const rY = h * (0.26 + 0.16 * (((i + 2) * 0.618) % 1));
+        const rX = w * (0.28 + 0.14 * ((i * 0.618) % 1));
+        const rY = h * (0.24 + 0.14 * (((i + 2) * 0.618) % 1));
         const sx = Math.max(28, Math.min(w - 28, c.x + Math.cos(ang) * rX));
         const sy = Math.max(64, Math.min(h - 32, c.y + Math.sin(ang) * rY));
         void fly({
-          from: { x: sx, y: sy, r: 8 },
-          to: () => { const cur = center(); return { x: cur.x, y: cur.y, r: 5 }; },
+          from: { x: sx, y: sy, r: 5.5 },
+          to: () => { const cur = center(); return { x: cur.x, y: cur.y, r: 4 }; },
           tone: i % 2 === 0 ? 'gold' : 'teal',
-          duration: 920,
-          impact: i === 7 ? 'big' : 'small',
+          duration: 980,
+          impact: i === 5 ? 'small' : undefined,
           via: (f, t) => [
-            { x: f.x + (t.x - f.x) * 0.45 + Math.sin(ang) * 110, y: f.y + (t.y - f.y) * 0.45 - Math.cos(ang) * 110 },
-            { x: t.x - Math.sin(ang) * 60, y: t.y + Math.cos(ang) * 60 },
+            { x: f.x + (t.x - f.x) * 0.45 + Math.sin(ang) * 95, y: f.y + (t.y - f.y) * 0.45 - Math.cos(ang) * 95 },
+            { x: t.x - Math.sin(ang) * 50, y: t.y + Math.cos(ang) * 50 },
           ],
         });
-      }, detMs + i * 115);
+      }, detMs + i * 145);
     }
   }
+  void durationMs;
 
   return () => {
     cancelled = true;

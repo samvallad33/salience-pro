@@ -506,7 +506,7 @@ export class MindEngine {
     this.rsbImp = clamp01(cfg.importance ?? 0.72);
     this.rsbAt = t;
     this.rsbDur = Math.max(1.8, cfg.durationSec ?? RSB_TIMING.totalSec);
-    this.surge = { at: t, amp: this.reduced ? 0.35 : 1.35, gold: 1 };
+    this.surge = { at: t, amp: this.reduced ? 0.25 : 0.62, gold: 1 };
     this.beatAt = t;
   }
   /** Gracefully ease out of the RSB center-stage scene if skipped early. */
@@ -746,18 +746,18 @@ export class MindEngine {
           flyX = g.cx + Math.cos(a) * rad * g.w * 0.46 + side * Math.sin(t * 2.2 + o.h * 9) * g.w * 0.08;
           flyY = g.cy + Math.sin(a * 1.35) * rad * g.h * 0.38 - (rsbShockAge >= 0 ? rsbShockAge * g.h * 0.12 : 0);
         } else if (this.rsbMode === 'alert') {
-          // Tight high-velocity guardian perimeter lock rings -> sharp radial warning sweeps on detonation!
-          const ring = o.h > 0.5 ? 0.26 : 0.40;
-          const a = o.theta + t * (3.2 * (o.h > 0.5 ? 1 : -1)) * (1 - 0.9 * rsbFreeze);
-          const rad = ring * (1 - 0.2 * rsbFreeze) + 0.46 * shockPop;
-          flyX = g.cx + Math.cos(a) * rad * Math.min(g.w, g.h) * 0.95;
-          flyY = g.cy + Math.sin(a) * rad * Math.min(g.w, g.h) * 0.78;
+          // Poised guardian perimeter rings -> calm radial sweep on detonation!
+          const ring = o.h > 0.5 ? 0.28 : 0.42;
+          const a = o.theta + t * (2.0 * (o.h > 0.5 ? 1 : -1)) * (1 - 0.85 * rsbFreeze);
+          const rad = ring * (1 - 0.14 * rsbFreeze) + 0.20 * shockPop;
+          flyX = g.cx + Math.cos(a) * rad * Math.min(g.w, g.h) * 0.92;
+          flyY = g.cy + Math.sin(a) * rad * Math.min(g.w, g.h) * 0.76;
         } else if (this.rsbMode === 'eureka') {
-          // Crystal collapse during freeze -> explosive omni-directional starburst flying to every corner!
-          const a = o.theta + t * (2.4 + o.h * 2.8) * (o.h > 0.5 ? 1 : -1) * (1 - 0.92 * rsbFreeze);
-          const burst = rsbShockAge >= 0 ? (0.35 + 0.65 * Math.sin(Math.min(1, rsbShockAge * 1.4) * Math.PI)) : 0.32 * freezePull;
-          flyX = g.cx + Math.cos(a) * (0.22 + burst * 0.78) * g.w * 0.48;
-          flyY = g.cy + Math.sin(a) * (0.22 + burst * 0.78) * g.h * 0.44;
+          // Gentle crystal drift -> graceful radial bloom instead of a harsh explosion!
+          const a = o.theta + t * (1.4 + o.h * 1.6) * (o.h > 0.5 ? 1 : -1) * (1 - 0.88 * rsbFreeze);
+          const burst = rsbShockAge >= 0 ? (0.30 + 0.42 * Math.sin(Math.min(1, rsbShockAge * 1.1) * Math.PI)) : 0.32 * freezePull;
+          flyX = g.cx + Math.cos(a) * (0.24 + burst * 0.60) * g.w * 0.46;
+          flyY = g.cy + Math.sin(a) * (0.24 + burst * 0.60) * g.h * 0.42;
         } else if (this.rsbMode === 'timebridge') {
           // Wide, luminous golden-ratio horizontal time-streams gliding serenely across the entire viewport.
           const lane = ((o.h * 11.7) % 1) * 2 - 1;
@@ -804,18 +804,18 @@ export class MindEngine {
       // Each light twinkles on its own slow rhythm, so the sky is never a still photograph.
       const twinkle = this.reduced ? 0 : 0.08 * Math.sin(t * (0.5 + 0.6 * o.h) + o.h * 40);
       const rest = (boost > 0 ? 0.42 : 0.32) + twinkle;
-      const rsbGold = rsb > 0.01 ? rsb * (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 5.5 + o.h * 23))) : 0;
-      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.65 * this.heat + 0.75 * focus + teal + glim + 0.9 * rsb);
+      const rsbGold = rsb > 0.01 ? rsb * (0.45 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4.0 + o.h * 23))) : 0;
+      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.65 * this.heat + 0.75 * focus + teal + glim + 0.45 * rsb);
       const wakeK = this.reduced ? 1 : ease((t - this.wakeAt - 0.5 - o.rank) / 0.6);
       o.alpha += ((o.hidden ? 0 : wakeK * lit) - o.alpha) * ka;
 
       const breathe = this.reduced ? 1 : 1 + 0.06 * Math.sin(t * TAU / 4.5 + o.h * TAU);
-      const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim + 0.85 * rsb) * (1 - 0.45 * o.hush);
+      const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim + 0.32 * rsb) * (1 - 0.45 * o.hush);
       o.r = star + (rs - star) * Math.max(0, sw);
       const j = n * 12;
       od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = o.r * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush);
       od[j + 4] = o.rgb[0]; od[j + 5] = o.rgb[1]; od[j + 6] = o.rgb[2];
-      od[j + 7] = 0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 1.15 * rsb;
+      od[j + 7] = 0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb;
       od[j + 8] = Math.max(o.gold, rsbGold); od[j + 9] = clamp01(sw); od[j + 10] = focus; od[j + 11] = teal;
       n++;
     }
@@ -832,7 +832,7 @@ export class MindEngine {
     // reads as a calm glide instead of streaks across the sky.
     const moving = Math.min(1, Math.max(Math.abs((this.room === 'talk' ? 0 : 1) - this.roomK), Math.abs((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK), Math.abs((this.room === 'person' ? 1 : 0) - this.perK)) * 4);
     const baseTrail = Math.min(0.9, Math.pow(0.7 - 0.45 * moving, dt * 60));
-    const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.84, dt * 60)) : baseTrail;
+    const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.74, dt * 60)) : baseTrail;
     // The chat's glass slides off to the right as the camera rises or during the 5s RSB center-stage scene.
     const basePanelX = this.narrow || this.panelLeft <= 0 ? 0 : this.panelLeft / g.w + (1.02 - this.panelLeft / g.w) * g.k;
     const panelX = basePanelX > 0 ? basePanelX + (1.05 - basePanelX) * rsb : 0;

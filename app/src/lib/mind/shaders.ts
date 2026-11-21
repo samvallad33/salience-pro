@@ -85,18 +85,18 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let flow = sin(lp.y * 9.0 + t * 0.85 * flowSpd + c.a.w * 6.28);
     let flow2 = cos(lp.x * 8.0 - t * 0.72 * flowSpd + c.a.w * 4.0);
     lp = lp + vec2f(flow, flow2) * (0.0042 + 0.002 * surge + 0.012 * rsbScene * motionDamp);
-    let scalePulse = 1.0 + 0.018 * beat + 0.036 * surge - 0.09 * rsbFreeze + 0.16 * rsbScene + 0.09 * rsbPulse + 0.16 * shockKick;
+    let scalePulse = 1.0 + 0.018 * beat + 0.036 * surge - 0.05 * rsbFreeze + 0.055 * rsbScene + 0.035 * rsbPulse + 0.055 * shockKick;
     px = heart + vec2f(lp.x, -lp.y) * unit * scalePulse;
-    size = (1.05 + 0.34 * beat + 0.38 * surge + 0.90 * rsbScene + 0.45 * rsbPulse + 0.65 * shockKick) * dpr;
+    size = (1.05 + 0.34 * beat + 0.38 * surge + 0.22 * rsbScene + 0.14 * rsbPulse + 0.18 * shockKick) * dpr;
     let rad = length(c.a.xy);
     let core = 1.0 - smoothstep(0.0, 0.22, rad);
     let edgeGlow = smoothstep(0.16, 0.28, rad);
     let baseHeart: vec3f = mix(vec3f(0.76, 0.50, 1.0), vec3f(1.0, 0.38, 0.64), 0.28 + 0.58 * core);
-    let rimHeart: vec3f = vec3f(0.92, 0.76, 1.0) * edgeGlow * 0.06;
-    let goldVein: vec3f = vec3f(1.0, 0.84, 0.50) * surge * U.v[7].z * (0.22 + 0.18 * core);
-    let modeTint: vec3f = mix(vec3f(1.0, 0.82, 0.40), rsbAcc, 0.42);
-    let goldSuper: vec3f = mix(modeTint, vec3f(1.0, 0.98, 0.90), core) * rsbScene * (0.50 + 0.65 * rsbPulse + 0.75 * shockKick) * (0.75 + 0.45 * rsbImp);
-    col = (baseHeart * (0.18 + 0.13 * beat + 0.14 * surge) + rimHeart + goldVein + goldSuper);
+    let rimHeart: vec3f = vec3f(1.0, 0.72, 0.88) * edgeGlow * 0.055;
+    let goldVein: vec3f = vec3f(1.0, 0.84, 0.50) * surge * U.v[7].z * (0.20 + 0.16 * core);
+    let modeTint: vec3f = mix(vec3f(1.0, 0.80, 0.42), rsbAcc, 0.24);
+    let goldSuper: vec3f = mix(modeTint, vec3f(1.0, 0.90, 0.66), core * 0.55) * rsbScene * (0.15 + 0.14 * rsbPulse + 0.18 * shockKick) * (0.72 + 0.28 * rsbImp);
+    col = (baseHeart * (0.18 + 0.13 * beat + 0.12 * surge) + rimHeart + goldVein + goldSuper);
     col = col * smoothstep(0.0, 0.12, wake) * (1.0 + 0.72 * U.v[2].w);
   } else {
     var d: f32;
@@ -116,16 +116,16 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
           let riseY = step(0.0, rsbShock) * max(0.0, rsbShock) * (0.28 + 0.45 * c.a.w) * unit;
           rsbPx = heart + vec2f(cos(lagA) * 1.15, -sin(lagA) * 0.78) * embraceR * unit + vec2f(side * 0.08 * unit * (1.0 - rsbPhase), -riseY);
         } else if (rsbMode < 1.5) {
-          // Mode 1 — ALERT: snaps tightly into a high-velocity Einstein-ring accretion torus, firing radial warning sparks.
-          let torusR = mix(r, 0.46 + 0.09 * sin(c.a.w * 29.0) + 0.42 * shockKick, 0.78 + 0.22 * rsbFreeze);
-          let alertA = atan2(c.a.y, c.a.x) + t * (1.65 * motionDamp) / (0.28 + torusR);
+          // Mode 1 — ALERT: snaps into a poised crimson-gold guardian ring without frantic flare.
+          let torusR = mix(r, 0.50 + 0.07 * sin(c.a.w * 29.0) + 0.18 * shockKick, 0.72 + 0.22 * rsbFreeze);
+          let alertA = atan2(c.a.y, c.a.x) + t * (1.15 * motionDamp) / (0.34 + torusR);
           rsbPx = heart + vec2f(cos(alertA), -sin(alertA) * 0.88) * torusR * unit;
         } else if (rsbMode < 2.5) {
-          // Mode 2 — EUREKA: Thomas Strange Attractor swirl -> crystal collapse -> explosive radial starburst streaks!
-          let tx0 = c.a.x + sin(c.a.y * 5.2 + t * 1.6 * motionDamp) * 0.26 - 0.18 * c.a.x;
-          let ty0 = c.a.y + sin(c.a.x * 5.2 - t * 1.4 * motionDamp) * 0.26 - 0.18 * c.a.y;
-          let burstScale = (1.0 - 0.32 * rsbFreeze) + 1.05 * shockKick + 0.35 * step(0.0, rsbShock) * max(0.0, rsbShock);
-          rsbPx = heart + vec2f(tx0, -ty0) * burstScale * unit * 1.15;
+          // Mode 2 — EUREKA: Thomas Strange Attractor swirl -> gentle crystal expansion -> calm radiance.
+          let tx0 = c.a.x + sin(c.a.y * 5.2 + t * 1.2 * motionDamp) * 0.22 - 0.15 * c.a.x;
+          let ty0 = c.a.y + sin(c.a.x * 5.2 - t * 1.1 * motionDamp) * 0.22 - 0.15 * c.a.y;
+          let burstScale = (1.0 - 0.18 * rsbFreeze) + 0.42 * shockKick + 0.16 * step(0.0, rsbShock) * max(0.0, rsbShock);
+          rsbPx = heart + vec2f(tx0, -ty0) * burstScale * unit * 1.08;
         } else if (rsbMode < 3.5) {
           // Mode 3 — TIMEBRIDGE: serene golden-ratio Fibonacci bokeh depth planes drifting gently upward through warm light.
           let fibA = atan2(c.a.y, c.a.x) + t * 0.18 * motionDamp + depth * 2.39996;
@@ -161,15 +161,15 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     var exc = 0.0;
     let heat = U.v[2].w;
     let spark = step(0.92, hash21(vec2f(c.a.w * 97.0, floor(t * 9.0 + c.a.w * 7.0))));
-    exc = exc + heat * (0.05 + 0.85 * spark) + surge * 0.14 * exp(-d * d * 0.7) + rsbScene * (0.24 + 0.35 * shockKick) * exp(-d * d * 0.42);
+    exc = exc + heat * (0.05 + 0.85 * spark) + surge * 0.10 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.11 * shockKick) * exp(-d * d * 0.55);
     let tw = 0.4 + 0.6 * sin(t * (0.6 + c.a.w * 1.7) + c.a.w * 60.0);
     let near = exp(-d * d * 0.85);
     let seen = 1.0 - smoothstep(wake * 3.4 - 0.5, wake * 3.4, d);
-    size = (0.6 + 1.15 * depth + 1.25 * exc + (0.85 * near + 0.55 * shockKick) * rsbScene) * dpr;
-    let tint = mix(vec3f(0.56, 0.60, 1.0), vec3f(0.92, 0.76, 1.0), c.a.w);
-    let rsbDustCol: vec3f = mix(vec3f(1.0, 0.84, 0.52), rsbAcc, 0.46);
-    let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.08 + rsbScene * (0.14 + 0.28 * rsbPulse + 0.38 * shockKick) * (0.34 + 0.66 * near));
-    col = (tint * (0.028 * tw * (0.4 + 0.6 * depth) + 0.045 * near * (1.0 + 0.38 * beat) + exc * 0.52) + goldDust) * seen;
+    size = (0.6 + 1.15 * depth + 1.05 * exc + (0.28 * near + 0.18 * shockKick) * rsbScene) * dpr;
+    let rsbDustCol: vec3f = mix(vec3f(1.0, 0.82, 0.48), rsbAcc, 0.28);
+    let tint = mix(mix(vec3f(0.56, 0.60, 1.0), vec3f(0.92, 0.76, 1.0), c.a.w), rsbDustCol, 0.76 * rsbScene);
+    let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.06 + rsbScene * (0.045 + 0.075 * rsbPulse + 0.10 * shockKick) * (0.34 + 0.66 * near));
+    col = (tint * (0.028 * tw * (0.4 + 0.6 * depth) + 0.045 * near * (1.0 + 0.38 * beat) + exc * 0.38) + goldDust) * seen;
     // About one grain in 140 is a luminous firefly wandering on its own orbit.
     let fire = step(0.9928, fract(c.a.w * 7919.0 + depth * 13.0));
     if (fire > 0.5) {
@@ -357,8 +357,8 @@ fn aces(x: vec3f) -> vec3f {
   let shockR = max(0.0, rsbShock) * 3.1;
   let shockBand = exp(-pow((dh - shockR) * 5.2, 2.0)) * shockOn * rsbScene * (1.0 - reduced);
 
-  // 6-Band Fourier-style spectral chromatic dispersion (rygcbv) on detonation & Eureka prism burst!
-  let caMag = (0.0018 + 0.0045 * surge + (0.0045 + 0.012 * rsbDisp) * shockBand + 0.004 * rsbScene * rsbPulse) * (1.0 - reduced);
+  // 6-Band Fourier-style spectral chromatic dispersion (rygcbv) kept subtle so edges shimmer gold without blue bleed.
+  let caMag = (0.0014 + 0.0030 * surge + (0.0022 + 0.0045 * rsbDisp) * shockBand + 0.0018 * rsbScene * rsbPulse) * (1.0 - reduced);
   let caDir: vec2f = normalize(toHeart + vec2f(0.0001, 0.0001));
   let uvR: vec2f = clamp(sampleUv + caDir * caMag * 1.35, vec2f(0.001), vec2f(0.999));
   let uvY: vec2f = clamp(sampleUv + caDir * caMag * 0.55, vec2f(0.001), vec2f(0.999));
@@ -382,9 +382,9 @@ fn aces(x: vec3f) -> vec3f {
   neb = neb + vec3f(0.014, 0.058, 0.072) * pow(n2, 3.0) * 0.78;
   neb = neb + vec3f(0.09, 0.028, 0.055) * pow(n * n2, 2.2) * glow * (0.55 + 0.65 * beat);
   // Dramatic dimming in Alert mode for razor clarity; rich golden/accent wash in other modes.
-  neb = neb * (1.0 - 0.58 * alertBoost * rsbScene) + mix(vec3f(0.16, 0.095, 0.025), rsbAcc * 0.18, 0.45) * n * glow * rsbScene * (0.65 + 0.45 * rsbPulse);
+  neb = neb * (1.0 - 0.62 * alertBoost * rsbScene) + mix(vec3f(0.085, 0.052, 0.016), rsbAcc * 0.075, 0.30) * n * glow * rsbScene * (0.55 + 0.35 * rsbPulse);
 
-  // Mode-specific 2026 frontier optical layers (only active during the 5s RSB scene).
+  // Mode-specific 2026 frontier optical layers (poised & luminous, never washing out the Heart).
   var modeFx: vec3f = vec3f(0.0);
   if (rsbScene > 0.005 && reduced < 0.5) {
     let ang = atan2(toHeart.y, toHeart.x * U.v[0].z);
@@ -393,41 +393,41 @@ fn aces(x: vec3f) -> vec3f {
       let cur = turb(vec2f(uv.x * 3.4, uv.y * 0.72), t * 0.75);
       let ribbon = exp(-abs(cur) * 2.2) * smoothstep(0.95, 0.15, uv.y) * smoothstep(0.0, 0.25, uv.y);
       let irid: vec3f = 0.5 + 0.5 * cos(vec3f(0.0, 1.4, 2.9) + cur * 2.4 + uv.x * 3.2);
-      modeFx = mix(vec3f(1.0, 0.52, 0.76), irid, 0.55) * ribbon * 0.34 * rsbScene * (0.55 + 0.45 * rsbPulse);
+      modeFx = mix(vec3f(1.0, 0.56, 0.76), irid, 0.38) * ribbon * 0.16 * rsbScene * (0.60 + 0.40 * rsbPulse);
     } else if (rsbMode < 1.5) {
-      // Mode 1 — ALERT: crisp Einstein-ring crimson-amber reticle lock + high-contrast shockwave.
-      let ringLock = exp(-abs(dh - (0.48 + 0.06 * rsbPulse)) * 28.0);
+      // Mode 1 — ALERT: crisp Einstein-ring crimson-amber reticle lock + balanced shockwave.
+      let ringLock = exp(-abs(dh - (0.50 + 0.05 * rsbPulse)) * 28.0);
       let ticks = pow(max(0.0, cos(ang * 4.0)), 18.0) * exp(-abs(dh - 0.68) * 22.0);
-      modeFx = (vec3f(1.0, 0.32, 0.20) * ringLock * 0.52 + vec3f(1.0, 0.80, 0.42) * ticks * 0.45) * rsbScene;
+      modeFx = (vec3f(1.0, 0.34, 0.22) * ringLock * 0.26 + vec3f(1.0, 0.80, 0.42) * ticks * 0.22) * rsbScene;
     } else if (rsbMode < 2.5) {
-      // Mode 2 — EUREKA: volumetric radial god-rays + 6-band rainbow prism fan radiating from the centered Heart!
-      let dither = (hash21(uv * res + fract(t) * 53.0) - 0.5) * 0.08;
-      let rays = pow(max(0.0, 0.5 + 0.5 * sin(ang * 12.0 + t * 0.8 + n * 2.5 + dither)), 4.0) * exp(-dh * 0.58);
+      // Mode 2 — EUREKA: warm golden god-rays + gentle prism shimmer radiating from the centered Heart!
+      let dither = (hash21(uv * res + fract(t) * 53.0) - 0.5) * 0.06;
+      let rays = pow(max(0.0, 0.5 + 0.5 * sin(ang * 12.0 + t * 0.8 + n * 2.5 + dither)), 4.0) * exp(-dh * 0.62);
       let prism: vec3f = 0.5 + 0.5 * cos(vec3f(0.0, 2.09, 4.18) + ang * 2.0 + dh * 2.4 - t * 1.2);
-      modeFx = mix(vec3f(1.0, 0.88, 0.52), prism, 0.48) * rays * 0.44 * rsbScene * (0.55 + 0.65 * shockOn + 0.35 * rsbPulse);
+      modeFx = mix(vec3f(1.0, 0.86, 0.50), prism, 0.30) * rays * 0.20 * rsbScene * (0.55 + 0.40 * shockOn + 0.25 * rsbPulse);
     } else if (rsbMode < 3.5) {
-      // Mode 3 — TIMEBRIDGE: warm amber/cyan interference caustic ribbons + fluted glass edge specular.
+      // Mode 3 — TIMEBRIDGE: warm amber/gold interference caustic ribbons + subtle fluted glass edge.
       let c1 = turb(uv * 4.2 + vec2f(t * 0.14, -t * 0.09), t * 0.45);
-      let caust = pow(max(0.0, 1.0 - abs(c1) * 1.5), 3.0) * exp(-dh * 0.42);
-      let glassRim = pow(abs(fluteNorm), 6.0) * fluteMask * 0.14;
-      modeFx = (mix(vec3f(1.0, 0.76, 0.36), vec3f(0.42, 0.90, 0.94), 0.28) * caust * 0.36 + vec3f(1.0, 0.90, 0.72) * glassRim) * rsbScene;
+      let caust = pow(max(0.0, 1.0 - abs(c1) * 1.5), 3.0) * exp(-dh * 0.45);
+      let glassRim = pow(abs(fluteNorm), 6.0) * fluteMask * 0.08;
+      modeFx = (mix(vec3f(1.0, 0.78, 0.40), vec3f(0.85, 0.74, 0.96), 0.22) * caust * 0.18 + vec3f(1.0, 0.90, 0.72) * glassRim) * rsbScene;
     } else {
-      // Mode 4 — CONSTELLATION: 7-point radial starlight sigil + harmonic resonance ring lock!
-      let spoke = pow(max(0.0, cos(ang * 7.0 - t * 0.4)), 24.0) * exp(-dh * 0.65);
+      // Mode 4 — CONSTELLATION: 7-point golden starlight sigil + warm amber resonance ring!
+      let spoke = pow(max(0.0, cos(ang * 7.0 - t * 0.4)), 24.0) * exp(-dh * 0.68);
       let sigilRing = exp(-abs(dh - 0.88) * 18.0) * (0.45 + 0.55 * rsbPulse);
-      modeFx = mix(vec3f(1.0, 0.84, 0.48), vec3f(0.46, 0.94, 1.0), 0.52) * (spoke * 0.42 + sigilRing * 0.35) * rsbScene;
+      modeFx = mix(vec3f(1.0, 0.84, 0.48), vec3f(0.70, 0.92, 0.96), 0.26) * (spoke * 0.20 + sigilRing * 0.18) * rsbScene;
     }
   }
 
-  // The heart's aura glows with each beat, plus anamorphic horizontal flares & shockwave pulse.
+  // The heart's aura glows with each beat, plus refined anamorphic horizontal flares & delicate shockwave pulse.
   let heartOff: vec2f = (uv - heartUv - U.v[7].xy) * corr;
   let da = length(heartOff) / (unitUv * 0.62);
-  let aura = exp(-da * da) * (0.10 + 0.06 * beat + 0.10 * surge * (1.0 - 0.6 * reduced) + (0.38 * (0.65 + 0.45 * rsbPulse) - 0.10 * rsbFreeze) * rsbScene) * (1.0 + 0.9 * heat);
-  let anamorphic = exp(-abs(heartOff.y) / (unitUv * (0.045 + 0.042 * rsbScene))) * exp(-abs(heartOff.x) / (unitUv * (1.35 + 1.95 * rsbScene))) * (0.04 + 0.24 * surge + 0.56 * rsbScene * (0.55 + 0.55 * shockOn + 0.35 * rsbPulse)) * (1.0 - 0.5 * reduced);
-  let auraTone: vec3f = mix(vec3f(0.64, 0.34, 0.94), mix(vec3f(1.0, 0.80, 0.44), rsbAcc, 0.38 * rsbScene), max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene));
-  let shockCol: vec3f = mix(vec3f(1.0, 0.86, 0.50), rsbAcc, 0.45) * shockBand * (0.36 + 0.22 * rsbImp);
-  var col = neb + modeFx + hdr * (1.0 + U.v[1].z * 0.08 + 0.16 * rsbScene) + bloom * (0.56 + 0.26 * rsbScene)
-          + auraTone * (aura + anamorphic * 0.72) + shockCol;
+  let aura = exp(-da * da) * (0.10 + 0.06 * beat + 0.08 * surge * (1.0 - 0.6 * reduced) + (0.14 * (0.68 + 0.32 * rsbPulse) - 0.04 * rsbFreeze) * rsbScene) * (1.0 + 0.75 * heat);
+  let anamorphic = exp(-abs(heartOff.y) / (unitUv * (0.042 + 0.022 * rsbScene))) * exp(-abs(heartOff.x) / (unitUv * (1.35 + 1.15 * rsbScene))) * (0.04 + 0.16 * surge + 0.19 * rsbScene * (0.55 + 0.35 * shockOn + 0.25 * rsbPulse)) * (1.0 - 0.5 * reduced);
+  let auraTone: vec3f = mix(vec3f(0.64, 0.34, 0.94), mix(vec3f(1.0, 0.78, 0.42), rsbAcc, 0.24 * rsbScene), max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene));
+  let shockCol: vec3f = mix(vec3f(1.0, 0.84, 0.48), rsbAcc, 0.28) * shockBand * (0.16 + 0.10 * rsbImp);
+  var col = neb + modeFx + hdr * (1.0 + U.v[1].z * 0.08 + 0.05 * rsbScene) + bloom * (0.48 + 0.09 * rsbScene)
+          + auraTone * (aura + anamorphic * 0.62) + shockCol;
 
   // Shooting stars carry real events: a bright head and a tail that tapers to a hair.
   for (var k = 0u; k < 4u; k = k + 1u) {
@@ -470,9 +470,9 @@ fn aces(x: vec3f) -> vec3f {
     }
   }
 
-  // Velvet HDR compression: soft tanh blend during RSB prevents incandescent cores from clipping flat white.
-  let softHdr: vec3f = tanh(col * 0.85);
-  col = mix(aces(col), softHdr, 0.45 * rsbScene);
+  // Velvet HDR compression: soft tanh blend during RSB prevents bright cores from blowing out or shifting hue.
+  let softHdr: vec3f = tanh(col * 0.68);
+  col = mix(aces(col), softHdr, 0.58 * rsbScene);
   // Subtle anamorphic edge vignette + organic 35mm micro-grain.
   let edgeDist = length((uv - vec2f(0.5, 0.5)) * vec2f(1.15, 1.0));
   let filmVig = 1.0 - (0.22 + 0.16 * alertBoost * rsbScene) * pow(clamp(edgeDist * 1.15, 0.0, 1.3), 2.4);

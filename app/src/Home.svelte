@@ -196,26 +196,25 @@
    skipRsb=()=>{skipped=true;resolve();};
    sceneTimers.push(setTimeout(resolve,Math.round(RSB_TIMING.cardHoldEnd*1000)));
   });
-  // DETONATION right at 1.35s (after the 300ms dead-air freeze): Heart bursts + golden threads radiate across the sky!
+  // IGNITION right at 1.35s (after the 300ms dead-air freeze): warm Heart pulse + golden threads radiate smoothly.
   const detMs=Math.round(RSB_TIMING.detonateAt*1000);
   sceneTimers.push(setTimeout(()=>{
    if(skipped)return;
    const h=e.heart();
-   burst({x:h.x,y:h.y,r:Math.max(34,h.r*0.5)},'gold','big');
-   e.thread('heart',{id:m.memoryId},'gold',2.6,0.5);
+   burst({x:h.x,y:h.y,r:Math.max(24,h.r*0.36)},'gold','small');
+   e.thread('heart',{id:m.memoryId},'gold',2.2,0.5);
    const w=innerWidth,vh=innerHeight;
-   e.thread('heart',[w*0.12,vh*0.24],'gold',1.4,0.6);
-   e.thread('heart',[w*0.88,vh*0.26],meta.secondaryTone,1.4,0.6);
+   e.thread('heart',[w*0.14,vh*0.26],'gold',1.4,0.6);
+   e.thread('heart',[w*0.86,vh*0.28],meta.secondaryTone,1.4,0.6);
    const spot=e.where(m.memoryId);
    if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
   },detMs));
-  // Secondary revelation shimmer pulse at 2.45s
+  // Gentle secondary shimmer at 2.45s
   sceneTimers.push(setTimeout(()=>{
    if(skipped)return;
-   const w=innerWidth,vh=innerHeight,h=e.heart();
-   e.thread('heart',[w*0.16,vh*0.78],meta.secondaryTone,1.3,0.6);
-   e.thread('heart',[w*0.84,vh*0.76],'gold',1.3,0.6);
-   burst({x:h.x,y:h.y,r:Math.max(26,h.r*0.38)},'gold','small');
+   const w=innerWidth,vh=innerHeight;
+   e.thread('heart',[w*0.18,vh*0.76],meta.secondaryTone,1.3,0.6);
+   e.thread('heart',[w*0.82,vh*0.74],'gold',1.3,0.6);
   },detMs+1100));
 
   await finishWait;
