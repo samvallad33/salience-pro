@@ -391,7 +391,7 @@ LAWS FOR THIS REPLY:
   }
  }
 
- const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). No markdown fences or text outside JSON.`:'';
+ const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). No markdown fences or text outside JSON.`:'';
  const system=render(promptCandidates)+alert+v62Situated;
  const recallSchema={type:'array',maxItems:2,items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:promptCandidates.length?promptCandidates.map((m,i)=>compact?'m'+i:m.id):['']},reason:{type:'string'}},required:['id','reason']}};
  const schema=compact?{type:'object',additionalProperties:false,properties:{reply:{type:'string'},health:{type:'boolean'}},required:['reply','health']}:{type:'object',additionalProperties:false,properties:{reply:{type:'string'},memory:{type:'string'},kind:{type:'string',enum:['fact','event','preference','note']},tags:{type:'array',items:{type:'string'},maxItems:8},health:{type:'boolean'},came_back:recallSchema},required:['reply','memory','kind','tags','health','came_back']};
@@ -555,7 +555,14 @@ LAWS FOR THIS REPLY:
           }catch{}
          }
          const retryVer=await verifyTurnResponse(voiceEnvelope,retryParsed.reply);
-         answer={...answer,...retryParsed,reply:retryVer.cleaned_reply||retryParsed.reply};
+         answer={
+          ...answer,
+          ...retryParsed,
+          memory:typeof retryParsed.memory==='string'&&retryParsed.memory.trim()?retryParsed.memory:answer.memory,
+          tags:Array.isArray(retryParsed.tags)&&retryParsed.tags.length?retryParsed.tags:answer.tags,
+          came_back:Array.isArray(retryParsed.came_back)&&retryParsed.came_back.length?retryParsed.came_back:answer.came_back,
+          reply:retryVer.cleaned_reply||retryParsed.reply
+         };
         }
        }else if(verification.cleaned_reply){
         answer.reply=verification.cleaned_reply;
@@ -572,7 +579,8 @@ LAWS FOR THIS REPLY:
    }else if(!isLocalModel()&&routed){
     if(typeof answer.memory==='string'){
      const mTrim=answer.memory.trim(),mLow=mTrim.toLowerCase();
-     if(['[]','{}','none','null','n/a','empty','nothing'].includes(mLow)||/^mem-[a-z0-9]+$/i.test(mTrim)||mTrim.startsWith('[')||mTrim.startsWith('{')||mLow.includes('large language model')||(!routed.memory&&message.trim().endsWith('?'))){
+     const emptyOrPlaceholder=!mTrim||['[]','{}','none','null','n/a','empty','nothing','nothing to remember','no new personal fact'].includes(mLow)||/^no\s+(?:new\s+)?(?:personal\s+)?(?:fact|memory|info)/i.test(mTrim)||/^mem-[a-z0-9]+$/i.test(mTrim)||mTrim.startsWith('[')||mTrim.startsWith('{')||mLow.includes('large language model');
+     if(emptyOrPlaceholder||(!routed.memory&&message.trim().endsWith('?'))){
       answer.memory=routed.memory;
      }else if(mTrim&&routed.memory&&mTrim.split(/\s+/).length<5&&!/[.!?]$/.test(mTrim)){
       answer.memory=message.trim();

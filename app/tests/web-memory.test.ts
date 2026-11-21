@@ -61,4 +61,17 @@ describe('browser memory records and actual recall effects',()=>{
   expect(result.saved.memory).toBe(message);expect(result.saved.tags).toContain('person:Mia');
   expect((await invoke<any>('owner_memory',{request:{id:result.saved.id}})).content).not.toContain('Emma');
  });
+ it('never drops a real personal fact to "nothing to remember" if the LLM returns an empty memory field',async()=>{
+  answer({reply:'Got it, keeping quiet spaces in mind for Elena. Does she prefer small dinners instead?',memory:'',kind:'note',tags:[],health:false,came_back:[]});
+  const first=await call('My best friend Elena hates surprise parties in loud, crowded places.');
+  expect(first.saved).not.toBeNull();
+  expect(first.saved.memory).toContain('Elena');
+  expect(first.saved.tags).toContain('person:Elena');
+  await invoke('prefs_set',{request:{adult:true,health:true}});
+  answer({reply:'That sounds intense for Elena. What helps her feel safest when you hang out?',memory:'',kind:'note',tags:[],health:false,came_back:[]});
+  const second=await call('My best friend Elena gets severe panic attacks when surprised in loud, crowded places.');
+  expect(second.saved).not.toBeNull();
+  expect(second.saved.memory).toContain('Elena');
+  expect(second.saved.tags).toContain('person:Elena');
+ });
 });
