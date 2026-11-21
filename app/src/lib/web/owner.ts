@@ -292,20 +292,6 @@ TODAY: ${today}`:fullInstruction;
  }catch{
   if(!instant)routed=await(await import('./instant')).sourceMetadata(message,candidates).catch(()=>undefined);
  }
- if(!isLocalModel()&&!instant&&routed?.came_back?.length&&typeof window!=='undefined'){
-  const rsbMap=new Map((envelope?.rsb_receipts??[]).map(r=>[r.origin_node_id,r]));
-  const previewCameBack=routed.came_back.flatMap(pick=>{
-   const old=candidates.find(m=>m.id===pick.id);if(!old)return [];
-   const rsb=rsbMap.get(old.id);
-   const shared=old.tags.find(t=>routed!.tags.includes(t))??old.tags.find(t=>t.startsWith('person:'))??old.tags[0]??'';
-   const h2skConstraint=vestigeRanked.standingRuleIds.includes(old.id)||old.tags.some(t=>/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/.test(t));
-   const h2skConflict=rsb?.trigger==='BeliefSupersession'||Boolean(rsb?.superseded_fact)||Boolean(old.supersededBy||old.supersedes)||Boolean(envelope?.h2sk_context?.superseded_graveyard?.includes(old.id));
-   const hops=(envelope?.reconsolidated_neighbors?.length??0)>=2?2:(shared?1:0);
-   const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
-   return [{memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:rsb?.fsrs_stability_before??old.importance,new_score:rsb?.fsrs_stability_after??old.importance*1.5,receipt_id:'',h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops,surprisal:envelope?.initial_surprisal_s0,retrievabilityJump}}];
-  });
-  if(previewCameBack.length)window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:{model:currentModel(),reply:'',saved:null,save_error:null,came_back:previewCameBack,used:previewCameBack.map(c=>c.memory_id),memoryEngine:'browser-local-v1'}}}));
- }
  const msgLower=message.toLowerCase();
  const msgTokens=new Set((msgLower.match(/[a-z0-9]{4,}/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before','myself','alone','here','there','then','some'].includes(w)));
  const promptCandidates=!compact&&!isLocalModel()?candidates.filter(m=>{
@@ -327,6 +313,35 @@ TODAY: ${today}`:fullInstruction;
    const boosted=missingBoundary.map(m=>({id:m.id,reason:`Vestige v6.2.3 policy/boundary recall: "${m.content.slice(0,120)}"`}));
    routed.came_back=[...boosted,...routed.came_back].slice(0,2);
   }
+  // Promote zero-overlap RSB cognitive bridges & Rust WASM lexicon bridge matches into routed.came_back!
+  const missingBridge=promptCandidates.filter(m=>{
+   if(routed!.came_back.some(p=>p.id===m.id))return false;
+   const hits=vestigeRanked.matchedById.get(m.id)??[];
+   if(hits.some(h=>h.startsWith('rsb:')))return true;
+   return hits.length>0&&vestigeRanked.records.slice(0,2).some(r=>r.id===m.id);
+  });
+  if(missingBridge.length&&routed.came_back.length<2){
+   const bridgePicks=missingBridge.map(m=>{
+    const hits=vestigeRanked.matchedById.get(m.id)??[];
+    const bridgeTag=hits.find(h=>h.startsWith('rsb:'))??hits[0]??'lexicon-bridge';
+    return {id:m.id,reason:`Vestige causal bridge (${bridgeTag}): "${m.content.slice(0,120)}"`};
+   });
+   routed.came_back=[...routed.came_back,...bridgePicks].slice(0,2);
+  }
+ }
+ if(!isLocalModel()&&!instant&&routed?.came_back?.length&&typeof window!=='undefined'){
+  const rsbMap=new Map((envelope?.rsb_receipts??[]).map(r=>[r.origin_node_id,r]));
+  const previewCameBack=routed.came_back.flatMap(pick=>{
+   const old=candidates.find(m=>m.id===pick.id);if(!old)return [];
+   const rsb=rsbMap.get(old.id);
+   const shared=old.tags.find(t=>routed!.tags.includes(t))??old.tags.find(t=>t.startsWith('person:'))??old.tags[0]??'';
+   const h2skConstraint=vestigeRanked.standingRuleIds.includes(old.id)||old.tags.some(t=>/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/.test(t));
+   const h2skConflict=rsb?.trigger==='BeliefSupersession'||Boolean(rsb?.superseded_fact)||Boolean(old.supersededBy||old.supersedes)||Boolean(envelope?.h2sk_context?.superseded_graveyard?.includes(old.id));
+   const hops=(envelope?.reconsolidated_neighbors?.length??0)>=2?2:(shared?1:0);
+   const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
+   return [{memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:rsb?.fsrs_stability_before??old.importance,new_score:rsb?.fsrs_stability_after??old.importance*1.5,receipt_id:'',h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops,surprisal:envelope?.initial_surprisal_s0,retrievabilityJump}}];
+  });
+  if(previewCameBack.length)window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:{model:currentModel(),reply:'',saved:null,save_error:null,came_back:previewCameBack,used:previewCameBack.map(c=>c.memory_id),memoryEngine:'browser-local-v1'}}}));
  }
  const alert=routed?.came_back?.length&&!isLocalModel()&&!instant?`\nCRITICAL MEMORY ALERT: The deterministic memory engine surfaced these past memories that directly apply right now: ${JSON.stringify(routed.came_back.map(p=>({id:p.id,quote:candidates.find(c=>c.id===p.id)?.content,reason:p.reason})))}. You MUST include their exact id(s) in came_back and explicitly warn or remind the user about those exact details in your reply!`:'';
 
@@ -630,8 +645,8 @@ LAWS FOR THIS REPLY:
         const mTok=tok(c.content);
         const sharedUser=[...mTok].filter(w=>uTok.has(w));
         const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-        if(sharedUser.length>=1&&recalledReply.length>=1){
-         merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]}: "${c.content.slice(0,120)}"`});
+        if((sharedUser.length>=1||vestigeRanked.matchedById.has(c.id))&&recalledReply.length>=1){
+         merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??'past moment'}: "${c.content.slice(0,120)}"`});
         }
        }
       }
