@@ -95,17 +95,17 @@ describe('real web Free and Pro behavior', () => {
     expect(copy).not.toHaveProperty('license');
   });
 
-  it('holds the 26th memory and saves it only after a verified Pro key', async () => {
-    for (let i = 0; i < 25; i++) await call();
-    const held = await call();
-    expect(held.saved).toBeNull();
-    expect(held.held.limit).toBe('memories');
-    expect((await invoke<any>('memories_field')).total).toBe(25);
-    const unlocked = await unlock();
-    expect(unlocked.status.tier).toBe('pro');
-    expect(unlocked.released.saved).toHaveLength(1);
-    expect((await invoke<any>('owner_memory', { request: { id: unlocked.released.saved[0] } })).content).toBe('A saved fact.');
-    expect((await call()).saved).not.toBeNull();
+  it('allows uncapped memory storage past 25 on Free (RSB moments remain the only Pro gate)', async () => {
+    for (let i = 0; i < 30; i++) {
+      const turn = await call();
+      expect(turn.saved).not.toBeNull();
+      expect(turn.held).toBeUndefined();
+    }
+    expect((await invoke<any>('memories_field')).total).toBe(30);
+    const status = await invoke<any>('plan_status');
+    expect(status.tier).toBe('free');
+    expect(status.memoriesLimit).toBe(Number.MAX_SAFE_INTEGER);
+    expect(status.momentsLimit).toBe(5);
   });
 
   it('holds a sixth recall without a fake gold event, then writes a real linked receipt on unlock', async () => {

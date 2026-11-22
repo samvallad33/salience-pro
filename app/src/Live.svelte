@@ -28,8 +28,7 @@
  let receiptError=$state('');
  let recent=$state<OwnerMemory[]>([]);
  let memories=$state<Record<string,OwnerMemory>>({});
- let heroKey=$state<string|null>(null);
- $effect(()=>{if(focusReceipt){heroKey=focusReceipt;view='overview';const c=came.find(x=>x.receiptId===focusReceipt);if(c){entity=c.entity||entity;replay=c.triggerId;picked=c.memoryId;}}});
+ $effect(()=>{if(focusReceipt){view='overview';const c=came.find(x=>x.receiptId===focusReceipt);if(c){entity=c.entity||entity;replay=c.triggerId;picked=c.memoryId;}}});
  // The raise that arrived while this page was open: it is born here instead of flying in.
  let born=$state<string|null>(null);
  // Shared selection of the one scene: who is in focus (entity, below), the open memory, the replayed update.
@@ -81,7 +80,6 @@
  const autoUndone=(c:Change)=>c.direction==='undo'&&!!memories[c.triggerId]?.tags.includes('companion');
  const backfill=$derived(came.filter(c=>(!c.receiptId||!undoRows.has(c.receiptId))&&!isLink(c.memoryId)&&!autoUndone(c)));
  const live=$derived(backfill.filter(c=>c.direction==='raise'));
- const hero=$derived(live.find(c=>keyOf(c)===heroKey)??live[0]??null);
  const resurfaced=$derived(new Set(live.map(c=>c.memoryId)));
  const startOfToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime();};
  const cameToday=$derived(new Set(live.filter(c=>(c.at??0)>=startOfToday()).map(c=>c.memoryId)).size);
@@ -142,20 +140,7 @@
   finally{working=false;}
  }
 
- function talkAbout(c:Change){
-  const m=memories[c.memoryId];
-  emit('compose',m?askAbout(m):`What should I keep in mind about ${name(c.entity)}?`);
-  emit('goto',{tab:'talk'});
- }
  function talkMemory(m:OwnerMemory){emit('compose',askAbout(m));emit('goto',{tab:'talk'});}
- /** Its light in the sky above flares and shoots a star down to the hero orb. */
- function showInMind(c:Change){
-  const e=mind.engine,orb=document.querySelector('.horb')?.getBoundingClientRect();
-  if(!e)return;
-  e.focus(c.memoryId);e.flare([c.memoryId]);
-  const id=orb?e.linkTo(c.memoryId,[orb.left+orb.width/2,orb.top+orb.height/2],'gold'):null;
-  setTimeout(()=>{e.focus(null);if(id!==null)e.unthread(id);},2600);
- }
 
  // ---------- Explore ----------
  let query=$state('');
@@ -262,7 +247,7 @@
    if(m)void tryBackfill(m);
   });
   void loadAgents();
-  const off=on('arrival',m=>{born=m.receiptId??`${m.memoryId}:${m.triggerId}`;heroKey=born;bornTrigger=m.triggerId;entity=m.entity||entity;replay=m.triggerId;picked=m.memoryId;view='overview';void load();window.scrollTo({top:0,behavior:'smooth'});});
+  const off=on('arrival',m=>{born=m.receiptId??`${m.memoryId}:${m.triggerId}`;bornTrigger=m.triggerId;entity=m.entity||entity;replay=m.triggerId;picked=m.memoryId;view='overview';void load();window.scrollTo({top:0,behavior:'smooth'});});
   const pending=takeSection();
   if(pending)goTo(pending);
   const offSection=on('section',goTo);

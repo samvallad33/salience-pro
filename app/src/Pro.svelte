@@ -64,7 +64,7 @@
   {#if __WEB__}
    <p class="soft"><b>35,000-Foot Flight Pack:</b> Cache the local WebGPU voice model (Gemma / Qwen INT4) + Kitten-TTS-2 Pico (4.0 MB) in OPFS for full Airplane-Mode generative voice.</p>
    <div class="row">
-    <button class="ghost small" onclick={()=>onDone?.(plan)}>Open Settings to enable Offline Voice Pack</button>
+    <button class="ghost small" onclick={()=>{onDone?.(plan);emit('settings',true);}}>Open Settings to enable Offline Voice Pack</button>
    </div>
   {/if}
   <div class="row">
@@ -84,7 +84,7 @@
    <li><b>Cryptographic receipts & Undo:</b> Immutable proof and instant one-tap undo for total control.</li>
    {#if waiting}<li class="gold">{waiting} {waiting===1?'moment is':'moments are'} waiting to come home the moment you unlock.</li>{/if}
   </ul>
-  <p class="soft">Your saved memories stay private on this device. Free gives you 25 memories and 5 moments to experience Retroactive Salience. Salience Pro removes all memory and moment limits forever.</p>
+  <p class="soft">Your saved memories stay private on this device with unlimited local Strata storage. Free gives you 5 Retroactive Salience Ignition moments. Salience Pro unlocks unlimited continuous RSB moments forever.</p>
   {#if plan&&!plan.proAvailable}
    <p class="soft">{__WEB__?'Web upgrades are being connected to Polar. Checkout is not open yet. Free keeps working, and everything you save stays yours.':'Salience Pro opens in this app very soon. Free keeps working in the meantime, and everything you save stays yours.'}</p>
   {:else}
@@ -102,7 +102,7 @@
    </form>
    <p class="links"><button class="link" onclick={()=>void open('portal')}>Where's my key?</button> · <button class="link" onclick={()=>void open('support')}>Help</button></p>
   {/if}
-  {#if plan?.tier==='free'}<p class="fine">Free so far: {plan.messagesUsed} of {plan.messagesLimit} messages, {Math.min(plan.memories,plan.memoriesLimit)} of {plan.memoriesLimit} memories, {Math.min(plan.moments,plan.momentsLimit)} of {plan.momentsLimit} moments. Cancel any time; you keep every memory.</p>{/if}
+  {#if plan?.tier==='free'}<p class="fine">Free so far: {plan.messagesUsed} of {plan.messagesLimit} messages, {plan.memories} memories saved (unlimited on device), {Math.min(plan.moments,plan.momentsLimit)} of {plan.momentsLimit} RSB moments. Cancel any time; you keep every memory.</p>{/if}
   {#if compact}<div class="row"><button class="ghost small" onclick={()=>onDone?.(plan)}>Start with Free instead</button></div>{/if}
  {/if}
  {#if error}<p class="err" role="alert">{error}</p>{/if}

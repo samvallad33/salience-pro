@@ -3808,10 +3808,7 @@ pub fn turn_gated(
     save: Save,
     persona: &Persona,
 ) -> Result<Turn, OwnerError> {
-    let mut remember = matches!(
-        save,
-        Save::Save | Save::HoldMoments | Save::Comebacks | Save::Full
-    );
+    let mut remember = matches!(save, Save::Save | Save::HoldMoments);
     let message = message.trim();
     if message.is_empty() || message.chars().count() > MAX_TEXT {
         return Err(error(
@@ -4461,12 +4458,9 @@ pub fn turn_gated(
             k @ ("event" | "fact" | "preference" | "note") => k,
             _ => "note",
         };
-        // A save Free can't keep now waits for Pro, whole: one that could bring something back once
-        // the 5 moments are used, and every save once the 25 memories are used too.
+        // A save Free can't ignite right now (after the 5 free RSB moments) waits whole for Pro.
         let waits = match save {
             Save::HoldMoments => raisable.then_some("moments"),
-            Save::Comebacks => (!raisable).then_some("memories"),
-            Save::Full => Some(if raisable { "moments" } else { "memories" }),
             _ => None,
         };
         if let Some(limit) = waits {
@@ -4506,7 +4500,7 @@ pub fn turn_gated(
     // 5. RSB raises exactly what the judge picked: a link written for each pick is the trigger,
     //    and it shares only that memory's handle, so nothing else moves. The receipt points at the
     //    link, which holds why and the tag path; Undo works as for any raise.
-    let may_raise = remember && matches!(save, Save::Save | Save::Comebacks) && held.is_none();
+    let may_raise = remember && matches!(save, Save::Save) && held.is_none();
     let mut came_back: Vec<CameBack> = Vec::new();
     for pick in &picks {
         let c = &candidates[pick.index];

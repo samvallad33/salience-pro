@@ -344,7 +344,7 @@ export async function generate(
    const endpoint = byok.endpoint.trim() || 'https://openrouter.ai/api/v1/chat/completions';
    const modelName = byok.model.trim() || 'meta-llama/llama-3.3-70b-instruct:free';
    const temp = options?.temperature ?? 0.7;
-   const maxTokens = options?.maxTokens ?? 120;
+   const maxTokens = options?.maxTokens ?? (schema ? 600 : 350);
 
    const {response, body} = await withDeadline(async signal => {
     const payload: Record<string, unknown> = {
@@ -382,7 +382,7 @@ export async function generate(
    const endpoint = ollama.endpoint.trim() || 'http://localhost:11434/v1/chat/completions';
    const modelName = ollama.model.trim() || 'qwen2.5:7b';
    const temp = options?.temperature ?? 0.7;
-   const maxTokens = options?.maxTokens ?? 120;
+   const maxTokens = options?.maxTokens ?? (schema ? 600 : 350);
 
    const {response, body} = await withDeadline(async signal => {
     const payload: Record<string, unknown> = {
@@ -448,7 +448,7 @@ export async function generate(
 if(typeof location!=='undefined'){
  if(typeof localStorage!=='undefined'&&location.hostname!=='stara.test'&&!new URLSearchParams(location.search).has('model')&&!new URLSearchParams(location.search).has('provider')&&!new URLSearchParams(location.search).has('mode')){
   try{
-   if(!localStorage.getItem('stara.web.v62-hosted')){
+   if(!localStorage.getItem('stara.web.v62-hosted')&&!localStorage.getItem('stara.voice.provider')){
     localStorage.setItem('stara.web.provider','hosted');
     localStorage.setItem('stara.web.v62-hosted','1');
     selected=false;
@@ -458,15 +458,15 @@ if(typeof location!=='undefined'){
  }
  if(new URLSearchParams(location.search).get('mode')==='quotes'||new URLSearchParams(location.search).get('mode')==='instant'){
   saveSelectedModel(VOICE_MODEL);selected=true;quoteSelected=true;
-  try{localStorage.setItem('stara.web.provider','quote');}catch{}
+  try{localStorage.setItem('stara.web.provider','quote');localStorage.setItem('stara.voice.provider','quote');}catch{}
  }
  const requested=BUILTIN_MODELS.find(model=>model.id===new URLSearchParams(location.search).get('model'));
  if(requested){
   saveSelectedModel(requested);selected=true;quoteSelected=false;
-  try{localStorage.setItem('stara.web.provider','qwen');}catch{}
+  try{localStorage.setItem('stara.web.provider','qwen');localStorage.setItem('stara.voice.provider','browser-webgpu');}catch{}
  }
  if(new URLSearchParams(location.search).get('provider')==='local'){
   selected=true;quoteSelected=false;
-  try{localStorage.setItem('stara.web.provider','qwen');}catch{}
+  try{localStorage.setItem('stara.web.provider','qwen');localStorage.setItem('stara.voice.provider','browser-webgpu');}catch{}
  }
 }

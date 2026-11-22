@@ -187,12 +187,10 @@
   </form>
  </div>
 
- {#if !__WEB__}
-  <div class="group">
-   <h3>Your AI</h3>
-   <AiChooser onReady={(s)=>status=s}/>
-  </div>
- {/if}
+ <div class="group">
+  <h3>Your AI</h3>
+  <AiChooser onReady={(s)=>status=s}/>
+ </div>
 
  <div class="group">
   <h3>Memory and privacy</h3>
@@ -269,7 +267,7 @@
 
  <div class="group">
   <h3>Your plan</h3>
-  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: lifelong external working memory is active without limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages, ${Math.max(0,plan.memoriesLimit-plan.memories)} memories and ${Math.max(0,plan.momentsLimit-plan.moments)} moments left.`:'Reading your plan…'}</p>
+  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: lifelong external working memory is active without limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages left, ${plan.memories} memories saved (unlimited) and ${Math.max(0,plan.momentsLimit-plan.moments)} of ${plan.momentsLimit} RSB moments left.`:'Reading your plan…'}</p>
   {#if __WEB__}<p class="hint">Hosted AI has a shared daily allowance on both plans. Qwen runs on your device after its first download.</p>{/if}
   <p class="acts"><button class="textlink gold" onclick={()=>emit('pro',true)}>{plan?.tier==='pro'?'Manage Salience Pro':'See Salience Pro'}</button></p>
  </div>

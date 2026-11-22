@@ -64,11 +64,11 @@ describe('atomic browser active-index commits',()=>{
   const field=await invoke<any>('memories_field');expect(field.total).toBe(1);expect(field.memories[0]).toMatchObject({content:row(0).content,validFrom:row(0).createdAt,importSource:{sourceTimestamp:1646224496,charOffset:0}});
   expect(vi.mocked(fetch)).not.toHaveBeenCalled();
  });
- it('pauses at the Free cap while leaving uncommitted selections outside the owner blob',async()=>{
+ it('imports past 25 memories cleanly on Free with zero paywall while keeping 1000-excerpt safety cap',async()=>{
   const invoke=await owner(),first={jobId:archive+':run',cursor:-1,nextCursor:24,items:Array.from({length:25},(_,i)=>row(i)),tags:[],healthConsent:true};
   await invoke('import_commit',{request:first});
-  const result=await invoke<any>('import_commit',{request:{...first,cursor:24,nextCursor:25,items:[row(25)]}});
-  expect(result.limit).toContain('25');expect(result.cursor).toBe(24);expect((await invoke<any>('memories_field')).total).toBe(25);
+  const result=await invoke<any>('import_commit',{request:{...first,cursor:24,nextCursor:29,items:Array.from({length:5},(_,k)=>row(25+k))}});
+  expect(result.limit).toBeUndefined();expect(result.cursor).toBe(29);expect((await invoke<any>('memories_field')).total).toBe(30);
  });
  it('rolls a batch back with one invalidation while retaining original memory history and allowing restoration',async()=>{
   const invoke=await owner();await invoke('import_commit',{request:{jobId:archive+':run',cursor:-1,nextCursor:0,items:[row(0)],tags:[],healthConsent:true}});

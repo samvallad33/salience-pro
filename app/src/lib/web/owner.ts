@@ -88,7 +88,8 @@ async function swapStore(restore:boolean,ui:Record<string,unknown>){
 }
 async function journal(s:State,event:unknown){const previous=s.journal.at(-1)?.digest??'genesis';const snapshot=structuredClone(event);s.journal.push({event:snapshot,previous,digest:await digest(previous+'\n'+JSON.stringify(snapshot))});}
 function unavailable(message='This feature belongs to the desktop edition.'){const e=new Error(message) as Error&{code:string};e.code='unavailable_in_browser';return e;}
-const activeMemories=(s:State)=>s.memories.filter(m=>!m.supersededBy&&!(m.importBatch&&s.invalidatedImports&&Object.hasOwn(s.invalidatedImports,m.importBatch)));
+const isBatchInvalidated=(batch:string|undefined,inv:State['invalidatedImports'])=>{if(!batch||!inv)return false;if(Object.hasOwn(inv,batch))return true;const c=batch.indexOf(':');return c>0&&Object.hasOwn(inv,batch.slice(0,c));};
+const activeMemories=(s:State)=>s.memories.filter(m=>!m.supersededBy&&!isBatchInvalidated(m.importBatch,s.invalidatedImports));
 function listing(s:State,tag?:string,limit=200){const list=activeMemories(s).filter(m=>!tag||m.tags.includes(tag)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return {memories:list.slice(0,limit),total:list.length};}
 const memory=(s:State,id:string)=>{const m=s.memories.find(m=>m.id===id);if(!m)throw new Error('That memory is no longer in this browser.');return m;};
 function latestMemory(s:State,id:string){let current=memory(s,id);const seen=new Set<string>();while(current.supersededBy){if(seen.has(current.id))throw new Error('This memory history could not be read.');seen.add(current.id);current=memory(s,current.supersededBy);}return current;}
@@ -127,7 +128,7 @@ async function plan(s:State){
  // server-signed ECDSA P-256 proof verifies cleanly (forged or future-dated licenses stay Free).
  const gateOpen=c?Boolean(c.activationAvailable??c.available):true;
  const active=Boolean(gateOpen&&license&&verified);
- return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:active?Number.MAX_SAFE_INTEGER:25,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
+ return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:Number.MAX_SAFE_INTEGER,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
 }
 async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string){
  const tags=[...new Set((answer.tags??[]).map(t=>t.replace(/^exact\s+/,''))
@@ -183,7 +184,7 @@ async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:s
   if((state.generation??'original')!==(s.generation??'original'))throw new Error('The store was reset while this turn started.');
   if(entitlement.tier==='free'&&state.messages>=50)throw Object.assign(new Error('Your 50 Free messages are used. Your memories stay yours.'),{code:'free_limit_messages'});
   if(picked.some(p=>!activeMemories(state).some(record=>record.id===p.id)))throw new Error('A source changed. Please send this message again.');
-  const visible=state.memories.filter(record=>!(record.importBatch&&state.invalidatedImports?.[record.importBatch]));
+  const visible=state.memories.filter(record=>!isBatchInvalidated(record.importBatch,state.invalidatedImports));
   const prefix=await kernel.sourcePrefix(visible,state.journal);
   const admitted=await kernel.admitSource(prefix,message,routed.tags,origin);
   const localMem=isNonMemoryChatter(message)?'':message;
@@ -191,14 +192,14 @@ async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:s
   state.messages++;
   if(!remember)return;
   if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
-  const memories=activeMemories(state).filter(m=>!m.tags.includes('companion-link')).length,moments=state.receipts.filter(r=>r.direction==='raise').length;
-  const limit=entitlement.tier==='free'?(memories>=25?'memories':picked.length&&moments>=5?'moments':null):null;
+  const moments=state.receipts.filter(r=>r.direction==='raise').length;
+  const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
   if(limit){if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}(state.held??=[]).push({answer,picked,message,at});result.held={memory:message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};await journal(state,{kind:'held_for_pro',limit});return;}
   await rememberMemory(state,answer,picked,message,result,at,origin);
   if(result.saved&&admitted.edges.length){const edges=admitted.edges.map(edge=>({...edge,from:result.saved!.id,seq:state.journal.length+1}));await journal(state,{kind:'h2sk_links',edges});}
  });
  if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:structuredClone(result)}}));
- const current=await read(),visible=current.memories.filter(record=>!(record.importBatch&&current.invalidatedImports?.[record.importBatch]));
+ const current=await read(),visible=current.memories.filter(record=>!isBatchInvalidated(record.importBatch,current.invalidatedImports));
  const prefix=await kernel.sourcePrefix(visible,current.journal);
  const {packet,options}=await kernel.packetForVoice(prefix,evidence,message,today);
  const excerpts=new Map(picked.map((pick,index)=>[pick.id,routed.quotes[index]??'']));
@@ -811,9 +812,8 @@ LAWS FOR THIS REPLY:
   state.messages++;
   if(!remember)return;
   if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
-   const memories=activeMemories(state).filter(m=>!m.tags.includes('companion-link')).length;
   const moments=state.receipts.filter(r=>r.direction==='raise').length;
-  const limit=entitlement.tier==='free'?(answer.memory?.trim()&&memories>=25?'memories':picked.length&&moments>=5?'moments':null):null;
+  const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
   if(limit){
    if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}
    (state.held??=[]).push({answer,picked,message,at:new Date().toISOString()});
@@ -857,20 +857,18 @@ function checkedImport(r:ImportCommit){
 }
 async function commitImport(r:ImportCommit){
  checkedImport(r);const before=await read();if(!before.prefs.adult)throw new Error('Confirm you are 18 or older before importing.');if(!r.healthConsent||before.prefs.health!==true)throw new Error('This archive may contain health details. Review the health-memory choice before importing.');
- const entitlement=before.license?await plan(before):{tier:'free' as const};
  return change(async state=>{
   const checkpoints=state.imports??={};const prior=Object.hasOwn(checkpoints,r.jobId)?checkpoints[r.jobId]:undefined;
   if(prior&&r.cursor<prior.cursor)return prior;
   const result:ImportCheckpoint={cursor:prior?.cursor??-1,saved:prior?.saved??0,duplicates:prior?.duplicates??0,ids:[]};
   if(r.cursor!==result.cursor)throw new Error('The import has a newer checkpoint. Reopen it to resume safely.');
   if(!prior&&Object.keys(checkpoints).length>=128)throw new Error('The browser active index has reached its import-session limit. Your source archives remain available.');
-  let active=activeMemories(state).filter(m=>!m.tags.includes('companion-link')).length;
   let imported=activeMemories(state).filter(m=>m.importKey).length;
   const now=new Date().toISOString();
   for(const item of r.items){
    const existing=state.memories.find(m=>m.importKey===item.key||(item.originalId&&m.id===item.originalId&&m.content===item.content));
    if(existing){result.duplicates++;result.cursor=item.ordinal;continue;}
-   const limit=entitlement.tier==='free'&&active>=25?'Free holds 25 active memories. Your remaining selections stay in the source archive.':imported>=1000?'This browser currently indexes up to 1,000 imported excerpts. The entire source archive stays available for paged search and download.':null;
+   const limit=imported>=1000?'This browser currently indexes up to 1,000 imported excerpts. The entire source archive stays available for paged search and download.':null;
    if(limit){result.limit=limit;result.cursor=item.ordinal-1;break;}
    let autoTags:string[]=[];
    const hasSemanticTag=[...item.tags,...r.tags].some(t=>SEMANTIC_TAG_RE.test(t));
@@ -883,7 +881,7 @@ async function commitImport(r:ImportCommit){
    }
    const tags=[...new Set([...item.tags,...r.tags,...autoTags])].filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)).slice(0,32),memoryId='mem-'+(await digest('import\n'+item.key)).slice(0,16);
    const record:Memory={id:memoryId,content:item.content,nodeType:NODE_KINDS.has(item.kind)?item.kind:'note',tags,createdAt:now,validFrom:item.createdAt,retentionStrength:1,retrievalStrength:1,importance:1,reviewCount:0,source:`${item.source} · imported`,importKey:item.key,importBatch:item.jobId,importSource:{title:item.title,source:item.source,createdAt:item.createdAt,...(item.originalId?{originalId:item.originalId}:{}),...(typeof item.sourcePart==='string'?{sourcePart:item.sourcePart}:{}),...(typeof item.charOffset==='number'?{charOffset:item.charOffset}:{}),...(typeof item.sourceTimestamp==='string'||typeof item.sourceTimestamp==='number'?{sourceTimestamp:item.sourceTimestamp}:{})}};
-   state.memories.push(record);result.ids.push(memoryId);result.saved++;active++;imported++;result.cursor=item.ordinal;
+   state.memories.push(record);result.ids.push(memoryId);result.saved++;imported++;result.cursor=item.ordinal;
   }
   if(!result.limit)result.cursor=r.nextCursor;
   if(result.ids.length)await journal(state,{kind:'archive_import',jobId:r.jobId,memoryIds:result.ids,sourceDatesPreserved:true});
@@ -897,7 +895,7 @@ async function dispatch(command:string,r:Record<string,any>):Promise<unknown>{
  const s=await read();
  switch(command){
   case 'owner_status':return {connected:true,ai:ready(),provider:{kind:isLocalModel()?'browser':'open_ai',model:currentModel(),url:location.origin,hasKey:false},health:{status:'healthy',version:'browser-local-v1',totalMemories:activeMemories(s).length,averageRetention:1},error:null,name:null,port:0,dashboard:'',store:'This browser · IndexedDB',install:'cloudflare-free'};
-  case 'memories_recent':return listing(s,undefined,24);case 'memories_field':return listing(s);case 'owner_memory':{const m=memory(s,r.id);return m.importBatch&&s.invalidatedImports?.[m.importBatch]?{...m,importInvalidated:true}:m;}
+  case 'memories_recent':return listing(s,undefined,24);case 'memories_field':return listing(s);case 'owner_memory':{const m=memory(s,r.id);return isBatchInvalidated(m.importBatch,s.invalidatedImports)?{...m,importInvalidated:true}:m;}
   case 'rsb_receipts':return {receipts:s.receipts.slice().reverse()};
   case 'universe_topics':{const counts:Record<string,number>={};for(const m of activeMemories(s))for(const tag of m.tags)counts[tag]=(counts[tag]??0)+1;return counts;}
   case 'memories_tagged':return listing(s,r.tag);
@@ -905,14 +903,14 @@ async function dispatch(command:string,r:Record<string,any>):Promise<unknown>{
   case 'import_status':return s.imports?.[String(r.jobId)]??{cursor:-1,saved:0,duplicates:0,ids:[]};
   case 'import_commit':return commitImport(r as ImportCommit);
   case 'import_rollback':{
-   const batch=String(r.jobId??'');if(!/^[a-zA-Z0-9:-]{1,100}$/.test(batch)||!s.memories.some(m=>m.importBatch===batch))throw new Error('That imported batch is not in the active-memory history.');
+   const batch=String(r.jobId??''),matchesBatch=(b?:string)=>b===batch||Boolean(b?.startsWith(batch+':'));if(!/^[a-zA-Z0-9:-]{1,100}$/.test(batch)||!s.memories.some(m=>matchesBatch(m.importBatch)))throw new Error('That imported batch is not in the active-memory history.');
    return change(async state=>{if(state.invalidatedImports?.[batch])return state.invalidatedImports[batch];const receipt={at:new Date().toISOString(),receiptId:id('eff-')};(state.invalidatedImports??={})[batch]=receipt;await journal(state,{kind:'import_batch_invalidated',batch,...receipt});return receipt;});
   }
   case 'import_restore':{
-   const batch=String(r.jobId??'');if(!s.invalidatedImports?.[batch])return true;const entitlement=s.license?await plan(s):{tier:'free' as const};
-   return change(async state=>{const returning=state.memories.filter(m=>m.importBatch===batch&&!m.supersededBy).length,current=activeMemories(state);if(entitlement.tier==='free'&&current.length+returning>25||current.filter(m=>m.importKey).length+returning>1000)throw new Error('Restoring this batch would exceed the current active-memory limit. The archive and earlier records remain intact.');delete state.invalidatedImports![batch];await journal(state,{kind:'import_batch_restored',batch,at:new Date().toISOString(),receiptId:id('eff-')});return true;});
+   const batch=String(r.jobId??''),matchesBatch=(b?:string)=>b===batch||Boolean(b?.startsWith(batch+':'));if(!s.invalidatedImports?.[batch])return true;
+   return change(async state=>{const returning=state.memories.filter(m=>matchesBatch(m.importBatch)&&!m.supersededBy).length,current=activeMemories(state);if(current.filter(m=>m.importKey).length+returning>1000)throw new Error('Restoring this batch would exceed the current active-memory limit. The archive and earlier records remain intact.');delete state.invalidatedImports![batch];await journal(state,{kind:'import_batch_restored',batch,at:new Date().toISOString(),receiptId:id('eff-')});return true;});
   }
-  case 'memory_export':return {memories:s.memories.map(m=>m.importBatch&&s.invalidatedImports?.[m.importBatch]?{...m,importInvalidated:true}:m),receipts:s.receipts,journal:s.journal,preferences:s.prefs,heldMemories:s.held??[],invalidatedImports:s.invalidatedImports??{}};
+  case 'memory_export':return {memories:s.memories.map(m=>isBatchInvalidated(m.importBatch,s.invalidatedImports)?{...m,importInvalidated:true}:m),receipts:s.receipts,journal:s.journal,preferences:s.prefs,heldMemories:s.held??[],invalidatedImports:s.invalidatedImports??{}};
   case 'prefs_set':return change(state=>{for(const key of ['adult','health','notify'] as const)if(typeof r[key]==='boolean')state.prefs[key]=r[key];return state.prefs;});
   case 'ai_provider_set':if(!['browser','open_ai'].includes(r.kind))throw unavailable('Choose Qwen on this device or the hosted AI service.');await selectModel(r.kind==='browser');return true;
   case 'local_ai_status':return {running:false,models:[]};case 'local_ai_progress':return null;

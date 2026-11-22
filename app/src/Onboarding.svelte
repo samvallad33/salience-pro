@@ -38,7 +38,7 @@
  const memoriesHeld=$derived(status?.health?.totalMemories??0);
  const answering=$derived(!status?.ai||!status.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this device`:status.provider.kind==='anthropic'?'Claude':status.provider.model);
  /** A headline arrives word by word, each word landing in light, as Stara's replies do. */
- const words=(text:string)=>text.split(' ').map((w,k)=>({w,d:`${0.12+k*0.07}s`}));
+ const words=(text:string,offset=0)=>text.split(' ').map((w,k)=>({w,d:`${0.12+(offset+k)*0.07}s`}));
 
  async function go(n:number){
 
@@ -48,7 +48,11 @@
   panel?.querySelector<HTMLElement>('[data-first]')?.focus();
  }
  /** Typing here is felt in the heart: a soft beat per key, like the composer in Talk. */
- function feel(){}
+ function feel(ev:Event){
+  mind.engine?.setIdle(false);
+  const r=(ev.currentTarget as HTMLElement|null)?.getBoundingClientRect();
+  if(r)mind.engine?.keystroke(r.top+r.height/2);
+ }
  async function useLocal(){
   if(!picked)return;
   working=true;error='';
@@ -85,7 +89,8 @@
 </script>
 
 {#snippet headline(text:string)}
- <h1 aria-label={text}>{#if still}{text}{:else}{#each words(text) as x, k (k)}<span class="w" style:--d={x.d} aria-hidden="true">{x.w}</span>{' '}{/each}{/if}</h1>
+ {@const lines=text.split('\n')}
+ <h1 aria-label={lines.join(' ')}>{#each lines as ln, li (li)}{#if li>0}<br/>{/if}{#if still}{ln}{:else}{#each words(ln,li*6) as x, k (k)}<span class="w" style:--d={x.d} aria-hidden="true">{x.w}</span>{' '}{/each}{/if}{/each}</h1>
 {/snippet}
 
 <section class="welcome" bind:this={panel} aria-label="Welcome to Vestige">
@@ -109,9 +114,9 @@
     <Pro compact onDone={()=>{unlocking=false;void go(1);}}/>
    {:else if step===0}
     <p class="eyebrow">✦ RETROACTIVE SALIENCE</p>
-    {@render headline('Memory that works forward, not backward.')}
-    <p class="lede">Notes and chatbots force you to tag what might matter someday. Search fails because you have to remember what to search for.</p>
-    <p>Mention a friend’s fear, an allergy, or a throwaway boundary once. Months later, the instant your plans collide with it, Stara wakes that memory up <strong>while you’re still typing</strong>—before you step on the landmine.</p>
+    {@render headline('Search waits for you to remember.\nStara wakes up first.')}
+    <p class="lede">Notes force you to guess what will matter someday. Search fails because you cannot look up what you forgot.</p>
+    <p>Mention a friend's fear, an allergy, or a quiet boundary once. Months later, the second your plans collide with it, Stara pulls that exact moment back while your fingers are still on the keys.</p>
     <ol class="stars" aria-label="What Stara does">
      <li><i></i><b>Zero organizing:</b> No folders, no tags, no predicting the future. Just talk naturally.</li>
      <li><i></i><b>Live pre-send recall:</b> Forgotten boundaries flare awake on your keystroke before you hit Send.</li>
@@ -124,7 +129,7 @@
      </button>
      <button class="choice pro" onclick={()=>void adult(()=>unlocking=true)}>
       <b>Unlock Salience Pro <em>$20/month</em></b>
-      <span>Unlimited memories, unlimited woken moments, full history export.</span>
+      <span>Unlimited RSB woken moments, full history export, zero limits.</span>
      </button>
     </div>
     <p class="fine">Your memories stay on this device. Stara is for adults (18+): by starting, you confirm you’re 18 or older. <button class="ghost" onclick={()=>under18=true}>I’m under 18</button></p>

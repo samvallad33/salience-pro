@@ -505,7 +505,7 @@ fn the_fifty_first_message_is_refused_before_the_ai_is_asked() {
 }
 
 #[test]
-fn the_twenty_sixth_memory_waits_and_imports_fill_only_the_free_slots() {
+fn memories_and_imports_are_uncapped_on_free_past_twenty_five() {
     let v = Vestige::start("twenty-five");
     let (ai, _) = fake_ai();
     let meter = Meter::new(scratch("twenty-five-app"));
@@ -526,28 +526,18 @@ fn the_twenty_sixth_memory_waits_and_imports_fill_only_the_free_slots() {
         .id
         .clone();
     assert_eq!(v.companion_total(), 25);
-    // Past 25, a plain memory waits for Pro, whole: nothing said is lost.
-    let full = talk(
+    // Past 25, plain memories continue saving cleanly on Free with zero memory paywall.
+    let next = talk(
         &meter,
         &v,
         &ai,
         "Ana's studio is on 4th street. | person:Ana",
     )
     .unwrap();
-    let kept = full
-        .held
-        .as_ref()
-        .expect("a plain memory past 25 waits for Pro");
-    assert!(full.saved.is_none() && full.save_skipped.is_none());
-    assert_eq!(kept.limit, "memories");
-    assert!(kept.memory.contains("4th street"));
-    assert_eq!(
-        v.companion_total(),
-        25,
-        "nothing plain past 25 reaches the owner"
-    );
-    assert_eq!(status(&meter, &v).held, 1);
-    // But no moment has come yet, so one that would bring something back still goes through.
+    assert!(next.saved.is_some() && next.held.is_none());
+    assert_eq!(v.companion_total(), 26);
+    assert_eq!(status(&meter, &v).held, 0);
+    // And moments under 5 still fire cleanly as usual.
     let comeback = talk(
         &meter,
         &v,
@@ -555,14 +545,11 @@ fn the_twenty_sixth_memory_waits_and_imports_fill_only_the_free_slots() {
         "Ana loves jasmine tea. | person:Ana, preference:drink=jasmine tea",
     )
     .unwrap();
-    assert!(
-        comeback.saved.is_some(),
-        "the memory limit never blocks the first moments"
-    );
+    assert!(comeback.saved.is_some());
     assert!(comeback.came_back.iter().any(|c| c.memory_id == pottery));
-    assert_eq!(v.companion_total(), 26);
+    assert_eq!(v.companion_total(), 27);
 
-    // An import on a full Free store keeps every reviewed memory here for Pro.
+    // An import on Free saves every reviewed memory directly with zero held_imports cap.
     let drafts: Vec<Draft> = (0..3)
         .map(|k| Draft {
             key: format!("chatgpt:{k}"),
@@ -574,8 +561,8 @@ fn the_twenty_sixth_memory_waits_and_imports_fill_only_the_free_slots() {
         })
         .collect();
     let split = meter.split_import(&v.owner, drafts).unwrap();
-    assert_eq!((split.now.len(), split.held.len()), (0, 3));
-    assert_eq!(status(&meter, &v).held_imports, 3);
+    assert_eq!((split.now.len(), split.held.len()), (3, 0));
+    assert_eq!(status(&meter, &v).held_imports, 0);
 }
 
 #[test]

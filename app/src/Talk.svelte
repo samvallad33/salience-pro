@@ -371,7 +371,7 @@
    void Promise.all([...new Set([...turn.used,...turn.came_back.map(c=>c.memory_id)])].filter(id=>!memories.has(id)).map(id=>owner.memory(id).then(m=>cache([m])).catch(()=>{})));
    // The reply is ready. Let the real memory animation run alongside it.
    const delay=still?0:0.08;
-   const voiceKey=crypto.randomUUID(),chatId=library.current;
+   const voiceKey=crypto.randomUUID();
    lines=[...lines,{role:'assistant',text:turn.reply,turn,voiceKey,...(replyDraft||turn.memoryEngine==='browser-rust-quote-v1'||turn.memoryEngine==='browser-h2sk-v1'?{}:{reveal:delay}),...(quiet?{offRecord:true}:{})}];
    setTimeout(()=>mind.engine?.flare(turn.used),(delay+0.3)*1000);
    status=await owner.status().catch(()=>status);
@@ -399,6 +399,7 @@
  }
 
  function onInput(){
+  heat=Math.min(1,heat+0.24);warm();
   mind.engine?.setIdle(false);
   const r=composer?.getBoundingClientRect();
   const top=input?.ownerDocument.defaultView?.visualViewport?.offsetTop??0;
@@ -432,12 +433,12 @@
    // A new conversation: the thread starts over; everything Vestige remembered stays.
    on('newChat',()=>startChat()),
    // Your chats, from the menu.
-   on('chats',()=>{showChats=true;}),
+   on('chats',()=>{detailsOpen=false;showChats=true;}),
    on('chatsCleared',()=>{const c=chats.blank<Line>();library={current:c.id,chats:[c]};lines=[];born=0;noticedAt=Date.now();resetView();}),
    // The first thing the person asked Stara to remember, from onboarding: said as their first message.
    on('firstWords',text=>{draft=text;void tick().then(()=>void send());}),
    on('offRecord',v=>{offRecord=v;}),
-   on('choose',()=>{choosing=true;showChats=false;}),
+   on('choose',()=>{detailsOpen=false;choosing=true;showChats=false;}),
    on('peek',p=>{if(p?.pinned||!peek?.pinned)peek=p;}),
    on('hover',id=>hoverId=id),
    // Asked from What came back, Talk is still behind the room switch: focus once it is in front.
@@ -455,7 +456,7 @@
  });
 </script>
 
-<main class="talk">
+<main class="talk" onpointerdown={(ev)=>{if(detailsOpen&&!(ev.target as Element|null)?.closest('.chat-details'))detailsOpen=false;}}>
  <header>
  <details class="chat-details" bind:open={detailsOpen}>
  <summary><span>{persona.companion}</span><span class="summary-label">Chat details</span><span aria-hidden="true">⌄</span></summary>
@@ -465,20 +466,20 @@
   {#if status?.connected && status.health}
    <p class="line"><span class="dot live"></span><span><b>{status.health.totalMemories.toLocaleString()}</b> memories in your Vestige</span></p>
    {#if status.ai && answering}
-    <p class="line"><span class="dot live"></span><span>Answering with {answering}</span>{#if !__WEB__}<button class="textlink" onclick={chooseAI}>change</button>{/if}</p>
+    <p class="line"><span class="dot live"></span><span>Answering with {answering}</span><button class="textlink" onclick={chooseAI}>change</button></p>
    {/if}
    {#if status.ai && where}
     <p class="line" class:safe={onMac}><span class="dot" class:live={onMac} class:away={!onMac}></span><span>{privacy}</span></p>
    {/if}
    {#if plan && free}
-    <p class="line free"><span class="dot gold"></span><span>Free: <b>{left(plan.messagesUsed,plan.messagesLimit)}</b> messages, <b>{left(plan.memories,plan.memoriesLimit)}</b> memories, <b>{left(plan.moments,plan.momentsLimit)}</b> moments left{#if plan.messagesLimit>50&&plan.moments===0}<span class="waiting"> · more messages until your first moment</span>{/if}{#if plan.held+plan.heldImports}<span class="waiting"> · ✦ {plan.held+plan.heldImports} waiting</span>{/if}</span><button class="textlink gold" onclick={()=>emit('pro',true)}>Go Pro</button></p>
+    <p class="line free"><span class="dot gold"></span><span>Free: <b>{left(plan.messagesUsed,plan.messagesLimit)}</b> messages left, <b>{plan.memories}</b> memories (unlimited), <b>{left(plan.moments,plan.momentsLimit)}</b> RSB moments left{#if plan.messagesLimit>50&&plan.moments===0}<span class="waiting"> · more messages until your first moment</span>{/if}{#if plan.held+plan.heldImports}<span class="waiting"> · ✦ {plan.held+plan.heldImports} waiting</span>{/if}</span><button class="textlink gold" onclick={()=>{detailsOpen=false;emit('pro',true);}}>Go Pro</button></p>
    {/if}
   {:else if status}
    <p class="line"><span class="dot"></span><span>Your Vestige isn't answering yet</span></p>
-   {#if status.ai && answering}<p class="line"><span class="dot live"></span><span>Answering with {answering}</span>{#if !__WEB__}<button class="textlink" onclick={chooseAI}>change</button>{/if}</p>{/if}
+   {#if status.ai && answering}<p class="line"><span class="dot live"></span><span>Answering with {answering}</span><button class="textlink" onclick={chooseAI}>change</button></p>{/if}
   {/if}
  <p class="line chatline"><span class="dot" class:live={chats.said(lines)}></span><span>{showChats?'Your chats':current&&chats.said(lines)?current.title:'A new conversation'}</span>
-  <button class="textlink" aria-expanded={showChats} onclick={()=>showChats=!showChats}>{showChats?'back to the chat':`all chats${library.chats.filter(c=>chats.said(c.lines)).length?` (${library.chats.filter(c=>chats.said(c.lines)).length})`:''}`}</button>
+  <button class="textlink" aria-expanded={showChats} onclick={()=>{detailsOpen=false;showChats=!showChats;}}>{showChats?'back to the chat':`all chats${library.chats.filter(c=>chats.said(c.lines)).length?` (${library.chats.filter(c=>chats.said(c.lines)).length})`:''}`}</button>
   <button class="textlink" onclick={startChat}>new chat</button></p>
  <p class="line">{lines.filter(l=>l.role==='user').length} messages in this chat</p>
 
@@ -486,9 +487,9 @@
  </details>
  </header>
 
- {#if !__WEB__ && status && (!status.ai || choosing)}
+ {#if status && (!status.ai || choosing)}
   <aside class="choose" aria-label="Choose your AI">
-   <p class="chooselead"><b>Choose the AI you talk to.</b> Any AI works: Vestige remembers for it the same way.</p>
+   <p class="chooselead"><b>Choose the AI you talk to.</b> Any AI works: Vestige remembers for it the same way. {#if status.ai}<button class="textlink" onclick={()=>choosing=false}>close</button>{/if}</p>
    <AiChooser onReady={ready} done={!!status.ai}/>
   </aside>
  {/if}
@@ -496,6 +497,7 @@
  {#if showChats}
   <!-- Your chats: every conversation kept on this device, newest first, as words on threads of light. -->
   <section class="chats" aria-label="Your chats">
+   <p class="chats-bar"><b>Your chats</b><button class="textlink" onclick={()=>showChats=false}>back to the chat</button></p>
    <label class="sr" for="chat-search">Search your chats</label>
    <input id="chat-search" class="chatsearch" type="search" bind:value={chatQuery} placeholder="Search your chats" autocomplete="off"/>
    {#if undoChat}<p class="chathint undo" role="status">“{undoChat.chat.title}” was deleted from this device. <button class="textlink" onclick={restoreChat}>undo</button></p>{/if}
@@ -564,12 +566,12 @@
        {/if}
       </div>
      {:else if t?.held}
-      <!-- Free can't keep it now (moments or memories used): it waits, whole, for Pro. -->
-      <div class="chips"><button class="chip held" onclick={()=>emit('pro',true)} title={t.held.memory}>{line.cameHome?'✦ came home with Pro':t.held.limit==='memories'?'✦ kept for Pro · Free holds 25 memories':'✦ waiting for Pro · could bring something back'}</button></div>
+      <!-- Free paused after 5 RSB moments: it waits, whole, for Pro. -->
+      <div class="chips"><button class="chip held" onclick={()=>emit('pro',true)} title={t.held.memory}>{line.cameHome?'✦ came home with Pro':'✦ waiting for Pro · 5 free RSB moments used'}</button></div>
      {:else if t?.save_skipped==='health_off'||t?.save_skipped==='health_consent'}
       <div class="chips"><span class="chip">not saved · health details are off{app?.health===null?' until you choose':''}</span></div>
      {:else if t?.save_skipped}
-      <div class="chips"><button class="chip" onclick={()=>emit('pro',true)}>not saved · Free holds 25 memories</button></div>
+      <div class="chips"><button class="chip" onclick={()=>emit('pro',true)}>not saved · upgrade for unlimited RSB moments</button></div>
      {:else if t?.save_error}
       <div class="chips"><span class="chip warn">not saved · {t.save_error}</span></div>
      {:else if t?.asked}
@@ -586,7 +588,7 @@
        <button class="textlink" onclick={()=>{untagging=null;untagError='';}}>keep it</button></p>
       {#if untagError}<p class="note" role="alert">{untagError}</p>{/if}
      {/if}
-     {#if line.error}<p class="note" role="alert">{note(line.error)}</p>{/if}
+     {#if line.error}<p class="note" role="alert">{note(line.error)}{#if __WEB__&&(line.errorCode==='hosted_quota'||line.errorCode==='hosted_unavailable')} · <button class="textlink" onclick={()=>void resumeOnDevice(line)}>Switch to on-device AI</button> · <button class="textlink" onclick={chooseAI}>Choose another AI</button>{/if}</p>{/if}
     </article>
    {:else}
     <article class="assistant reply" class:old={i<born}>
@@ -708,7 +710,7 @@
   {#if busy&&reflexCard?.came_back.length}<aside class="reflex-card" aria-label="Memory arrived" aria-live="polite">
    {#each reflexCard.came_back as c}<strong>✦ {pretty(c.shared_entity).toUpperCase()||'A MEMORY'} CAME BACK</strong>{#if c.receipt_id}<button class="textlink" disabled={undone.includes(c.receipt_id)} onclick={()=>void undoCame(c.receipt_id!)}>{undone.includes(c.receipt_id)?'Undone ✓':'Undo'}</button> <code>{c.receipt_id}</code>{/if}{/each}
   </aside>{/if}
-  {#if busy}<article class="assistant" class:thinking={!replyDraft}><span class="avatar pulse" aria-hidden="true"></span><p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Downloading ${localProgress.modelLabel??'your model'} · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening ${localProgress.modelLabel??'your model'}…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}</p></article>{/if}
+  {#if busy}<article class="assistant" class:thinking={!replyDraft}><span class="avatar pulse" aria-hidden="true"></span><p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Downloading ${localProgress.modelLabel??'your model'} · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening ${localProgress.modelLabel??'your model'}…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}{#if __WEB__&&localProgress} <button class="textlink" onclick={()=>void cancelLocal()}>cancel</button>{/if}</p></article>{/if}
  </section>
  {/if}
 
@@ -756,7 +758,7 @@
   {#each whisper as memory (memory.id)}<button type="button" class="whisper-memory" data-memory-id={memory.id} onclick={()=>void owner.memory(memory.id).then(m=>peek={memory:m,pinned:true})}><span>✦ {memory.entity.includes(':')?memory.entity.slice(memory.entity.indexOf(':')+1).toUpperCase():'A MEMORY'} CAME BACK <small>{memory.rsbTrigger?`${memory.rsbTrigger}${memory.stabilityAfter&&memory.stabilityBefore&&memory.stabilityAfter>memory.stabilityBefore?` · S ${memory.stabilityBefore.toFixed(1)}→${memory.stabilityAfter.toFixed(1)}`:''}${memory.superseded?' · curated':''}`:'preview'}</small></span><q>{memory.content.slice(0,160)}</q>{#if memory.reason}<small class="whisper-reason">{memory.reason}</small>{/if}</button>{/each}
   <button type="button" class="whisper-close" aria-label="Dismiss memory preview" onclick={()=>{dismissedDraft=draft.trim();whisper=[];}}>×</button>
  </aside>{/if}
- <form class="composer" class:quiet={offRecord} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
+ <form class="composer" class:quiet={offRecord} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
   <textarea data-stara-compose bind:this={input} bind:value={draft} onkeydown={onKey} oninput={onInput} rows="2" placeholder={`Talk to ${persona.companion}…`} aria-label="Message"
    onfocus={()=>{focused=true;detailsOpen=false;mind.engine?.setTyping(true);}}
    onblur={()=>{focused=false;mind.engine?.setTyping(false);}}></textarea>
@@ -820,6 +822,7 @@
  .chatline{margin-top:6px}
  .chatline>span:not(.dot){color:#d9d0f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .chats{flex:1;min-height:0;overflow-y:auto;display:grid;align-content:start;gap:6px;padding:14px 4px 24px;scrollbar-width:thin}
+ .chats-bar{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 4px;font-size:13.5px;color:#e8defa}
  .chatsearch{box-sizing:border-box;width:100%;padding:8px 0;margin-bottom:6px;border:0;border-bottom:1px solid #3b2f63;background:transparent;color:#f4f0ff;font:14px ui-sans-serif,system-ui}
  .chatsearch:focus{outline:none;border-bottom-color:#b48cff}
  .chatsearch::placeholder{color:#6f6a8a}

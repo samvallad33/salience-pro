@@ -488,7 +488,10 @@ fn an_ai_connected_by_the_app_writes_into_the_same_store_and_backfill_fires() {
     let bin = scratch("connect-bin");
     std::fs::create_dir_all(&bin).unwrap();
     let server = bin.join("vestige-mcp");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(bundled("vestige-mcp"), &server).unwrap();
+    #[cfg(windows)]
+    std::fs::copy(bundled("vestige-mcp"), &server).unwrap();
     let agent = connect::agents_for(&home, &server, Some(&v.dir))
         .into_iter()
         .find(|a| a.id == "claude_desktop")

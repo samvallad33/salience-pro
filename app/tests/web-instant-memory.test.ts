@@ -100,8 +100,6 @@ it('enforces the 3 production invariants: Act 1 boundary interdiction, Act 6 dyn
  // Invariant 2: Act 6 Dynamic Session Seed rotates clause realization on identical repeated input
  const r1=await turn('I had a really exhausting day at the office.');
  const r2=await turn('I had a really exhausting day at the office.');
- console.log('DEBUG R1:', r1.reply);
- console.log('DEBUG R2:', r2.reply);
  expect(r1.reply).not.toBe(r2.reply);
 
  // Invariant 3: Act 0 DAG-Backed Causal Anchor Probe on slang/fragment input (< 1 frame slot)

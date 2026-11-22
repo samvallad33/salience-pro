@@ -1,9 +1,10 @@
-//! Free and Salience Pro. Free is the whole experience at a small size: 50 replies, 25 memories
-//! saved by Companion and 5 came-back moments. Pro lifts those limits, unlocked by a Polar license
-//! key checked against Polar's public endpoint, so no merchant secret ships in the app.
+//! Free and Salience Pro. Memory ingestion and on-device Strata storage are 100% uncapped on
+//! Free (`FREE_MEMORIES = u64::MAX`); only RSB came-back moments (`FREE_MOMENTS = 5`) and Free
+//! replies (`FREE_MESSAGES = 50`) are gated behind a Polar license key checked online and remembered
+//! in the user's Keychain with a one-week offline lease.
 //!
 //! Every limit applies before work starts: a reply is refused before the AI is called, and a save
-//! is skipped or held before the owner is asked, so a Backfill pass is never cut off half way.
+//! that could ignite an older memory after 5 Free moments waits whole until Pro unlocks.
 //! Nothing is ever deleted or hidden, and memories other AIs save never count.
 use crate::companion::{ATTRIBUTE, COMPANION_TAG, IDENTITY};
 use crate::import::{Draft, IMPORTED_TAG};
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const FREE_MESSAGES: u32 = 50;
-pub const FREE_MEMORIES: u64 = 25;
+pub const FREE_MEMORIES: u64 = u64::MAX;
 pub const FREE_MOMENTS: u64 = 5;
 /// How long Pro keeps working without reaching Polar.
 pub const OFFLINE_LEASE_MS: i64 = 7 * 24 * 3600 * 1000;
@@ -406,15 +407,10 @@ pub enum Save {
     Save,
     /// The person chose off the record.
     OffRecord,
-    /// Free's 25 memories and its 5 moments are used: every save waits for Pro, whole.
-    Full,
     /// So many saves already wait for Pro (MAX_HELD) that no more can be kept: reply, save nothing.
     Overflow,
     /// Free's 5 moments are used: a save that could bring something back waits for Pro.
     HoldMoments,
-    /// Free's 25 memories are used but not its 5 moments: only a save that would bring an older
-    /// memory back goes through, so the memory limit never stands between someone and a moment.
-    Comebacks,
 }
 
 /// Someone whose universe has started but who hasn't had a moment yet keeps talking until their
@@ -471,12 +467,6 @@ pub fn gate_turn(
         Save::OffRecord
     } else if usage.held.len() >= MAX_HELD {
         Save::Overflow
-    } else if counts.memories >= FREE_MEMORIES {
-        if counts.moments < FREE_MOMENTS {
-            Save::Comebacks
-        } else {
-            Save::Full
-        }
     } else if counts.moments >= FREE_MOMENTS {
         Save::HoldMoments
     } else {
@@ -501,30 +491,17 @@ pub struct ImportSplit {
     pub held: Vec<Draft>,
 }
 
-pub fn gate_import(tier: Tier, counts: &Counts, drafts: Vec<Draft>) -> ImportSplit {
+pub fn gate_import(_tier: Tier, _counts: &Counts, drafts: Vec<Draft>) -> ImportSplit {
     let mut intents = HashSet::new();
     let drafts: Vec<Draft> = crate::import::chronological(&drafts)
         .into_iter()
         .filter(|draft| intents.insert(crate::import::intent_id(draft)))
         .collect();
-    if tier == Tier::Pro {
-        return ImportSplit {
-            now: drafts,
-            held: Vec::new(),
-        };
+    // Memory ingestion & local Strata storage are 100% uncapped on both Free and Pro.
+    ImportSplit {
+        now: drafts,
+        held: Vec::new(),
     }
-    let slots = FREE_MEMORIES.saturating_sub(counts.memories) as usize;
-    let moments_used = counts.moments >= FREE_MOMENTS;
-    let mut split = ImportSplit::default();
-    for draft in crate::import::chronological(&drafts) {
-        // Imports are checked without a store lookup: any attribute plus identity waits.
-        if split.now.len() < slots && !(moments_used && could_bring_back(&draft.tags, |_| true)) {
-            split.now.push(draft);
-        } else {
-            split.held.push(draft);
-        }
-    }
-    split
 }
 
 /// What the app shows about Free and Pro.
@@ -1016,27 +993,28 @@ mod tests {
     }
 
     #[test]
-    fn the_twenty_fifth_memory_is_the_last_free_save() {
+    fn memory_saving_is_uncapped_on_free_while_moments_gate_at_five() {
         assert_eq!(
             gate_turn(Tier::Free, &used(0), 0, &counts(24, 0), true),
             Ok(Save::Save)
         );
-        // Past 25, only a save that would bring something back goes through, until 5 moments.
+        // Past 25 (even 300+ memories), saving stays uncapped while RSB moments are < 5.
         assert_eq!(
             gate_turn(Tier::Free, &used(0), 0, &counts(25, 0), true),
-            Ok(Save::Comebacks)
+            Ok(Save::Save)
         );
         assert_eq!(
-            gate_turn(Tier::Free, &used(0), 0, &counts(30, 4), true),
-            Ok(Save::Comebacks)
+            gate_turn(Tier::Free, &used(0), 0, &counts(300, 4), true),
+            Ok(Save::Save)
         );
+        // After 5 RSB moments, saves that could ignite an older memory hold for Pro.
         assert_eq!(
-            gate_turn(Tier::Free, &used(0), 0, &counts(30, 5), true),
-            Ok(Save::Full)
+            gate_turn(Tier::Free, &used(0), 0, &counts(300, 5), true),
+            Ok(Save::HoldMoments)
         );
         assert_eq!(
             gate_turn(Tier::Free, &used(0), 0, &counts(26, 9), true),
-            Ok(Save::Full)
+            Ok(Save::HoldMoments)
         );
         assert_eq!(
             gate_turn(Tier::Pro, &used(0), 0, &counts(9000, 90), true),
@@ -1087,48 +1065,23 @@ mod tests {
     }
 
     #[test]
-    fn imports_fill_the_free_slots_oldest_first_and_the_rest_wait() {
+    fn imports_save_uncapped_chronologically_on_free_and_pro() {
         let drafts = vec![
             draft("c", &["person:Leo"], "2024-03-01"),
             draft("a", &["person:Maya"], "2019-01-01"),
             draft("b", &["person:Noah"], "2021-06-01"),
         ];
-        let split = gate_import(Tier::Free, &counts(23, 0), drafts.clone());
+        let split = gate_import(Tier::Free, &counts(500, 5), drafts.clone());
         assert_eq!(
             split.now.iter().map(|d| d.key.as_str()).collect::<Vec<_>>(),
-            ["a", "b"]
+            ["a", "b", "c"]
         );
+        assert!(split.held.is_empty());
         assert_eq!(
-            split
-                .held
-                .iter()
-                .map(|d| d.key.as_str())
-                .collect::<Vec<_>>(),
-            ["c"]
-        );
-        assert_eq!(
-            gate_import(Tier::Pro, &counts(23, 9), drafts.clone())
+            gate_import(Tier::Pro, &counts(500, 9), drafts)
                 .now
                 .len(),
             3
-        );
-        // Moments used up: an import that could bring something back waits too.
-        let mixed = vec![
-            draft("x", &["person:Maya", "allergy:peanuts"], "2020-01-01"),
-            draft("y", &["person:Maya"], "2020-02-01"),
-        ];
-        let split = gate_import(Tier::Free, &counts(0, 5), mixed);
-        assert_eq!(
-            split.now.iter().map(|d| d.key.as_str()).collect::<Vec<_>>(),
-            ["y"]
-        );
-        assert_eq!(
-            split
-                .held
-                .iter()
-                .map(|d| d.key.as_str())
-                .collect::<Vec<_>>(),
-            ["x"]
         );
     }
 
@@ -1357,7 +1310,7 @@ mod tests {
         assert_eq!(pro.lease_ends_ms, Some(10 + OFFLINE_LEASE_MS));
         assert_eq!(
             (pro.messages_limit, pro.memories_limit, pro.moments_limit),
-            (50, 25, 5)
+            (50, FREE_MEMORIES, 5)
         );
     }
 }

@@ -120,7 +120,7 @@
    {#if !rows.length}<p>No matching excerpts in this part of the archive.</p>{/if}
    <div class="actions"><button disabled={!back.length} onclick={()=>{const previous=back.at(-1)!;back=back.slice(0,-1);void page(previous);}}>Previous</button><span>{scanned} examined on this page</span><button disabled={!more} onclick={()=>{back=[...back,cursor];void page(nextCursor);}}>Continue through archive</button></div>
    <label>Labels for selected memories <input bind:value={tagText} disabled={committing} placeholder="person:Mia, topic:family"/></label>
-   {#if __WEB__}<p class="hint">Free holds 25 active memories. This browser version indexes up to 1,000 imported excerpts on Pro; remaining archive records stay searchable here. This is not an unlimited active-memory index.</p>{/if}
+   {#if __WEB__}<p class="hint">Memory ingestion and local Strata storage are 100% free and uncapped on your device. This browser version indexes up to 1,000 imported excerpts per batch; remaining archive records stay searchable here.</p>{/if}
    <div class="actions">{#if committing}<button onclick={()=>void pause()}>Pause after this batch</button><span>Saving a batch of up to 25…</span>{:else}<button disabled={!job.selected||job.rolledBack} onclick={()=>void commit(job!.phase==='paused'&&!!job!.runId)}>Add selected excerpts to active memory</button>{/if}</div>
   {/if}
   {#if job.phase==='complete'}<p role="status">This selection is indexed. Your source archive remains here for search and download.</p>{/if}

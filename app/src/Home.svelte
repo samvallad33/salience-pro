@@ -290,10 +290,22 @@
   };
   place();addEventListener('resize',place);
 
-  // The Engram Field: raw WebGPU. Without it, a quiet starfield stays and every moment still reaches the tab.
+  // A quiet 2D starfield, only when this device can't run the WebGPU/WebGL sky.
+  const ctx=stars.getContext('2d');let frame=0;
+  const dots=Array.from({length:220},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.3+.2,p:Math.random()*6.28}));
+  const draw=(t:number)=>{
+   frame=0;
+   if(!ctx||gpu)return;
+   const w=stars.width=innerWidth*devicePixelRatio,h=stars.height=innerHeight*devicePixelRatio;
+   ctx.clearRect(0,0,w,h);
+   for(const s of dots){ctx.globalAlpha=.25+.55*(still?.6:(.5+.5*Math.sin(t/1400+s.p)));ctx.fillStyle='#dfe6ff';ctx.beginPath();ctx.arc(s.x*w,s.y*h,s.r*devicePixelRatio,0,6.29);ctx.fill();}
+   if(!still)frame=requestAnimationFrame(draw);
+  };
+
+  // The Engram Field: raw WebGPU (with WebGL2 fallback). Without it, a quiet starfield stays and every moment still reaches the tab.
   const engine=new MindEngine(field,{reduced:still});
   void engine.ok.then(async ok=>{
-   if(!ok){gpu=false;return;}
+   if(!ok){gpu=false;frame=requestAnimationFrame(draw);return;}
    document.documentElement.classList.add('gpu');
    mind.attach(engine);place();engine.setImmersiveTyping(document.documentElement.classList.contains('composing'));
    const [list,receipts]=await Promise.all([owner.field().catch(()=>({memories:[] as OwnerMemory[]})),owner.receipts().catch(()=>({receipts:[]}))]);
@@ -337,19 +349,6 @@
   let idle:ReturnType<typeof setTimeout>;
   const poke=()=>{mind.engine?.setIdle(false);clearTimeout(idle);idle=setTimeout(()=>mind.engine?.setIdle(true),60000);};
   poke();addEventListener('pointermove',poke);
-
-  // A quiet 2D starfield, only when this device can't run the WebGPU sky.
-  const ctx=stars.getContext('2d');let frame=0;
-  const dots=Array.from({length:220},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.3+.2,p:Math.random()*6.28}));
-  const draw=(t:number)=>{
-   frame=0;
-   if(!ctx||gpu){frame=requestAnimationFrame(draw);return;}
-   const w=stars.width=innerWidth*devicePixelRatio,h=stars.height=innerHeight*devicePixelRatio;
-   ctx.clearRect(0,0,w,h);
-   for(const s of dots){ctx.globalAlpha=.25+.55*(still?.6:(.5+.5*Math.sin(t/1400+s.p)));ctx.fillStyle='#dfe6ff';ctx.beginPath();ctx.arc(s.x*w,s.y*h,s.r*devicePixelRatio,0,6.29);ctx.fill();}
-   if(!still)frame=requestAnimationFrame(draw);
-  };
-  frame=requestAnimationFrame(draw);
 
   // Every change in the store. Talk plays its own raises; anything else came from another AI.
   let knownReceipts:Set<string>|null=null,knownMemories:Set<string>|null=null,newestAt=0,alive=true,timer:ReturnType<typeof setTimeout>;

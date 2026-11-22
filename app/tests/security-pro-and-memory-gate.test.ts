@@ -85,7 +85,8 @@ describe('Adversarial Pro Bypass & Paywall Security Audit', () => {
     const status = await invoke<any>('plan_status');
     expect(status.tier).toBe('free');
     expect(status.messagesLimit).toBe(50);
-    expect(status.memoriesLimit).toBe(25);
+    expect(status.memoriesLimit).toBe(Number.MAX_SAFE_INTEGER);
+    expect(status.momentsLimit).toBe(5);
   });
 
   it('blocks tampered ECDSA P-256 lease payload (modified exp or sub)', async () => {

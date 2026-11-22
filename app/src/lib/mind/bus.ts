@@ -121,7 +121,7 @@ export function cache(list: OwnerMemory[]) { for (const m of list) memories.set(
 /** Keep earlier wording available to receipts while retiring it from Explore. */
 export function supersede(id:string,nextId:string){if(id===nextId)return;const old=memories.get(id);if(old)memories.set(id,{...old,supersededBy:nextId});engine?.forget(id);}
 export function activeMemories(){return [...memories.values()].filter(m=>!m.supersededBy&&!m.importInvalidated);}
-export function invalidateImport(batch:string,invalidated:boolean){for(const m of memories.values())if(m.importBatch===batch){memories.set(m.id,{...m,importInvalidated:invalidated});if(invalidated)engine?.forget(m.id);}}
+export function invalidateImport(batch:string,invalidated:boolean){for(const m of memories.values())if(m.importBatch===batch||m.importBatch?.startsWith(batch+':')){memories.set(m.id,{...m,importInvalidated:invalidated});if(invalidated)engine?.forget(m.id);}}
 /**
  * Saves made by Talk carry the exact tag `companion`, and Stara's own writes carry `companion-link`
  * (the trigger of a raise she picked), `companion-filing`, `companion-asked` or `companion-answered`

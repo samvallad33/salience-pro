@@ -37,7 +37,7 @@
   <p>{__WEB__?(!status?.provider?'Checking your selected AI…':status.provider.kind==='browser'?'Your selected model runs on this device after preparation. Your conversations stay here.':'Hosted AI is ready in your browser. No model download or personal API key is needed.'):'Your companion uses the AI provider you choose.'}</p>
   {#if status?.provider}<p class="detail">{status.provider.model}</p>{/if}
   <button onclick={()=>emit('goto',{tab:'talk'})}>Talk to {persona.companion} <span aria-hidden="true">↗</span></button>
-  {#if !__WEB__}<button onclick={()=>{emit('goto',{tab:'talk'});emit('choose',true);}}>Choose your AI</button>{/if}
+  <button onclick={()=>{emit('goto',{tab:'talk'});emit('choose',true);}}>Choose your AI</button>
  </section>
  <section aria-labelledby="shared-memory">
   <div class="heading"><span class="light" class:connected={status?.connected}></span><h2 id="shared-memory">Your memory</h2></div>
