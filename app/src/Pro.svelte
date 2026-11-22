@@ -80,7 +80,7 @@
    <li><b>Uncapped Retroactive Salience:</b> Unlimited moments wake up from your past before you make a mistake.</li>
    <li><b>A permanent safety net:</b> Protect every boundary, allergy, and nuance of the people you love across decades.</li>
    <li><b>Zero organization forever:</b> Never tag, sort, or search again—your past finds you exactly when it matters.</li>
-   <li><b>Instant local Rust engine:</b> Sub-millisecond deterministic reflex with zero hallucination and zero data leaks.</li>
+   <li><b>Instant local Rust engine:</b> Sub-millisecond deterministic reflex with verbatim factual retrieval and zero data leaks.</li>
    <li><b>Cryptographic receipts & Undo:</b> Immutable proof and instant one-tap undo for total control.</li>
    {#if waiting}<li class="gold">{waiting} {waiting===1?'moment is':'moments are'} waiting to come home the moment you unlock.</li>{/if}
   </ul>
