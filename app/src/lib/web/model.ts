@@ -432,7 +432,7 @@ export async function generate(
    });
    const parsed = await res.json().catch(() => ({error: 'Stara could not connect. Please try again.'}));
    return {response: res, body: parsed};
-  }, 35000, 'Stara could not reach the hosted AI in time. Your memories have not changed. Please try again.');
+  }, 40000, 'Stara could not reach the hosted AI in time. Your memories have not changed. Please try again.');
 
   if (!response.ok || typeof (body as any).text !== 'string') {
    throw Object.assign(new Error((body as any).error ?? 'Stara could not finish that thought.'), {

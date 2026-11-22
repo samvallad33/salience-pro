@@ -868,7 +868,7 @@ async function commitImport(r:ImportCommit){
   for(const item of r.items){
    const existing=state.memories.find(m=>m.importKey===item.key||(item.originalId&&m.id===item.originalId&&m.content===item.content));
    if(existing){result.duplicates++;result.cursor=item.ordinal;continue;}
-   const limit=imported>=1000?'This browser currently indexes up to 1,000 imported excerpts. The entire source archive stays available for paged search and download.':null;
+   const limit=imported>=10000?'This browser currently indexes up to 10,000 imported excerpts. The entire source archive stays available for paged search and download.':null;
    if(limit){result.limit=limit;result.cursor=item.ordinal-1;break;}
    let autoTags:string[]=[];
    const hasSemanticTag=[...item.tags,...r.tags].some(t=>SEMANTIC_TAG_RE.test(t));
@@ -908,7 +908,7 @@ async function dispatch(command:string,r:Record<string,any>):Promise<unknown>{
   }
   case 'import_restore':{
    const batch=String(r.jobId??''),matchesBatch=(b?:string)=>b===batch||Boolean(b?.startsWith(batch+':'));if(!s.invalidatedImports?.[batch])return true;
-   return change(async state=>{const returning=state.memories.filter(m=>matchesBatch(m.importBatch)&&!m.supersededBy).length,current=activeMemories(state);if(current.filter(m=>m.importKey).length+returning>1000)throw new Error('Restoring this batch would exceed the current active-memory limit. The archive and earlier records remain intact.');delete state.invalidatedImports![batch];await journal(state,{kind:'import_batch_restored',batch,at:new Date().toISOString(),receiptId:id('eff-')});return true;});
+   return change(async state=>{const returning=state.memories.filter(m=>matchesBatch(m.importBatch)&&!m.supersededBy).length,current=activeMemories(state);if(current.filter(m=>m.importKey).length+returning>10000)throw new Error('Restoring this batch would exceed the current active-memory limit. The archive and earlier records remain intact.');delete state.invalidatedImports![batch];await journal(state,{kind:'import_batch_restored',batch,at:new Date().toISOString(),receiptId:id('eff-')});return true;});
   }
   case 'memory_export':return {memories:s.memories.map(m=>isBatchInvalidated(m.importBatch,s.invalidatedImports)?{...m,importInvalidated:true}:m),receipts:s.receipts,journal:s.journal,preferences:s.prefs,heldMemories:s.held??[],invalidatedImports:s.invalidatedImports??{}};
   case 'prefs_set':return change(state=>{for(const key of ['adult','health','notify'] as const)if(typeof r[key]==='boolean')state.prefs[key]=r[key];return state.prefs;});

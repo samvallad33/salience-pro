@@ -165,14 +165,16 @@ export async function onRequestPost({ request, env }: Context) {
 
     for (const useSchema of attempts) {
       try {
+        // Never combine json_schema constrained decoding with <think> tokens; keep fallback fast too.
+        const useThinking = !useSchema && enableThinking && attempts.length === 1;
         const input: Record<string, unknown> = {
           messages: body.messages,
           max_tokens: maxTokens,
           temperature: temp,
-          chat_template_kwargs: { enable_thinking: enableThinking },
+          chat_template_kwargs: { enable_thinking: useThinking },
           ...(useSchema ? { response_format: { type: 'json_schema', json_schema: body.schema } } : {}),
         };
-        const output = await runWithTimeout(primaryModel, input, 22000);
+        const output = await runWithTimeout(primaryModel, input, 16000);
         const extracted = extractText(output);
         if (extracted !== undefined) {
           const cleaned = stripThink(extracted);
