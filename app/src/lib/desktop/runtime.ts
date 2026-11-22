@@ -56,7 +56,8 @@ export const owner = Object.freeze({
   // Off the record (remember false), nothing from the message is saved.
   turn:async(message:string,history:ChatLine[],today:string,deep:boolean,remember=true,names?:{companion?:string;user?:string|null;tone?:string;length?:string;avoid?:string[];askFollowUp?:boolean;customInstructions?:string})=>{
     const extra={...(names?.companion?{companion:names.companion}:{}),...(names?.user?{user:names.user}:{}),
-      ...(names?.tone?{tone:names.tone}:{}),...(names?.length?{length:names.length}:{}),...(names?.avoid?.length?{avoid:names.avoid}:{})};
+      ...(names?.tone?{tone:names.tone}:{}),...(names?.length?{length:names.length}:{}),...(names?.avoid?.length?{avoid:names.avoid}:{}),
+      ...(names?.askFollowUp===false?{askFollowUp:false}:{}),...(names?.customInstructions?.trim()?{customInstructions:names.customInstructions.trim()}:{})};
     try { return await invoke<Turn>('companion_turn',{request:{message,history,today,deep,remember,...extra}}); }
     catch(error) { throw coded(error); }
   },

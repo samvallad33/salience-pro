@@ -320,7 +320,7 @@ export function getCurrentShieldInfo(): ShieldInfo {
 export async function generate(
  messages:{role:string;content:string}[],
  schema?:unknown,
- options?:{stop?:string[];maxTokens?:number;publish?:boolean;temperature?:number;model?:string;enableThinking?:boolean}
+ options?:{stop?:string[];maxTokens?:number;publish?:boolean;temperature?:number;model?:string;enableThinking?:boolean;proToken?:string}
 ){
  requests++;
  try {
@@ -423,7 +423,10 @@ export async function generate(
    };
    const res = await fetch('/api/generate', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
+    headers: {
+     'Content-Type': 'application/json',
+     ...(options?.proToken ? { 'X-Stara-Pro-Token': options.proToken } : {})
+    },
     body: JSON.stringify(payload),
     signal
    });

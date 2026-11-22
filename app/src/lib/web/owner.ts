@@ -4,6 +4,8 @@ import {appendTurnWal} from './opfs-wal';
 import {speakOfflineReply,unlockSpeechOnGesture} from './speech-pico';
 import {registerWebMcpTools} from './webmcp';
 import {billingConfig,validateLicense,openBilling,type WebLicense} from './billing';
+import {verifyProLease,RECHECK_INTERVAL_MS} from './pro-lease';
+import {isNonMemoryChatter,hasSubstantiveMemoryFallback,cleanFallbackMemoryText} from './memory-gate';
 import {localPromptBudget,activeModelId} from './local-model';
 import type {ImportCommit,ImportCheckpoint,ImportItem} from './import-types';
 import {rankMemoriesDetailedWithVestige} from './retrieval';
@@ -57,7 +59,10 @@ async function swapStore(restore:boolean,ui:Record<string,unknown>){
   const previous=head?await stored<Recovery>(head):undefined;
   if(restore&&!previous)throw new Error('There is no previous store to restore on this device.');
   const next:State=previous?structuredClone(previous.state):fresh();
+  const hasVerifiedPro=Boolean(current.license&&await verifyProLease(current.license.leaseToken,{expectedKey:current.license.key}));
   next.prefs=current.prefs;next.license=current.license;next.generation=id('store-');
+  // Free users cannot reset their 50-message Free allowance by resetting or restoring the store.
+  if(!hasVerifiedPro)next.messages=Math.max(next.messages,current.messages);
   const backup=id('reset-backup-'),version=id('rev-'),d=await database();
   await new Promise<void>((resolve,reject)=>{const tx=d.transaction('state','readwrite'),state=tx.objectStore('state');
    try{state.put({state:current,ui:snapshot,at:new Date().toISOString()} satisfies Recovery,backup);
@@ -88,14 +93,30 @@ let turns:Promise<unknown>=Promise.resolve();
 async function plan(s:State){
  const c=await billingConfig().catch(()=>null);
  let license=s.license;
- if(license&&Date.now()-license.checkedAt>12*60*60*1000){
-  try{license=await validateLicense(license.key);await change(state=>{state.license=license;});}
-  catch(e){if((e as {code?:string}).code==='pro_refused'){license=undefined;await change(state=>{delete state.license;});}}
+ let verified=license?await verifyProLease(license.leaseToken,{expectedKey:license.key,expectedOrg:c?.organization??null,expectedBen:c?.benefit??null}):null;
+ const now=Date.now();
+ const needsRefresh=Boolean(license&&(
+  !verified||
+  now-verified.iat>RECHECK_INTERVAL_MS||
+  now<verified.iat-60_000
+ ));
+ if(license&&needsRefresh&&(c===null||Boolean(c.activationAvailable??c.available))){
+  try{
+   license=await validateLicense(license.key);
+   verified=await verifyProLease(license.leaseToken,{expectedKey:license.key,expectedOrg:c?.organization??null,expectedBen:c?.benefit??null});
+   await change(state=>{state.license=license;});
+  }catch(e){
+   if((e as {code?:string}).code==='pro_refused'){
+    license=undefined;verified=null;
+    await change(state=>{delete state.license;});
+   }
+  }
  }
- // A previously validated key retains its bounded offline lease when the
- // network is unavailable. Existing licenses are independent of new checkout.
- const active=(c?.activationAvailable??c?.available??!!license)&&!!license&&Date.now()-license.checkedAt<7*86400000&&(license.expiresAtMs===null||license.expiresAtMs>Date.now());
-  return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:active?Number.MAX_SAFE_INTEGER:25,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?license?.displayKey??null:null,email:null,leaseEndsMs:active?Math.min(license!.checkedAt+7*86400000,license!.expiresAtMs??Infinity):null};
+ // A previously validated key retains its bounded offline lease ONLY when its
+ // server-signed ECDSA P-256 proof verifies cleanly (forged or future-dated licenses stay Free).
+ const gateOpen=c?Boolean(c.activationAvailable??c.available):true;
+ const active=Boolean(gateOpen&&license&&verified);
+ return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:active?Number.MAX_SAFE_INTEGER:25,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
 }
 async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string){
  const tags=[...new Set((answer.tags??[]).map(t=>t.replace(/^exact\s+/,''))
@@ -153,7 +174,8 @@ async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:s
   const visible=state.memories.filter(record=>!(record.importBatch&&state.invalidatedImports?.[record.importBatch]));
   const prefix=await kernel.sourcePrefix(visible,state.journal);
   const admitted=await kernel.admitSource(prefix,message,routed.tags,origin);
-  const answer:Answer={...routed,memory:message,tags:admitted.event.tags,reply:''};
+  const localMem=isNonMemoryChatter(message)?'':message;
+  const answer:Answer={...routed,memory:localMem,tags:localMem?admitted.event.tags:[],reply:''};
   state.messages++;
   if(!remember)return;
   if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
@@ -237,12 +259,13 @@ function isOfflineNetworkFailure(err:unknown):boolean{
 
 async function turn(message:string,history:ChatLine[],today:string,deep:boolean,remember:boolean,names:Names):Promise<Turn>{
  ensurePersistentStorage();
- if(remember&&message.trim())void appendTurnWal(JSON.stringify({kind:'user_intent',message:message.slice(0,1200),at:Date.now()}));
+ if(remember&&message.trim()&&!isNonMemoryChatter(message))void appendTurnWal(JSON.stringify({kind:'user_intent',message:message.slice(0,1200),at:Date.now()}));
  const s=await read();if(!s.prefs.adult)throw Object.assign(new Error('Confirm you are 18 or older to start talking.'),{code:'age_unconfirmed'});
  if(!message.trim()||message.length>4000)throw new Error('Say something up to 4,000 characters.');
  // Local Free inference must not wait for billing configuration or an online
  // metadata request. A stored paid key still gets its normal validation/lease.
  const entitlement=s.license?await plan(s):{tier:'free' as const};
+ const activeProToken=entitlement.tier==='pro'?(await read()).license?.leaseToken:undefined;
  if(entitlement.tier==='free'&&s.messages>=50)throw Object.assign(new Error('Your 50 Free messages are used. Your saved memories stay yours. Open Salience Pro to continue.'),{code:'free_limit_messages'});
  if(isLocalModel()&&!isQuoteMode())return reflexVoiceTurn(s,message,history,today,remember,names,{tier:entitlement.tier==='pro'?'pro':'free'});
  const vestigeRanked=await rankMemoriesDetailedWithVestige(activeMemories(s),message,today);
@@ -305,10 +328,14 @@ TODAY: ${today}`:fullInstruction;
  }):candidates;
  // Wire 3: Zero-overlap subtext floor — on high-immediacy first-person emotional turns with 0 lexical/FST matches,
  // surface top 2 highest-salience recent unresolved owner memories so Gemma + came_back can connect zero-overlap subtext.
- const hasFirstPerson=/\b(?:i|my|me|i['’]m|i['’]ve|i['’]d|i['’]ll)\b/i.test(message);
- const hasAffectiveSubtext=Boolean(
-  envelope&&(envelope.engagement_move==='HoldSpace'||envelope.affect_valence<-0.15||envelope.affect_arousal>=0.40)
- )||/\b(?:feel|feeling|feels|tired|exhausted|awake|sleep|tight|anxious|worried|scared|stressed|overwhelmed|alone|quiet|miss|sorry|snapped)\b/i.test(msgLower);
+ // Never fires on wake-up calls, check-ins, greetings, or short casual banter.
+ const chatterTurn=isNonMemoryChatter(message);
+ const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
+ const hasFirstPerson=/\b(?:i|my|me|i['’]m|i['’]ve|i['’]d|i['’]ll|our|we)\b/i.test(message);
+ const hasAffectiveSubtext=!chatterTurn&&turnWords.length>=4&&(
+  Boolean(envelope&&(envelope.engagement_move==='HoldSpace'||envelope.affect_valence<=-0.20))||
+  /\b(?:chest(?:\s+is)?\s+tight|tight\s+chest|can['’]t\s+sleep|cannot\s+sleep|couldn['’]t\s+sleep|staring\s+at\s+the\s+ceiling|exhausted|burnout|burnt\s+out|overwhelmed|anxious|worried|scared|terrified|stressed|lonely|empty|numb|snapped|crying|shaking|landed\s+our\s+first|first\s+paying\s+customer|finally\s+shipped|got\s+the\s+offer|dreading|can['’]t\s+breathe|quiet\s+kitchen|eating\s+alone|notice\s+under|evict|rent\s+increase|layoff|laid\s+off|hospital|surgery)\b/i.test(msgLower)
+ );
  let promptCandidates=matchedCandidates;
  let subtextFloorIds=new Set<string>();
  if(!compact&&!isLocalModel()&&matchedCandidates.length===0&&candidates.length>0&&hasFirstPerson&&hasAffectiveSubtext){
@@ -429,7 +456,8 @@ LAWS FOR THIS REPLY:
   }
  }
 
- const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). Otherwise set "memory" to "". No markdown fences or text outside JSON.`:'';
+ const subtextNote=subtextFloorIds.size>0?' The memories shown are recent high-salience context; ONLY cite one in "came_back" if it genuinely connects emotionally or situationally to what the user just shared, otherwise leave "came_back" as [].':'';
+ const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY real personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). NEVER save greetings, wake-up calls ("you awake?", "wake up"), casual check-ins ("just checking in", "how are you"), test pings, farewells, or acknowledgments ("ok", "thanks", "sounds good") — set "memory" to "" for all of those.${subtextNote} No markdown fences or text outside JSON.`:'';
  const system=render(promptCandidates)+alert+v62Situated;
  const recallSchema={type:'array',maxItems:2,items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:promptCandidates.length?promptCandidates.map((m,i)=>compact?'m'+i:m.id):['']},reason:{type:'string'}},required:['id','reason']}};
  const schema=compact?{type:'object',additionalProperties:false,properties:{reply:{type:'string'},health:{type:'boolean'}},required:['reply','health']}:{type:'object',additionalProperties:false,properties:{reply:{type:'string'},memory:{type:'string'},kind:{type:'string',enum:['fact','event','preference','note']},tags:{type:'array',items:{type:'string'},maxItems:8},health:{type:'boolean'},came_back:recallSchema},required:['reply','memory','kind','tags','health','came_back']};
@@ -510,7 +538,7 @@ LAWS FOR THIS REPLY:
    text=await generate(
     [{role:'system',content:transitSystem},...transitContext,transitUser],
     schema,
-    {model:routeConfig.model,maxTokens:routeConfig.maxTokens,temperature:routeConfig.temperature,enableThinking:routeConfig.enableThinking}
+    {model:routeConfig.model,maxTokens:routeConfig.maxTokens,temperature:routeConfig.temperature,enableThinking:routeConfig.enableThinking,proToken:activeProToken}
    );
   }catch(genErr){
    if(!isLocalModel()&&isOfflineNetworkFailure(genErr)){
@@ -522,11 +550,12 @@ LAWS FOR THIS REPLY:
    }
   }
   if(!usedOfflineFallback){
-   const cleanedText=text
+   const cleanModelJson=(rawOut:string)=>rawOut
     .replace(/<think>[\s\S]*?<\/think>\s*/gi,'')
     .replace(/^```(?:json)?\s*/i,'')
     .replace(/\s*```$/,'')
     .trim();
+   const cleanedText=cleanModelJson(text);
    try{
     answer=JSON.parse(cleanedText);
    }catch(parseErr){
@@ -543,12 +572,13 @@ LAWS FOR THIS REPLY:
        const memoryMatch=cleanedText.match(/"memory"\s*:\s*"((?:\\.|[^"\\])*)"/);
        const unescapedMemory=memoryMatch&&memoryMatch[1]?JSON.parse(`"${memoryMatch[1]}"`):'';
        const kindMatch=cleanedText.match(/"kind"\s*:\s*"(fact|event|preference|note)"/);
+       const healthMatch=cleanedText.match(/"health"\s*:\s*(true|false)/);
        recovered={
         reply:unescapedReply,
         memory:unescapedMemory,
         kind:(kindMatch?.[1] as any)||'note',
         tags:[],
-        health:true,
+        health:healthMatch?healthMatch[1]==='true':Boolean(routed?.health),
         came_back:[]
        };
       }else{
@@ -560,38 +590,61 @@ LAWS FOR THIS REPLY:
      throw new Error('Stara could not finish that thought. Your memories have not changed. Please try again.');
     }
    }
-   if(coatMappings.length>0&&typeof answer?.reply==='string'){
+   const restoreAnswerAliases=async(target:Answer)=>{
+    if(coatMappings.length===0)return;
     try{
      const {restorePersonalIdentifiers}=await import('./instant');
-     answer.reply=await restorePersonalIdentifiers(answer.reply,coatMappings);
-     if(typeof answer.memory==='string')answer.memory=await restorePersonalIdentifiers(answer.memory,coatMappings);
+     if(typeof target.reply==='string')target.reply=await restorePersonalIdentifiers(target.reply,coatMappings);
+     if(typeof target.memory==='string')target.memory=await restorePersonalIdentifiers(target.memory,coatMappings);
+     if(Array.isArray(target.tags)){
+      target.tags=await Promise.all(target.tags.map(async t=>{
+       if(typeof t!=='string')return t;
+       const colon=t.indexOf(':');
+       if(colon<0)return restorePersonalIdentifiers(t,coatMappings);
+       const restoredVal=await restorePersonalIdentifiers(t.slice(colon+1),coatMappings);
+       return t.slice(0,colon+1)+restoredVal;
+      }));
+     }
+     if(Array.isArray(target.came_back)){
+      target.came_back=await Promise.all(target.came_back.map(async item=>item&&typeof item.reason==='string'?{...item,reason:await restorePersonalIdentifiers(item.reason,coatMappings)}:item));
+     }
     }catch{}
-   }
+   };
+   await restoreAnswerAliases(answer);
    if(!compact&&!isLocalModel()&&envelope&&typeof answer?.reply==='string'&&answer.reply.trim()){
     try{
      const {verifyTurnResponse}=await import('./instant');
-     const voiceEnvelope=envelope.engagement_move==='HoldSpace'?envelope:{...envelope,h2sk_context:{...envelope.h2sk_context,allow_question:true}};
+     const voiceEnvelope={
+      ...envelope,
+      h2sk_context:{
+       ...envelope.h2sk_context,
+       allow_question:names.askFollowUp!==false&&envelope.engagement_move!=='HoldSpace',
+       max_sentences:names.length==='detailed'?8:names.length==='short'?2:Math.max(envelope.h2sk_context.max_sentences,4)
+      }
+     };
      const verification=await verifyTurnResponse(voiceEnvelope,answer.reply);
      if(!verification.passed){
-      const hardViolations=verification.violations.filter(v=>!['EmDashViolation','QuestionCountViolation','SentenceCountViolation','BannedOpenerViolation','MaxSentenceViolation'].includes(v));
+      const hardViolations=verification.violations.filter(v=>
+       !v.startsWith('EmDashViolation')&&
+       !v.includes('PacingGate')&&
+       !v.includes('InterrogationGate')&&
+       !v.includes('OpenerDeduplication')&&
+       !v.includes('ClauseDeduplication')&&
+       !v.includes('AnchorGroundingGate')
+      );
       if(hardViolations.length===0&&verification.cleaned_reply){
        answer.reply=verification.cleaned_reply;
       }else{
-       const retrySystem=system+`\nCRITICAL REFLEX GATE REJECTION: Your draft violated [${verification.violations.join(', ')}]. Rewrite immediately obeying all constraints.`;
+       const retrySystem=transitSystem+`\nCRITICAL REFLEX GATE REJECTION: Your draft violated [${hardViolations.join(', ')}]. Rewrite immediately obeying all constraints.`;
        const retryText=await generate(
-        [{role:'system',content:retrySystem},...context,user],
+        [{role:'system',content:retrySystem},...transitContext,transitUser],
         schema,
-        {model:routeConfig.model,maxTokens:routeConfig.maxTokens,temperature:0.15}
+        {model:routeConfig.model,maxTokens:routeConfig.maxTokens,temperature:0.15,proToken:activeProToken}
        ).catch(()=>null);
        if(retryText){
-        const retryParsed=JSON.parse(retryText);
+        const retryParsed=JSON.parse(cleanModelJson(retryText)) as Answer;
         if(retryParsed&&typeof retryParsed.reply==='string'&&retryParsed.reply.trim()){
-         if(coatMappings.length>0){
-          try{
-           const {restorePersonalIdentifiers}=await import('./instant');
-           retryParsed.reply=await restorePersonalIdentifiers(retryParsed.reply,coatMappings);
-          }catch{}
-         }
+         await restoreAnswerAliases(retryParsed);
          const retryVer=await verifyTurnResponse(voiceEnvelope,retryParsed.reply);
          answer={
           ...answer,
@@ -616,16 +669,21 @@ LAWS FOR THIS REPLY:
     answer={...routed!,reply:answer.reply,health:answer.health||routed!.health};
    }else if(!isLocalModel()){
      const msgTrim=message.trim();
-     const wordsOnly=msgTrim.toLowerCase().match(/[a-z0-9']+/g)??[];
-     const isSimpleGreeting=/^(?:hi|hello|hey|hiya|howdy|yo|sup|thanks|thank you|good morning|good afternoon|good evening|ok|okay|sure|yes|yeah|no|nope|nah|lol|lmao)\b/i.test(msgTrim)&&wordsOnly.length<=6;
-     const fallbackMem=routed?.memory||(wordsOnly.length>=3&&!msgTrim.endsWith('?')&&!isSimpleGreeting?msgTrim:'');
+     const chatter=isNonMemoryChatter(msgTrim);
+     const canRecoverFallback=!chatter&&hasSubstantiveMemoryFallback(msgTrim,routed?.tags??[]);
+     const routedMem=routed?.memory&&!isNonMemoryChatter(routed.memory)?routed.memory:'';
+     const fallbackMem=chatter?'':(routedMem||(canRecoverFallback?cleanFallbackMemoryText(msgTrim):''));
      if(typeof answer.memory==='string'){
-      const mTrim=answer.memory.trim(),mLow=mTrim.toLowerCase();
-      const emptyOrPlaceholder=!mTrim||['[]','{}','none','null','n/a','empty','nothing','nothing to remember','no new personal fact'].includes(mLow)||/^no\s+(?:new\s+)?(?:personal\s+)?(?:fact|memory|info)/i.test(mTrim)||/^mem-[a-z0-9]+$/i.test(mTrim)||mTrim.startsWith('[')||mTrim.startsWith('{')||mLow.includes('large language model');
-      if(emptyOrPlaceholder||(!routed?.memory&&!fallbackMem&&msgTrim.endsWith('?'))){
-       answer.memory=fallbackMem;
-      }else if(mTrim&&fallbackMem&&mTrim.split(/\s+/).length<5&&!/[.!?]$/.test(mTrim)){
-       answer.memory=msgTrim;
+      if(chatter){
+       answer.memory='';
+      }else{
+       const mTrim=answer.memory.trim(),mLow=mTrim.toLowerCase();
+       const emptyOrPlaceholder=!mTrim||['[]','{}','none','null','n/a','empty','nothing','nothing to remember','no new personal fact'].includes(mLow)||/^no\s+(?:new\s+)?(?:personal\s+)?(?:fact|memory|info)/i.test(mTrim)||/^mem-[a-z0-9]+$/i.test(mTrim)||mTrim.startsWith('[')||mTrim.startsWith('{')||mLow.includes('large language model');
+       if(emptyOrPlaceholder||(!routedMem&&!fallbackMem&&msgTrim.endsWith('?'))){
+        answer.memory=fallbackMem;
+       }else if(mTrim&&fallbackMem&&mTrim.split(/\s+/).length<5&&!/[.!?]$/.test(mTrim)){
+        answer.memory=fallbackMem;
+       }
       }
      }
      const isTagGroundedInTurn=(rawTag:string,currentTurnText:string,ownerName?:string):boolean=>{
@@ -649,28 +707,30 @@ LAWS FOR THIS REPLY:
      }
      if(routed&&Array.isArray(answer.came_back)){
       const merged=new Map<string,{id:string;reason:string}>();
-      for(const item of routed.came_back)if(item?.id&&item?.reason)merged.set(item.id,item);
-      for(const item of answer.came_back){
-       if(!item?.id||!item?.reason||item.id==='')continue;
-       const cand=promptCandidates.find(m=>m.id===item.id);
-       if(!cand)continue;
-       const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
-        ||vestigeRanked.matchedById.has(cand.id)
-        ||subtextFloorIds.has(cand.id)
-        ||routed.came_back.some(p=>p.id===cand.id)
-        ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
-        ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
-       if(deterministicHit)merged.set(item.id,item);
-      }
-      if(!merged.size&&candidates.length&&typeof answer.reply==='string'){
-       const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before'].includes(w)));
-       const uTok=tok(message),rTok=tok(answer.reply);
-       for(const c of candidates){
-        const mTok=tok(c.content);
-        const sharedUser=[...mTok].filter(w=>uTok.has(w));
-        const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-        if((sharedUser.length>=1||vestigeRanked.matchedById.has(c.id))&&recalledReply.length>=1){
-         merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??'past moment'}: "${c.content.slice(0,120)}"`});
+      if(!chatter){
+       for(const item of routed.came_back)if(item?.id&&item?.reason)merged.set(item.id,item);
+       for(const item of answer.came_back){
+        if(!item?.id||!item?.reason||item.id==='')continue;
+        const cand=promptCandidates.find(m=>m.id===item.id);
+        if(!cand)continue;
+        const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
+         ||vestigeRanked.matchedById.has(cand.id)
+         ||subtextFloorIds.has(cand.id)
+         ||routed.came_back.some(p=>p.id===cand.id)
+         ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
+         ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
+        if(deterministicHit)merged.set(item.id,item);
+       }
+       if(!merged.size&&candidates.length&&typeof answer.reply==='string'){
+        const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before'].includes(w)));
+        const uTok=tok(message),rTok=tok(answer.reply);
+        for(const c of candidates){
+         const mTok=tok(c.content);
+         const sharedUser=[...mTok].filter(w=>uTok.has(w));
+         const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
+         if((sharedUser.length>=1||vestigeRanked.matchedById.has(c.id))&&recalledReply.length>=1){
+          merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??'past moment'}: "${c.content.slice(0,120)}"`});
+         }
         }
        }
       }

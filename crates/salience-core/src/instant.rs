@@ -1890,9 +1890,15 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
                 .contains(&w.as_str())
         });
     let is_greeting = is_greeting_or_meta(&query, trimmed).is_some();
+    let is_chatter = is_non_memory_chatter(&query, trimmed);
     let is_question = trimmed.ends_with('?');
 
-    let memory = if query.len() >= 3 && !is_question && !is_slang_fragment && !is_greeting {
+    let memory = if query.len() >= 3
+        && !is_question
+        && !is_slang_fragment
+        && !is_greeting
+        && !is_chatter
+    {
         request.message.clone()
     } else {
         String::new()
@@ -2095,7 +2101,7 @@ pub fn scrub_personal_identifiers(
 ) -> ScrubbedPayload {
     let mut scrubbed = text.to_string();
     let mut mappings = Vec::new();
-    let mut alias_idx = 0;
+    let mut alias_idx = 0usize;
 
     let mut names_to_scrub = Vec::new();
     if let Some(u) = user_name {
@@ -2112,15 +2118,34 @@ pub fn scrub_personal_identifiers(
     }
 
     names_to_scrub.sort_by(|a, b| b.len().cmp(&a.len()));
+    let existing_words: BTreeSet<String> = words(text).into_iter().collect();
+    let mut used_aliases: BTreeSet<String> = BTreeSet::new();
 
-    for real in names_to_scrub {
-        let alias = NATURAL_NAME_ALIASES[alias_idx % NATURAL_NAME_ALIASES.len()].to_string();
-        alias_idx += 1;
-        let replaced = replace_whole_word(&scrubbed, &real, &alias);
+    for real in &names_to_scrub {
+        let mut chosen_alias: Option<String> = None;
+        for _ in 0..NATURAL_NAME_ALIASES.len() {
+            let cand = NATURAL_NAME_ALIASES[alias_idx % NATURAL_NAME_ALIASES.len()];
+            alias_idx += 1;
+            let cand_low = cand.to_lowercase();
+            let collides_real = names_to_scrub.iter().any(|n| n.eq_ignore_ascii_case(cand));
+            let collides_text = existing_words.contains(&cand_low);
+            if !collides_real && !collides_text && !used_aliases.contains(&cand_low) {
+                used_aliases.insert(cand_low);
+                chosen_alias = Some(cand.to_string());
+                break;
+            }
+        }
+        let alias = chosen_alias.unwrap_or_else(|| {
+            let idx = used_aliases.len() + 1;
+            let fallback = format!("PersonAlias{idx}");
+            used_aliases.insert(fallback.to_lowercase());
+            fallback
+        });
+        let replaced = replace_whole_word(&scrubbed, real, &alias);
         if replaced != scrubbed {
             scrubbed = replaced;
             mappings.push(PrivacyCoatMapping {
-                real_term: real,
+                real_term: real.clone(),
                 alias,
             });
         }
@@ -2133,15 +2158,27 @@ pub fn scrub_personal_identifiers(
 }
 
 /// Restores natural aliases back to the original real terms in the model response.
+/// Uses a two-pass sentinel substitution so restoring one alias can never collide with another.
 pub fn restore_personal_identifiers(
     text: &str,
     mappings: &[PrivacyCoatMapping],
 ) -> String {
-    let mut restored = text.to_string();
-    for m in mappings {
-        restored = replace_whole_word(&restored, &m.alias, &m.real_term);
+    if mappings.is_empty() || text.is_empty() {
+        return text.to_string();
     }
-    restored
+    let mut staged = text.to_string();
+    for (idx, m) in mappings.iter().enumerate() {
+        let sentinel = format!("__STARA_ALIAS_{idx}__");
+        staged = replace_whole_word(&staged, &m.alias, &sentinel);
+    }
+    for (idx, m) in mappings.iter().enumerate() {
+        let sentinel_upper = format!("__STARA_ALIAS_{idx}__");
+        let sentinel_lower = sentinel_upper.to_lowercase();
+        staged = staged
+            .replace(&sentinel_upper, &m.real_term)
+            .replace(&sentinel_lower, &m.real_term);
+    }
+    staged
 }
 
 fn count_sentences(text: &str) -> usize {
@@ -2452,43 +2489,180 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
 // SAFETY TRIAGE & FALLBACK SYNCHRONOUS COMPOSER (FOR WASM QUOTE COMPATIBILITY)
 // =========================================================================
 
+fn strip_leading_greeting_tokens(query: &[String]) -> &[String] {
+    let mut idx = 0;
+    while idx < query.len() {
+        let w = query[idx].as_str();
+        if ["hello", "hi", "hey", "hiya", "howdy", "yo", "sup", "gm", "gn", "goodnight", "morning", "evening"].contains(&w) {
+            idx += 1;
+            continue;
+        }
+        if w == "good"
+            && query
+                .get(idx + 1)
+                .is_some_and(|n| ["morning", "afternoon", "evening", "night"].contains(&n.as_str()))
+        {
+            idx += 2;
+            continue;
+        }
+        if idx > 0
+            && ["stara", "there", "friend", "buddy", "man", "dude", "bro", "girl", "all", "everyone"].contains(&w)
+        {
+            idx += 1;
+            continue;
+        }
+        break;
+    }
+    &query[idx..]
+}
+
+fn strip_trailing_vocatives(tokens: &[String]) -> &[String] {
+    let mut end = tokens.len();
+    while end > 0 {
+        let w = tokens[end - 1].as_str();
+        if [
+            "stara", "friend", "buddy", "man", "dude", "bro", "girl", "please", "pls", "plz",
+            "thanks", "thx", "ty", "today", "tonight", "now", "rn", "yet", "again", "too", "tho",
+            "though", "lol", "lmao", "haha", "hehe",
+        ]
+        .contains(&w)
+        {
+            end -= 1;
+        } else {
+            break;
+        }
+    }
+    &tokens[..end]
+}
+
+fn is_non_memory_chatter(query: &[String], trimmed: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    let core_slice = strip_leading_greeting_tokens(query);
+    if core_slice.is_empty() {
+        return true;
+    }
+    let clean_slice = strip_trailing_vocatives(core_slice);
+    let check_slice = if clean_slice.is_empty() {
+        core_slice
+    } else {
+        clean_slice
+    };
+    let joined = check_slice.join(" ");
+
+    const EXACT_CHATTER: &[&str] = &[
+        "wake up", "waking up", "rise and shine", "knock knock", "ping", "pong", "boop", "poke",
+        "hello world", "mic check", "check check",
+        "you awake", "u awake", "are you awake", "are u awake", "still awake", "are you still awake",
+        "you up", "u up", "are you up", "are u up", "still up",
+        "you there", "u there", "are you there", "are u there", "still there", "anyone there", "anybody there",
+        "you around", "are you around", "you here", "are you here", "you alive", "are you alive",
+        "can you hear me", "does this work", "is this working", "you working", "are you working",
+        "test", "testing", "test test", "test test test", "test 123", "testing 123", "testing 1 2 3",
+        "testing one two", "testing one two three",
+        "checking in", "just checking in", "just checking in with you", "wanted to check in",
+        "just wanted to check in", "popping in", "just popping in", "dropping by", "just dropping by",
+        "stopping by", "just stopping by", "just saying hi", "just saying hello", "wanted to say hi",
+        "how are you", "how are you doing", "how's it going", "hows it going", "how have you been",
+        "how's your day", "hows your day", "what's up", "whats up", "wassup", "wyd", "what's new", "whats new",
+        "not much", "nothing much", "nm", "same old", "same old same old", "just chilling", "just chillin",
+        "i'm good", "im good", "doing good", "doing well", "doing pretty good", "pretty good",
+        "i'm fine", "im fine", "i'm okay", "im okay", "all good", "all good here", "not bad",
+        "good night", "goodnight", "nighty night", "sweet dreams", "bye", "goodbye", "bye bye",
+        "later", "see ya", "see you", "see you later", "see you soon", "see you tomorrow",
+        "talk later", "talk soon", "talk to you later", "ttyl", "peace", "peace out", "take care",
+        "gotta go", "gotta run", "going to bed", "going to sleep", "heading to bed",
+        "i'm going to bed", "im going to bed", "i'm going to sleep", "im going to sleep",
+        "brb", "be right back", "one sec", "one second", "hold on", "wait a sec", "wait a second",
+        "ok", "okay", "sure", "yes", "yeah", "yep", "yup", "no", "nope", "nah", "got it", "gotcha",
+        "sounds good", "sounds good to me", "looks good", "makes sense", "that makes sense",
+        "fair enough", "for sure", "totally", "definitely", "absolutely", "of course", "agreed",
+        "i agree", "yeah i agree", "true", "facts", "real", "same", "mood", "bet", "word",
+        "no worries", "no problem", "np", "my bad", "sorry", "nvm", "never mind", "nevermind",
+        "forget it", "thank you", "thank you so much", "thanks so much", "thanks a lot",
+        "appreciate it", "you're welcome", "youre welcome", "haha that's funny", "that's funny",
+        "thats funny", "that's cool", "thats cool", "oh nice", "oh cool", "nice", "cool", "awesome",
+        "tell me a joke", "say that again", "repeat that", "try again", "help me",
+        "nice to meet you", "good to meet you",
+    ];
+
+    if EXACT_CHATTER.contains(&joined.as_str()) {
+        return true;
+    }
+
+    // Pure test/ping repetition ("test testing 1 2 3")
+    if check_slice
+        .iter()
+        .all(|w| ["test", "testing", "1", "2", "3", "123", "one", "two", "three", "ping", "check"].contains(&w.as_str()))
+    {
+        return true;
+    }
+
+    let _ = trimmed;
+    false
+}
+
 fn is_greeting_or_meta(query: &[String], trimmed: &str) -> Option<&'static str> {
     if query.is_empty() {
         return Some("greeting");
     }
-    let lower = trimmed.to_lowercase();
-    let is_greeting_start = query.first().is_some_and(|w| {
-        ["hello", "hi", "hey", "hiya", "howdy", "yo", "sup"].contains(&w.as_str())
-    }) || lower.starts_with("good morning")
-        || lower.starts_with("good afternoon")
-        || lower.starts_with("good evening")
-        || lower.contains("nice to meet you")
-        || lower.contains("good to meet you")
-        || lower.contains("how are you")
-        || lower.contains("how's it going")
-        || lower.contains("what's up");
+    let core = strip_leading_greeting_tokens(query);
+    if core.is_empty() {
+        return Some("greeting");
+    }
+    let clean = strip_trailing_vocatives(core);
+    let effective = if clean.is_empty() { core } else { clean };
+    let joined = effective.join(" ");
 
-    if is_greeting_start && query.len() <= 12 {
+    if [
+        "nice to meet you",
+        "good to meet you",
+        "how are you",
+        "how are you doing",
+        "how's it going",
+        "hows it going",
+        "how have you been",
+        "what's up",
+        "whats up",
+        "wassup",
+        "wake up",
+        "you awake",
+        "u awake",
+        "are you awake",
+        "still awake",
+        "u up",
+        "you up",
+        "are you there",
+        "you there",
+        "still there",
+        "checking in",
+        "just checking in",
+        "just checking in with you",
+        "just saying hi",
+    ]
+    .contains(&joined.as_str())
+    {
         return Some("greeting");
     }
 
-    let joined = query.join(" ");
+    let full_joined = query.join(" ");
     let is_short = query.len() <= 8;
     if is_short
-        && (joined.starts_with("thank")
-            || joined.starts_with("thanks")
-            || joined.contains("thank you")
-            || joined == "ty"
-            || joined.starts_with("appreciate it"))
+        && (full_joined.starts_with("thank")
+            || full_joined.starts_with("thanks")
+            || full_joined.contains("thank you")
+            || full_joined == "ty"
+            || full_joined.starts_with("appreciate it"))
     {
         return Some("thanks");
     }
-    if joined.contains("who are you")
-        || joined.contains("what are you")
-        || joined.contains("how do you work")
-        || joined.contains("are you an llm")
-        || joined.contains("are you a model")
-        || (trimmed.ends_with('?') && joined.contains("stara") && query.len() <= 6)
+    if full_joined.contains("who are you")
+        || full_joined.contains("what are you")
+        || full_joined.contains("how do you work")
+        || full_joined.contains("are you an llm")
+        || full_joined.contains("are you a model")
+        || (trimmed.ends_with('?') && full_joined.contains("stara") && query.len() <= 6)
     {
         return Some("meta");
     }

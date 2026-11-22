@@ -27,8 +27,8 @@
  // Whether health details may be saved, chosen with the first thing to remember; null until chosen.
  let health=$state<boolean|null>(null);
  /** Starting confirms the person is 18 or older; kept in Rust, which checks it on every turn. */
- function adult(next:()=>void){
-  void owner.setPrefs({adult:true}).catch(()=>{});
+ async function adult(next:()=>void){
+  await owner.setPrefs({adult:true}).catch(()=>{});
   next();
  }
  let panel:HTMLElement|undefined=$state();
@@ -61,7 +61,7 @@
   working=true;error='';
   try{
   // Persist consent before Talk mounts or the optional first message runs.
-  if(health!==null)void owner.setPrefs({health}).catch(()=>{});
+  if(health!==null)await owner.setPrefs({health}).catch(()=>{});
   savePersona({user:name,onboarded:true});
   emit('goto',{tab:'talk'});
   const first=remember.trim();

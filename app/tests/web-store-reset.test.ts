@@ -16,7 +16,8 @@ it('backs up the complete store and chat UI before resetting, then restores both
  const before=await invoke('memory_export');
  const reset=await invoke<any>('store_reset',{request:{ui}});
  expect(reset.ui['vestige.chats.v2']).toBeNull();expect((await invoke<any>('memories_field')).total).toBe(0);
- expect((await invoke<any>('plan_status')).messagesUsed).toBe(0);expect(await invoke('prefs_get')).toMatchObject({adult:true,health:false});
+ // Free tier preserves messagesUsed across store reset so users cannot reset the 50-message Free cap.
+ expect((await invoke<any>('plan_status')).messagesUsed).toBe(1);expect(await invoke('prefs_get')).toMatchObject({adult:true,health:false});
  expect(await invoke('store_reset_status')).toEqual({available:true});
  const restored=await invoke<any>('store_restore',{request:{ui:{}}});
  expect(restored.ui).toEqual(ui);expect(await invoke('memory_export')).toEqual(before);expect((await invoke<any>('plan_status')).messagesUsed).toBe(1);

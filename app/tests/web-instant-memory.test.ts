@@ -1,6 +1,11 @@
 import {beforeEach,afterEach,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {IDBFactory} from 'fake-indexeddb';
+import {getTestKeyPair,mintTestLease} from './pro-test-keys';
+vi.mock('../src/lib/web/pro-lease',async importOriginal=>{
+ const actual=await importOriginal<typeof import('../src/lib/web/pro-lease')>();
+ return {...actual,verifyProLease:async(token:string|undefined|null,opts?:Parameters<typeof actual.verifyProLease>[1])=>{const {publicJwk}=await getTestKeyPair();return actual.verifyProLease(token,{...opts,publicJwk:opts?.publicJwk??publicJwk});}};
+});
 const voice=vi.hoisted(()=>({ready:false,generate:vi.fn(),cancel:vi.fn()}));
 vi.mock('../src/lib/web/qwen',()=>({qwenReady:()=>voice.ready,cancelQwen:voice.cancel,qwenGenerate:voice.generate}));
 let invoke:typeof import('../src/lib/web/owner').invoke;
@@ -108,8 +113,11 @@ it('enforces the 3 production invariants: Act 1 boundary interdiction, Act 6 dyn
 });
 it('runs 80+ accumulating turns in IndexedDB with zero came_back false positives and negative assertions',async()=>{
  vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
-  if(url==='/api/pro/config')return Response.json({available:true,organization:'org',benefit:'ben',api:'https://api.polar.sh',sandbox:false});
-  if(url.includes('/license-keys/validate'))return Response.json({status:'granted',organization_id:'org',benefit_id:'ben',display_key:'****-TEST',expires_at:null});
+  if(url==='/api/pro/config')return Response.json({available:true,activationAvailable:true,organization:'org',benefit:'ben',api:'https://api.polar.sh',sandbox:false});
+  if(url==='/api/pro/validate'){
+   const leaseToken=await mintTestLease({key:'SALIENCE-TEST-KEY',org:'org',ben:'ben'});
+   return Response.json({displayKey:'****-TEST',checkedAt:Date.now(),expiresAtMs:null,leaseToken});
+  }
   throw new Error('No network is allowed in the instant-turn test: ' + url);
  }));
  await invoke('pro_activate',{request:{key:'SALIENCE-TEST-KEY'}});
@@ -213,4 +221,4 @@ it('runs 80+ accumulating turns in IndexedDB with zero came_back false positives
 
  const total = (await invoke<any>('memories_field')).total;
  expect(total).toBeGreaterThanOrEqual(80);
-});
+}, 15_000);
