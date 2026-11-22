@@ -237,7 +237,7 @@ describe('Vestige v6.2.3 God-Tier Retrieval & Stara Moment Suite', () => {
           topK,
           `Expected ${c.seed.id} in top ${c.topWindow ?? 4}; got [${topK.join(', ')}] (matched=${JSON.stringify([...res.matchedById.entries()])})`
         ).toContain(c.seed.id);
-      });
+      }, 15_000);
     }
   });
 

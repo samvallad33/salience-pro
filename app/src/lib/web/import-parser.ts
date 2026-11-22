@@ -17,9 +17,10 @@ export class ImportJsonReader{
   if(raw==='{'||raw==='['){
    if(!this.expected())throw new Error('The archive contains invalid JSON.');
    const path=this.path();
-   if(raw==='['&&['','conversations','memory.memories'].includes(path.join('.'))){this.found=true;if(path.join('.')==='memory.memories')this.stara=true;}
+   const joined=path.join('.');
+   if(raw==='['&&['','conversations','memory.memories','memories','strata','records','events'].includes(joined)){this.found=true;if(joined==='memory.memories')this.stara=true;}
    if(!this.rootStarted)this.rootStarted=true;
-   const target=f?.kind==='array'&&(f.path.length===0||f.path.join('.')==='conversations'||f.path.join('.')==='memory.memories');
+   const target=f?.kind==='array'&&(f.path.length===0||['conversations','memory.memories','memories','strata','records','events'].includes(f.path.join('.')));
    if(raw==='{'&&target&&!this.capture){this.capture=[raw];this.captureBytes=1;this.captureDepth=1;this.target=f!.path.join('.');this.found=true;}
    else if(this.capture)this.captureDepth++;
    this.stack.push({kind:raw==='{'?'object':'array',path,state:raw==='{'?'key':'value',index:0,allowEnd:true});return;
@@ -67,9 +68,19 @@ export function importCandidates(value:unknown,kind:'conversation'|'memory'):Imp
   if(!text.length)return;if(key.length>4000)throw new Error('A source identifier exceeds this reader’s safety limit. The unchanged original remains in the vault.');const parts=chunks(text);
   let charOffset=0;parts.forEach((content,i)=>{out.push({content,source,title,createdAt:date(at),tags:[...new Set([...tags,`source:${source.toLowerCase().split(' ')[0]}`,'import:original-excerpt'])],kind:nodeKind,sourceKey:`${key}:${i}`,sourcePart:key,charOffset,removed:0,...(typeof at==='string'&&at.length<=200||typeof at==='number'?{sourceTimestamp:at}:{}),...(originalId&&originalId.length<=200?{originalId}:{} )});charOffset+=content.length;});
  };
- if(kind==='memory'){
-  if(v.supersededBy||v.importInvalidated||typeof v.content!=='string'||typeof v.id!=='string')return[];
-  append(v.content,`stara:${v.id}`,'Stara',String(v.source??'Stara memory copy').slice(0,200),v.importSource?v.importSource.createdAt:v.validFrom??v.createdAt,safeTags(v.tags),String(v.nodeType??'note').slice(0,40),v.id);return out;
+ if(kind==='memory'||(v.kind==='remember'&&v.memory&&typeof v.memory==='object')){
+  const m=v.kind==='remember'&&v.memory&&typeof v.memory==='object'?v.memory as Record<string,any>:v;
+  if(m.supersededBy||m.superseded||m.importInvalidated||typeof m.content!=='string')return[];
+  const mid=String(m.id??m.node_id??'');if(!mid)return[];
+  append(m.content,`stara:${mid}`,String(m.source??'Strata').slice(0,200),String(m.title??'Strata memory log').slice(0,200),m.importSource?m.importSource.createdAt:m.validFrom??m.createdAt??m.timestamp,safeTags(m.tags),String(m.nodeType??m.kind??'note').slice(0,40),mid);return out;
+ }
+ if(!v.mapping&&!Array.isArray(v.chat_messages)&&(typeof v.content==='string'||typeof v.text==='string')&&(typeof v.id==='string'||typeof v.node_id==='string'||Array.isArray(v.tags))){
+  if(v.supersededBy||v.superseded||v.importInvalidated)return[];
+  const body=typeof v.content==='string'?v.content:v.text as string;
+  const mid=String(v.id??v.node_id??'');
+  if(!body.trim())return[];
+  append(body,mid?`strata:${mid}`:`strata:row:${out.length}`,String(v.source??'Strata Log').slice(0,200),String(v.title??'Strata Log').slice(0,200),v.validFrom??v.createdAt??v.created_at??v.timestamp,safeTags(v.tags),String(v.nodeType??v.node_type??v.kind??'note').slice(0,40),mid||undefined);
+  return out;
  }
  if(v.mapping&&typeof v.mapping==='object'&&typeof(v.id??v.conversation_id)==='string'){
   const branch:{id:string;message:any}[]=[],seen=new Set<string>();let id=v.current_node;
@@ -77,6 +88,27 @@ export function importCandidates(value:unknown,kind:'conversation'|'memory'):Imp
   for(const item of branch){const parts=item.message.content?.parts;if(!Array.isArray(parts))continue;parts.forEach((part,index)=>{if(typeof part==='string')append(part,`chatgpt:${v.conversation_id??v.id}:${item.id}:part:${index}`,'ChatGPT',String(v.title??'Untitled conversation').slice(0,200),item.message.create_time??v.create_time);});}
  }else if(Array.isArray(v.chat_messages)&&typeof v.uuid==='string'){
   v.chat_messages.forEach((m:any,i:number)=>{if(m?.sender!=='human')return;const parts=typeof m.text==='string'&&m.text?[m.text]:Array.isArray(m.content)?m.content.filter((b:any)=>b.type==='text'&&typeof b.text==='string').map((b:any)=>b.text):[];parts.forEach((text:string,index:number)=>append(text,`claude:${v.uuid}:${m.uuid??i}:part:${index}`,'Claude',String(v.name??'Untitled conversation').slice(0,200),m.created_at??v.created_at));});
+ }
+ return out;
+}
+
+/** Parse one line from a newline-delimited Vestige/Stara Strata log (.jsonl / .strata / .ndjson). */
+export function parseStrataJsonlLine(line:string,lineIndex:number):ImportCandidate[]{
+ const trimmed=line.trim();
+ if(!trimmed||trimmed.startsWith('//')||trimmed.startsWith('#'))return[];
+ const parsed=JSON.parse(trimmed) as unknown;
+ if(!parsed||typeof parsed!=='object')return[];
+ const v=parsed as Record<string,any>;
+ const fallbackId=typeof v.id==='string'?v.id:typeof v.node_id==='string'?v.node_id:`line-${lineIndex}`;
+ const normalized=v.memory&&typeof v.memory==='object'?v:{...v,id:fallbackId};
+ return importCandidates(normalized,'memory');
+}
+export function extractStrataJsonl(text:string):ImportCandidate[]{
+ const out:ImportCandidate[]=[];
+ const lines=text.split(/\r?\n/);
+ for(let i=0;i<lines.length;i++){
+  if(!lines[i].trim())continue;
+  out.push(...parseStrataJsonlLine(lines[i],i));
  }
  return out;
 }

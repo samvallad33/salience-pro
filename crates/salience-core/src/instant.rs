@@ -696,6 +696,33 @@ pub fn extract_exact_handles(message: &str) -> Vec<String> {
         }
     }
 
+    // 5. Explicit self-identity introductions: "my name is Sam", "call me Sam"
+    for window in tokens.windows(4) {
+        if window[0].eq_ignore_ascii_case("my")
+            && window[1].eq_ignore_ascii_case("name")
+            && window[2].eq_ignore_ascii_case("is")
+        {
+            if let Some(candidate) = is_name_candidate(window[3]) {
+                for tag in ["identity:owner".to_string(), format!("person:{candidate}")] {
+                    if seen.insert(tag.clone()) {
+                        handles.push(tag);
+                    }
+                }
+            }
+        }
+    }
+    for window in tokens.windows(3) {
+        if window[0].eq_ignore_ascii_case("call") && window[1].eq_ignore_ascii_case("me") {
+            if let Some(candidate) = is_name_candidate(window[2]) {
+                for tag in ["identity:owner".to_string(), format!("person:{candidate}")] {
+                    if seen.insert(tag.clone()) {
+                        handles.push(tag);
+                    }
+                }
+            }
+        }
+    }
+
     handles
 }
 
@@ -1348,8 +1375,28 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
     }
 
     let is_health = health(&query);
+    if is_health {
+        for w in query.windows(2) {
+            if ["allergy", "allergies"].contains(&w[1].as_str())
+                && w[0].len() >= 3
+                && !CLOSED_CLASS_WORDS.contains(&w[0].as_str())
+                && !["severe", "mild", "food", "bad", "serious", "fatal"].contains(&w[0].as_str())
+            {
+                tags.insert(format!("allergy:{}", w[0]));
+            }
+        }
+        for w in query.windows(3) {
+            if w[0] == "allergic"
+                && w[1] == "to"
+                && w[2].len() >= 3
+                && !CLOSED_CLASS_WORDS.contains(&w[2].as_str())
+            {
+                tags.insert(format!("allergy:{}", w[2]));
+            }
+        }
+    }
 
-    // 2. Causal DAG Walk & Deterministic Retroactive Salience Backfill (8-hop window)
+    // 2. Causal DAG Walk & Deterministic Retroactive Salience Backfill (32-node retrieval window)
     let mut rsb_receipts: Vec<RsbBackfillReceipt> = Vec::new();
     let mut superseded_graveyard: Vec<String> = Vec::new();
     let mut superseded_ids: BTreeSet<String> = BTreeSet::new();
@@ -1376,8 +1423,8 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
     let current_stems = open_class_stems(trimmed);
     let is_outcome = is_outcome_resolution_utterance(&lower_trim, &query, time_arrow);
 
-    // Walk up to 8 hops backward across request.records
-    let dag_window: Vec<&Record> = request.records.iter().rev().take(8).collect();
+    // Walk up to 32 nodes across request.records so ranked imported logs & top-ranked candidates are never skipped.
+    let dag_window: Vec<&Record> = request.records.iter().rev().take(32).collect();
 
     // Trigger A: BeliefSupersession (curate — The Descent)
     if is_supersession {

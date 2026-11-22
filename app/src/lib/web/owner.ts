@@ -267,8 +267,18 @@ async function turn(message:string,history:ChatLine[],today:string,deep:boolean,
  const entitlement=s.license?await plan(s):{tier:'free' as const};
  const activeProToken=entitlement.tier==='pro'?(await read()).license?.leaseToken:undefined;
  if(entitlement.tier==='free'&&s.messages>=50)throw Object.assign(new Error('Your 50 Free messages are used. Your saved memories stay yours. Open Salience Pro to continue.'),{code:'free_limit_messages'});
+ const allActive=activeMemories(s);
+ if(!names.user?.trim()){
+  const ownerMem=allActive.find(m=>m.tags.includes('identity:owner'))??allActive.find(m=>/\b(?:my name is|call me)\s+[A-Z][a-z]{1,24}\b/.test(m.content));
+  if(ownerMem){
+   const tagPerson=ownerMem.tags.find(t=>t.startsWith('person:'))?.slice(7);
+   const textMatch=ownerMem.content.match(/\b(?:my name is|call me)\s+([A-Z][a-z]{1,24})\b/)?.[1];
+   const inferredUser=tagPerson||textMatch;
+   if(inferredUser)names={...names,user:inferredUser};
+  }
+ }
  if(isLocalModel()&&!isQuoteMode())return reflexVoiceTurn(s,message,history,today,remember,names,{tier:entitlement.tier==='pro'?'pro':'free'});
- const vestigeRanked=await rankMemoriesDetailedWithVestige(activeMemories(s),message,today);
+ const vestigeRanked=await rankMemoriesDetailedWithVestige(allActive,message,today);
  const ranked=vestigeRanked.records;
  const instant=isQuoteMode();
  const compact=isLocalModel()&&!instant&&['qwen3-06b','qwen25-05b'].includes(activeModelId());
@@ -338,35 +348,62 @@ TODAY: ${today}`:fullInstruction;
  );
  let promptCandidates=matchedCandidates;
  let subtextFloorIds=new Set<string>();
- if(!compact&&!isLocalModel()&&matchedCandidates.length===0&&candidates.length>0&&hasFirstPerson&&hasAffectiveSubtext){
-  const rankedSalience=[...candidates]
-   .filter(m=>!m.supersededBy)
-   .sort((a,b)=>{
-    const sa=(a.importance??1)*2+(Date.parse(a.createdAt||'0')||0)/1e13;
-    const sb=(b.importance??1)*2+(Date.parse(b.createdAt||'0')||0)/1e13;
-    return sb-sa;
-   })
-   .slice(0,2);
-  if(rankedSalience.length){
-   promptCandidates=rankedSalience;
-   subtextFloorIds=new Set(rankedSalience.map(m=>m.id));
+ const asksIdentityOrContinuity=/\b(?:who\s+am\s+i|do\s+you\s+(?:know|remember)\s+me|what\s+do\s+you\s+know(?:\s+about\s+me)?|what['’]?s\s+my\s+name|remember\s+me|what\s+should\s+i\s+focus(?:\s+on)?|where\s+did\s+we\s+leave\s+off|catch\s+me\s+up|what\s+do\s+you\s+remember)\b/i.test(msgLower);
+ const ownerIdentityMems=allActive.filter(m=>!m.supersededBy&&(m.tags.includes('identity:owner')||/\b(?:my name is|call me|i['’]?m building|i am building|i live in|founder)\b/i.test(m.content))).slice(0,2);
+ if(!compact&&!isLocalModel()){
+  if(matchedCandidates.length===0&&candidates.length>0&&hasFirstPerson&&hasAffectiveSubtext){
+   const rankedSalience=[...candidates]
+    .filter(m=>!m.supersededBy)
+    .sort((a,b)=>{
+     const sa=(a.importance??1)*2+(Date.parse(a.createdAt||'0')||0)/1e13;
+     const sb=(b.importance??1)*2+(Date.parse(b.createdAt||'0')||0)/1e13;
+     return sb-sa;
+    })
+    .slice(0,2);
+   if(rankedSalience.length){
+    promptCandidates=rankedSalience;
+    subtextFloorIds=new Set(rankedSalience.map(m=>m.id));
+   }
+  }else if(asksIdentityOrContinuity||(chatterTurn&&history.length===0&&ownerIdentityMems.length>0)){
+   const combined=[...promptCandidates];
+   for(const m of ownerIdentityMems)if(!combined.some(x=>x.id===m.id))combined.push(m);
+   if(asksIdentityOrContinuity&&combined.length<3){
+    const topSalience=[...allActive]
+     .filter(m=>!m.supersededBy&&!combined.some(x=>x.id===m.id))
+     .sort((a,b)=>(b.importance??1)-(a.importance??1))
+     .slice(0,3-combined.length);
+    combined.push(...topSalience);
+   }
+   promptCandidates=combined.slice(0,8);
+  }else if(ownerIdentityMems.length>0&&promptCandidates.length>0){
+   for(const m of ownerIdentityMems)if(!promptCandidates.some(x=>x.id===m.id)&&promptCandidates.length<8)promptCandidates=[...promptCandidates,m];
   }
  }
  const boundaryPattern=/\b(panic|anxiety|anxious|scared|afraid|fear|terrified|phobia|allergy|allergic|anaphylaxis|toxic|hate|hates|dislike|dislikes|despise|despises|surprise|surprises|suprise|suprises|crowd|crowds|singled out|flood|flooding|bleeding|eliquis|warfarin|blood thinner|nsaid|advil|ibuprofen|dog|puppy|grapes|chocolate)\b/i;
  const boundaryTagPattern=/^(?:avoid|fear|boundary|allergy|dislike|health|condition|medication):/;
+ const companionToken=(names.companion||'stara').trim().toLowerCase();
  if(routed&&!compact&&!isLocalModel()){
+  const mentionedOtherScopedEntity=(m:Memory)=>{
+   const scoped=m.tags.filter(t=>/^(?:person|pet|object):/.test(t)&&!t.startsWith('identity:'));
+   if(!scoped.length)return false;
+   return !scoped.some(t=>{
+    const label=t.slice(t.indexOf(':')+1).replace(/-/g,' ').trim().toLowerCase();
+    return label.length>=2&&msgLower.includes(label);
+   });
+  };
   const missingBoundary=promptCandidates.filter(m=>
    (vestigeRanked.standingRuleIds.includes(m.id)||m.tags.some(t=>boundaryTagPattern.test(t))||boundaryPattern.test(m.content))&&
+   !mentionedOtherScopedEntity(m)&&
    !routed!.came_back.some(p=>p.id===m.id)
   );
-  if(missingBoundary.length){
+  if(missingBoundary.length&&routed.came_back.length<2){
    const boosted=missingBoundary.map(m=>({id:m.id,reason:`Vestige v6.2.3 policy/boundary recall: "${m.content.slice(0,120)}"`}));
-   routed.came_back=[...boosted,...routed.came_back].slice(0,2);
+   routed.came_back=[...routed.came_back,...boosted].slice(0,2);
   }
   // Promote zero-overlap RSB cognitive bridges & Rust WASM lexicon bridge matches into routed.came_back!
-  const missingBridge=promptCandidates.filter(m=>{
+  const missingBridge=asksIdentityOrContinuity?[]:promptCandidates.filter(m=>{
    if(routed!.came_back.some(p=>p.id===m.id))return false;
-   const hits=vestigeRanked.matchedById.get(m.id)??[];
+   const hits=(vestigeRanked.matchedById.get(m.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
    if(hits.some(h=>h.startsWith('rsb:')))return true;
    return hits.length>0&&vestigeRanked.records.slice(0,2).some(r=>r.id===m.id);
   });
@@ -721,14 +758,15 @@ LAWS FOR THIS REPLY:
          ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
         if(deterministicHit)merged.set(item.id,item);
        }
-       if(!merged.size&&candidates.length&&typeof answer.reply==='string'){
-        const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before'].includes(w)));
+       if(!merged.size&&!asksIdentityOrContinuity&&candidates.length&&typeof answer.reply==='string'){
+        const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before','stara',companionToken,'know','remember','focus'].includes(w)));
         const uTok=tok(message),rTok=tok(answer.reply);
         for(const c of candidates){
          const mTok=tok(c.content);
          const sharedUser=[...mTok].filter(w=>uTok.has(w));
+         const nonCompanionHits=(vestigeRanked.matchedById.get(c.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
          const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-         if((sharedUser.length>=1||vestigeRanked.matchedById.has(c.id))&&recalledReply.length>=1){
+         if((sharedUser.length>=1||nonCompanionHits.length>=1)&&recalledReply.length>=1){
           merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??'past moment'}: "${c.content.slice(0,120)}"`});
          }
         }
@@ -809,7 +847,16 @@ async function commitImport(r:ImportCommit){
    if(existing){result.duplicates++;result.cursor=item.ordinal;continue;}
    const limit=entitlement.tier==='free'&&active>=25?'Free holds 25 active memories. Your remaining selections stay in the source archive.':imported>=1000?'This browser currently indexes up to 1,000 imported excerpts. The entire source archive stays available for paged search and download.':null;
    if(limit){result.limit=limit;result.cursor=item.ordinal-1;break;}
-   const tags=[...new Set([...item.tags,...r.tags])].slice(0,32),memoryId='mem-'+(await digest('import\n'+item.key)).slice(0,16);
+   let autoTags:string[]=[];
+   const hasSemanticTag=[...item.tags,...r.tags].some(t=>/^(?:person|place|food|object|project|identity|fear|allergy|avoid|boundary|health|grind):/.test(t));
+   if(!hasSemanticTag){
+    try{
+     const {quoteAnswer}=await import('./instant');
+     const analyzed=await quoteAnswer(item.content,[]);
+     if(Array.isArray(analyzed.tags))autoTags=analyzed.tags;
+    }catch{}
+   }
+   const tags=[...new Set([...item.tags,...r.tags,...autoTags])].filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)).slice(0,32),memoryId='mem-'+(await digest('import\n'+item.key)).slice(0,16);
    const record:Memory={id:memoryId,content:item.content,nodeType:['fact','event','preference','note','instruction'].includes(item.kind)?item.kind:'note',tags,createdAt:now,validFrom:item.createdAt,retentionStrength:1,retrievalStrength:1,importance:1,reviewCount:0,source:`${item.source} · imported`,importKey:item.key,importBatch:item.jobId,importSource:{title:item.title,source:item.source,createdAt:item.createdAt,...(item.originalId?{originalId:item.originalId}:{}),...(typeof item.sourcePart==='string'?{sourcePart:item.sourcePart}:{}),...(typeof item.charOffset==='number'?{charOffset:item.charOffset}:{}),...(typeof item.sourceTimestamp==='string'||typeof item.sourceTimestamp==='number'?{sourceTimestamp:item.sourceTimestamp}:{})}};
    state.memories.push(record);result.ids.push(memoryId);result.saved++;active++;imported++;result.cursor=item.ordinal;
   }

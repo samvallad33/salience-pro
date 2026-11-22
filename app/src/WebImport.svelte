@@ -92,11 +92,11 @@
 
 <section class="archive" aria-label="Import your history">
  <p class="eyebrow">✦ BRING YOUR HISTORY HOME</p><h2>Your history stays yours.</h2>
- <p>Keep the unchanged original in a local vault, then review a separate index of original excerpts. Supported: ChatGPT/Claude JSON or ZIP, Stara copies, Obsidian Markdown and Apple Notes HTML/text exports. No LLM rewrites or uploads during import.</p>
+ <p>Keep the unchanged original in a local vault, then review a separate index of original excerpts. Supported: ChatGPT/Claude JSON or ZIP, Stara copies, Strata logs (.json/.jsonl), Obsidian Markdown and Apple Notes HTML/text exports. No LLM rewrites or uploads during import.</p>
  <p class="hint">{offlineReady?'The local reader is ready. Imports can run offline while these app assets remain available.':'Preparing the local reader for offline use…'} Original files preserve all messages, branches and bytes. Chat index pages show human messages on the selected branch; note pages show literal source text/markup. Later, choosing hosted chat sends relevant active-memory excerpts to that provider.</p>
  {#if !job}
   <label class="consent"><input type="checkbox" bind:checked={consent}/> Keep a local copy of this archive, including any personal or health details it contains. When I add reviewed memories, allow health memories in Settings too.</label>
-  <label class="file">Choose an archive <input type="file" accept=".zip,.json,.md,.markdown,.mdown,.txt,.html,.htm,application/json,application/zip,text/plain,text/markdown,text/html" disabled={!consent||busy} onchange={pick}/></label>
+  <label class="file">Choose an archive <input type="file" accept=".zip,.json,.jsonl,.ndjson,.strata,.md,.markdown,.mdown,.txt,.html,.htm,application/json,application/zip,text/plain,text/markdown,text/html" disabled={!consent||busy} onchange={pick}/></label>
   {#if copying}<progress value={copying.loaded} max={copying.total} aria-label="Copying unchanged original"></progress><p>Copying and hashing the original locally · {Math.round(copying.loaded/Math.max(1,copying.total)*100)}%</p><button onclick={()=>copyController?.abort()}>Cancel local copy</button>{/if}
   <p class="hint">Up to 512 MB per source file, 16 MB per conversation and 250,000 original excerpts. The archive is stored separately from active memory. Browser storage can be cleared or run out; keep your downloaded source file.</p>
   {#if jobs.length}<h3>Your local archives</h3><ul class="jobs">{#each jobs as item(item.id)}<li><button onclick={()=>void open(item)}>{item.name}</button><span>{item.items.toLocaleString()} excerpts · {item.phase}</span></li>{/each}</ul>{/if}
