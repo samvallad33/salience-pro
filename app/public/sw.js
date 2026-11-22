@@ -1,4 +1,4 @@
-const CACHE='stara-shell-v12-strata';
+const CACHE='stara-shell-v13-zero-hardcode';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),

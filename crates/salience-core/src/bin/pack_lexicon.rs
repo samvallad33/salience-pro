@@ -9,11 +9,8 @@ use std::path::PathBuf;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let data_dir = PathBuf::from(
-        args.get(1).map(String::as_str).unwrap_or(
-            "C:/Users/Sam/.gemini/antigravity/worktrees/vestige/check_connection/crates/vestige-core/data",
-        ),
-    );
+    let default_data_dir = std::env::var("VESTIGE_DATA_DIR").unwrap_or_else(|_| "data".to_string());
+    let data_dir = PathBuf::from(args.get(1).map(String::as_str).unwrap_or(&default_data_dir));
     let out_path = PathBuf::from(
         args.get(2)
             .map(String::as_str)

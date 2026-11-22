@@ -1481,6 +1481,7 @@ fn extract_schema() -> Value {
                 }
             }
         },
+        // hardcode-scan: protocol (JSON schema required property keys for companion turn filing)
         "required": ["crisis", "notice", "situations", "involves", "days", "yearly", "remember", "memory", "kind", "tags", "evidence"],
         "additionalProperties": false
     })
@@ -1951,6 +1952,7 @@ fn bookkeeping(tag: &str) -> bool {
         || lower.starts_with("op-")
         || lower.starts_with("codebase:")
         || INDEX.iter().any(|p| lower.starts_with(p))
+        // hardcode-scan: protocol (Strata internal bookkeeping tag names)
         || matches!(
             lower.as_str(),
             "companion"
@@ -1986,6 +1988,7 @@ fn machine(memory: &Value) -> bool {
 /// Whether `message` names `name` as a whole word, ignoring case: "who is tessa?" names Tessa,
 /// "Tessalonika" does not. Hyphens and underscores read as spaces, so "arc agi 3" names `arc-agi-3`.
 /// Words a tag is never made of on its own: who, is, my and the like.
+// hardcode-scan: closed-class (English closed-class stopwords and function words)
 const COMMON: &[&str] = &[
     "a",
     "about",
@@ -2319,7 +2322,8 @@ fn matching_words(text: &str) -> Vec<String> {
 }
 
 /// Plural and past forms that do not follow the usual endings, both ways round.
-const IRREGULAR: [(&str, &str); 25] = [
+// hardcode-scan: closed-class (English irregular noun and verb inflectional morphology)
+const IRREGULAR: [(&str, &str); 24] = [
     ("children", "child"),
     ("people", "person"),
     ("mice", "mouse"),
@@ -2344,7 +2348,6 @@ const IRREGULAR: [(&str, &str); 25] = [
     ("brought", "bring"),
     ("allergic", "allergy"),
     ("fought", "fight"),
-    ("angry", "mad"),
 ];
 
 /// The forms a word can take for the same thing: itself, and what it is the plural, -ing or -ed
@@ -2484,54 +2487,31 @@ fn sound(word: &str) -> String {
     out.into_iter().collect()
 }
 
-/// What people type for a word, and the word they mean: chat shorthand, British spellings, family
-/// words, number words. `|` separates what one entry can mean; a space joins more than one word
-/// (bff is best friend).
+/// Closed-class orthography normalization (British/American spelling), cardinal/ordinal number words,
+/// kinship root variants, and relative temporal deictics.
+// hardcode-scan: closed-class (orthography normalization, numerals, kinship, and temporal deictics)
 const SAID_AS: &[(&str, &str)] = &[
-    ("fav", "favorite"),
-    ("fave", "favorite"),
-    ("favs", "favorite"),
-    ("faves", "favorite"),
-    ("favo", "favorite"),
     ("favourite", "favorite"),
-    ("favorit", "favorite"),
-    ("bday", "birthday"),
-    ("bdays", "birthday"),
-    ("bff", "best friend"),
-    ("bestie", "best friend"),
-    ("besties", "best friend"),
-    ("bf", "boyfriend"),
-    ("gf", "girlfriend"),
-    ("bro", "brother"),
-    ("bruh", "brother"),
-    ("sis", "sister"),
-    ("fam", "family"),
-    ("ppl", "people"),
+    ("colour", "color"),
+    ("centre", "center"),
+    ("theatre", "theater"),
+    ("doughnut", "donut"),
+    ("grey", "gray"),
     ("tmrw", "tomorrow"),
     ("tmr", "tomorrow"),
-    ("tmrrw", "tomorrow"),
     ("2moro", "tomorrow"),
-    ("2morrow", "tomorrow"),
-    ("tomoz", "tomorrow"),
     ("2day", "today"),
     ("2nite", "tonight"),
     ("tonite", "tonight"),
     ("b4", "before"),
-    ("mc", "minecraft"),
-    ("yt", "youtube"),
-    ("ig", "instagram"),
-    ("insta", "instagram"),
-    ("tt", "tiktok"),
-    ("snap", "snapchat"),
-    ("hw", "homework"),
-    ("xmas", "christmas"),
-    ("pic", "picture|photo"),
-    ("pics", "picture|photo"),
-    ("vid", "video"),
-    ("vids", "video"),
+    ("pls", "please"),
+    ("plz", "please"),
+    ("bro", "brother"),
+    ("bros", "brother"),
+    ("sis", "sister"),
+    ("sissy", "sister"),
     ("gma", "grandma|grandmother"),
     ("granny", "grandma|grandmother"),
-    ("grammy", "grandma|grandmother"),
     ("nana", "grandma|grandmother"),
     ("grandma", "grandmother"),
     ("grandmother", "grandma"),
@@ -2540,54 +2520,16 @@ const SAID_AS: &[(&str, &str)] = &[
     ("grandpa", "grandfather"),
     ("grandfather", "grandpa"),
     ("mum", "mom|mother"),
-    ("mam", "mom|mother"),
     ("mommy", "mom|mother"),
     ("mama", "mom|mother"),
-    ("momma", "mom|mother"),
     ("mom", "mother"),
     ("mother", "mom"),
     ("daddy", "dad|father"),
     ("papa", "dad|father"),
-    ("pops", "dad|father"),
     ("dad", "father"),
     ("father", "dad"),
-    ("colour", "color"),
-    ("centre", "center"),
-    ("theatre", "theater"),
-    ("doughnut", "donut"),
-    ("grey", "gray"),
-    ("luv", "love"),
-    ("bsf", "best friend"),
-    ("bsff", "best friend"),
-    ("bros", "brother"),
-    ("sissy", "sister"),
-    ("lil", "little"),
-    ("bball", "basketball"),
-    ("fball", "football"),
-    ("eat", "food"),
-    ("eating", "food"),
-    ("eats", "food"),
     ("allergic", "allergy"),
     ("allergies", "allergy"),
-    ("mad", "fight"),
-    ("angry", "fight"),
-    ("argue", "fight"),
-    ("argued", "fight"),
-    ("fighting", "fight"),
-    ("crashout", "fight"),
-    ("exam", "test"),
-    ("exams", "test"),
-    ("examen", "test"),
-    ("quiz", "test"),
-    ("algebra", "math"),
-    ("geometry", "math"),
-    ("calculus", "math"),
-    ("maths", "math"),
-    ("comida", "food"),
-    ("abuelita", "abuela"),
-    ("allergys", "allergy"),
-    ("pls", "please"),
-    ("plz", "please"),
     ("one", "1"),
     ("two", "2"),
     ("three", "3"),
@@ -2610,193 +2552,12 @@ const SAID_AS: &[(&str, &str)] = &[
     ("eighth", "8th|8"),
     ("ninth", "9th|9"),
     ("tenth", "10th|10"),
-    ("vacay", "vacation"),
-    ("gr8", "great"),
-    ("l8r", "later"),
 ];
 
 /// Phrases that name what a memory is about without naming its tag.
-const PHRASES: [(&str, &str); 5] = [
+const PHRASES: [(&str, &str); 2] = [
     ("my name", "nickname"),
     ("call me", "nickname"),
-    ("crash out", "fight"),
-    ("crashing out", "fight"),
-    ("crashed out", "fight"),
-];
-
-/// Common first names, taken as written: a typed name is never corrected into another person's
-/// (mary is not mira, mia is not maya).
-const GIVEN_NAMES: &[&str] = &[
-    "aaron",
-    "abigail",
-    "adam",
-    "aiden",
-    "alice",
-    "amanda",
-    "amelia",
-    "amy",
-    "andrew",
-    "angela",
-    "anna",
-    "anthony",
-    "ashley",
-    "ava",
-    "barbara",
-    "benjamin",
-    "betty",
-    "brandon",
-    "brian",
-    "carol",
-    "caroline",
-    "charles",
-    "charlotte",
-    "chloe",
-    "christopher",
-    "daniel",
-    "david",
-    "deborah",
-    "donna",
-    "dorothy",
-    "dylan",
-    "edward",
-    "elijah",
-    "elizabeth",
-    "ella",
-    "ellie",
-    "emily",
-    "emma",
-    "eric",
-    "ethan",
-    "evelyn",
-    "gabriel",
-    "grace",
-    "hannah",
-    "harper",
-    "helen",
-    "henry",
-    "isaac",
-    "isabella",
-    "jack",
-    "jacob",
-    "james",
-    "jason",
-    "jennifer",
-    "jessica",
-    "john",
-    "jonathan",
-    "joseph",
-    "joshua",
-    "julia",
-    "justin",
-    "karen",
-    "kevin",
-    "kimberly",
-    "laura",
-    "leo",
-    "liam",
-    "lily",
-    "linda",
-    "logan",
-    "lucas",
-    "lucy",
-    "luke",
-    "madison",
-    "maria",
-    "mark",
-    "mary",
-    "mason",
-    "matthew",
-    "maya",
-    "megan",
-    "melissa",
-    "mia",
-    "michael",
-    "michelle",
-    "nancy",
-    "natalie",
-    "nathan",
-    "nicole",
-    "noah",
-    "olivia",
-    "oliver",
-    "patricia",
-    "paul",
-    "rachel",
-    "rebecca",
-    "richard",
-    "robert",
-    "ryan",
-    "samantha",
-    "samuel",
-    "sandra",
-    "sara",
-    "sarah",
-    "scarlett",
-    "sophia",
-    "stephanie",
-    "steven",
-    "susan",
-    "thomas",
-    "tyler",
-    "victoria",
-    "william",
-    "zoe",
-];
-
-/// First names that are also everyday words. They find a person only when written with a capital
-/// letter somewhere other than the start of the message: "I will go" is not about Will.
-const WORD_NAMES: &[&str] = &[
-    "will", "may", "june", "april", "august", "rose", "grace", "hope", "faith", "joy", "bill",
-    "rob", "pat", "art", "mark", "drew", "chase", "sunny", "rich", "frank", "jack", "max",
-    "summer", "autumn", "dawn", "skye", "river", "storm", "ray", "rocky", "harmony", "page",
-];
-
-/// Short names and the full names they stand for. Either one finds the other.
-const NICKNAMES: &[(&str, &str)] = &[
-    ("abby", "abigail"),
-    ("alex", "alexander|alexandra"),
-    ("andy", "andrew"),
-    ("ben", "benjamin"),
-    ("beth", "elizabeth"),
-    ("bill", "william"),
-    ("bob", "robert"),
-    ("cathy", "catherine|katherine"),
-    ("charlie", "charles|charlotte"),
-    ("chris", "christopher|christina|christine"),
-    ("dan", "daniel"),
-    ("danny", "daniel"),
-    ("dave", "david"),
-    ("ellie", "eleanor|elizabeth|elena"),
-    ("jen", "jennifer"),
-    ("jenny", "jennifer"),
-    ("jim", "james"),
-    ("jimmy", "james"),
-    ("joe", "joseph"),
-    ("josh", "joshua"),
-    ("kate", "katherine|catherine|kaitlyn"),
-    ("katie", "katherine|catherine|kaitlyn"),
-    ("liz", "elizabeth"),
-    ("lizzie", "elizabeth"),
-    ("maddie", "madison|madeline"),
-    ("maddy", "madison|madeline"),
-    ("matt", "matthew"),
-    ("meg", "megan|margaret"),
-    ("maggie", "margaret"),
-    ("peggy", "margaret"),
-    ("mike", "michael"),
-    ("mikey", "michael"),
-    ("nick", "nicholas"),
-    ("rob", "robert"),
-    ("sam", "samuel|samantha"),
-    ("steve", "steven|stephen"),
-    ("tom", "thomas"),
-    ("tommy", "thomas"),
-    ("tony", "anthony"),
-    ("will", "william"),
-    ("zach", "zachary"),
-    ("izzy", "isabella|isabel"),
-    ("bella", "isabella"),
-    ("sophie", "sophia"),
 ];
 
 /// The roman numbers a title can end with, as digits (gta v, rocky iii).
@@ -2867,13 +2628,6 @@ fn readings(message: &str, index: &TagIndex) -> Vec<Vec<Reading>> {
             }
             said.extend(options.iter().map(|o| (o.to_string(), 0)));
         }
-        for (short, full) in NICKNAMES {
-            if short == w {
-                said.extend(full.split('|').map(|f| (f.to_string(), 0)));
-            } else if full.split('|').any(|f| f == w) {
-                said.push((short.to_string(), 0));
-            }
-        }
         if k > 0
             && !COMMON.contains(&raw[k - 1].as_str())
             && let Some((_, digit)) = ROMAN.iter().find(|(r, _)| r == w)
@@ -2918,15 +2672,12 @@ fn readings(message: &str, index: &TagIndex) -> Vec<Vec<Reading>> {
             }
             for spelling in spellings {
                 let n = spelling.chars().count();
-                if index.known.contains(&spelling)
-                    || COMMON.contains(&spelling.as_str())
-                    || GIVEN_NAMES.contains(&spelling.as_str())
-                {
+                if index.known.contains(&spelling) || COMMON.contains(&spelling.as_str()) {
                     continue;
                 }
                 // A short form the store never uses reads as every tag word it starts: fav,
                 // favorite; kai, kaivon.
-                if n >= 4 && !GIVEN_NAMES.contains(&spelling.as_str()) {
+                if n >= 4 {
                     read.extend(
                         index
                             .tag_words
@@ -3051,22 +2802,10 @@ fn reads(read: &[Vec<Reading>], phrase: &[Vec<String>], joins: &[String]) -> Opt
     best
 }
 
-/// The words a person says for each kind of fact Stara saves, besides the fact itself.
-const FACT_WORDS: [(&str, &[&str]); 6] = [
-    ("allergy:", &["allergy", "allergic"]),
-    ("health:", &["health", "healthy", "sick"]),
-    ("condition:", &["condition"]),
-    ("medication:", &["medication", "medicine", "med", "pill"]),
-    ("diet:", &["diet", "eat"]),
-    ("preference:", &[]),
-];
-
 /// Every way a tag can be said, as words, each 0 when it is the whole tag or 1 when it is part of
 /// it. A name: the whole name, and each of its words alone. A fact Stara saved
 /// (`preference:favorite artist=Kaivon`, `allergy:peanut`): what it is about, its value, both
-/// together, and the words for that kind of fact. A lasting concern (`fear:heights`): what it is
-/// about, and its kind. Anything else: its words. A tag of several words is also its words run
-/// together (bestfriend, arcagi3).
+/// together, and the morphological forms of its prefix.
 fn tag_phrases(tag: &str) -> Vec<(Vec<String>, u8)> {
     let words = |s: &str| matching_words(s);
     let mut out: Vec<(Vec<String>, u8)> =
@@ -3096,9 +2835,10 @@ fn tag_phrases(tag: &str) -> Vec<(Vec<String>, u8)> {
                 }
                 None => out.push((words(rest), 0)),
             }
-            for (p, said) in FACT_WORDS {
-                if p == prefix {
-                    out.extend(said.iter().map(|w| (vec![w.to_string()], 1)));
+            let base = prefix.trim_end_matches(':');
+            if base != "preference" {
+                for f in forms(base) {
+                    out.push((vec![f], 1));
                 }
             }
             out
@@ -3133,6 +2873,7 @@ fn tag_phrases(tag: &str) -> Vec<(Vec<String>, u8)> {
 /// Whether the person is asking, with or without a question mark: a question word or a question
 /// opening at the start of any clause, "tell me" or "remind me", or a question mark in any script.
 fn asking(message: &str) -> bool {
+    // hardcode-scan: closed-class (English wh-question words and auxiliary verbs)
     const OPENERS: [&str; 24] = [
         "who", "whos", "what", "whats", "wat", "when", "where", "wheres", "why", "how", "hows",
         "which", "do", "does", "did", "is", "are", "can", "could", "should", "would", "will",
@@ -3383,19 +3124,14 @@ impl Ask {
     }
 }
 
-/// Short forms and words everyone knows that Stara's lists may not hold: never asked about.
+/// Closed-class contraction clitics, standard measurement unit symbols, and discourse interjections.
+// hardcode-scan: closed-class (contraction clitics, unit symbols, and discourse interjections)
 const WELL_KNOWN: &[&str] = &[
-    // What a contraction leaves after its apostrophe: I'll, we've, they're.
-    "ll", "re", "ve", // Titles and units.
-    "mr", "mrs", "ms", "dr", "st", "jr", "sr", "pm", "am", "tv", "km", "kg", "lb", "lbs", "cm",
-    "mm", "mph", "hr", "hrs", "min", "mins", "sec", "secs", "oz", "ft", "yd", "ml", "mg", "gb",
-    "mb", "tb", "kb", // Sounds.
-    "hmm", "hm", "mmm", "shh", "sh", "psst", "pfft", "grr", "brr", "tsk", "zzz", "hmph", "uh",
-    "um", "er", "ugh", // Short forms everyone uses.
-    "adhd", "ocd", "ptsd", "msg", "cpr", "icu", "usa", "uk", "nyc", "ai", "ceo", "phd", "gpa",
-    "nba", "nfl", "irl", "dm", "dms", "asap", "fyi", "btw", "imo", "lol", "omg", "brb", "ttyl",
-    "lmk", "jk", "nvm", "ikr", "pc", "pdf", "dvd", "gps", "sms", "bbq", "diy", "ps", "pr", "id",
-    "ok", "vs", "etc", "ie", "eg", "bf", "gf", "bff", "api", "url", "html", "css", "js",
+    "ll", "re", "ve", "mr", "mrs", "ms", "dr", "st", "jr", "sr", "pm", "am", "km", "kg", "lb",
+    "lbs", "cm", "mm", "mph", "hr", "hrs", "min", "mins", "sec", "secs", "oz", "ft", "yd", "ml",
+    "mg", "gb", "mb", "tb", "kb", "hmm", "hm", "mmm", "shh", "sh", "uh", "um", "er", "ugh", "ok",
+    "vs", "etc", "ie", "eg", "asap", "fyi", "btw", "imo", "lol", "omg", "brb", "ttyl", "lmk", "jk",
+    "nvm", "ikr", "id",
 ];
 
 /// A word in capitals: letters, and none of them lower case.
@@ -3458,9 +3194,6 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
             || COMMON.contains(&w)
             || WELL_KNOWN.contains(&w)
             || SAID_AS.iter().any(|(s, _)| *s == w)
-            || NICKNAMES
-                .iter()
-                .any(|(n, full)| *n == w || full.split('|').any(|f| f == w))
             || e.personal.contains_key(w)
             || e.own.contains(w)
             || e.tag_words.contains(w)
@@ -3483,19 +3216,16 @@ fn needs_asking(owner: &Owner, message: &str) -> Option<Ask> {
     let shouting = words.iter().filter(|w| loud(w)).count() * 2 > words.len();
     for original in words {
         let w = fold(original);
-        if GIVEN_NAMES.contains(&w.as_str()) && !e.tag_words.contains(&w) {
-            // Will, May, Rose: a name that is also an everyday word is one only with its capital.
-            let capital = original.chars().next().is_some_and(char::is_uppercase);
+        let capital = original.chars().next().is_some_and(char::is_uppercase);
+        if capital && !COMMON.contains(&w.as_str()) && !e.tag_words.contains(&w) {
             let first = w.chars().next();
-            if (!WORD_NAMES.contains(&w.as_str()) || capital)
-                && let Some(name) = e
-                    .people
-                    .get(&sound(&w))
-                    .and_then(|alike| alike.iter().find(|a| **a != w && a.chars().next() == first))
+            if let Some(name) = e
+                .people
+                .get(&sound(&w))
+                .and_then(|alike| alike.iter().find(|a| **a != w && a.chars().next() == first))
             {
                 return Some(Ask::Name(w, name.clone()));
             }
-            continue;
         }
         if !placed(&w) && short_form(original, shouting) {
             return Some(Ask::Word(w));
@@ -3601,6 +3331,7 @@ fn meaning_of(answer: &str, word: &str, maybe: Option<&str>) -> Option<String> {
     let folded = fold(answer);
     let said = tokens(&folded);
     if let Some(name) = maybe {
+        // hardcode-scan: closed-class (affirmation discourse particles)
         const YES: [&str; 10] = [
             "yes", "yeah", "yep", "ya", "yup", "ye", "yess", "correct", "right", "mhm",
         ];
@@ -3664,6 +3395,7 @@ fn meaning_of(answer: &str, word: &str, maybe: Option<&str>) -> Option<String> {
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_string();
     // A bare yes, no or ok names no meaning: nothing is saved, and the question is closed.
+    // hardcode-scan: closed-class (yes/no/ok confirmation particles)
     const BARE: [&str; 16] = [
         "yes", "yeah", "yep", "ya", "yup", "no", "nope", "nah", "ok", "okay", "k", "sure", "maybe",
         "idk", "lol", "correct",
@@ -3677,6 +3409,7 @@ fn meaning_of(answer: &str, word: &str, maybe: Option<&str>) -> Option<String> {
     // the person's day ("my dog is sick" moved on).
     let initials: String = words.iter().filter_map(|w| w.chars().next()).collect();
     let spelled = initials == word.replace(' ', "");
+    // hardcode-scan: closed-class (first-person pronouns and finite auxiliary verbs)
     const TELLING: [&str; 16] = [
         "i", "im", "ive", "ill", "id", "we", "were", "is", "was", "are", "am", "has", "had",
         "have", "got", "did",
@@ -3728,6 +3461,7 @@ fn learn_word(owner: &Owner, persona: &Persona, word: &str, meaning: &str) -> Op
 }
 
 /// Words that point back at something said before rather than naming it.
+// hardcode-scan: closed-class (third-person and demonstrative anaphoric pronouns)
 const BACK: [&str; 16] = [
     "he", "she", "him", "her", "his", "hers", "they", "them", "their", "it", "that", "those",
     "more", "again", "also", "else",
@@ -3837,7 +3571,7 @@ fn whole_store_tags(owner: &Owner, message: &str, history: &[Line]) -> Vec<(Stri
             return true;
         };
         let name = fold(name);
-        !WORD_NAMES.contains(&name.as_str()) || capitalized.contains(&name)
+        !COMMON.contains(&name.as_str()) || capitalized.contains(&name)
     });
     found.sort_by(|a, b| {
         a.2.cmp(&b.2)

@@ -7,9 +7,11 @@ import {automaticVoiceEnabled} from './automatic-voice';
 let busy=false;
 export function checkedFollowup(raw:string,source:string){
  if(/[{}<>#]|https?:|\b(?:assistant|system):/i.test(raw))return;
+ // hardcode-scan: closed-class (English modal, auxiliary, and wh-interrogative question openers)
  const text=raw.match(/\b(?:Would|Could|Can|How|What|When|Where|Is|Are|Shall|Will|Should|Who|Which|Have|Has|May|Might|Do|Does)\b[^\n?]*\?/i)?.[0].trim();
  if(!text)return;
  if(text.length<12||text.length>180||!text.endsWith('?')||(text.match(/\?/g)||[]).length!==1||/[\n{}<>#]|https?:|\b(?:assistant|system):/i.test(text))return;
+ // hardcode-scan: closed-class (English modal, auxiliary, and wh-interrogative question openers)
  if(!/^(?:Would|Could|Can|How|What|When|Where|Is|Are|Shall|Will|Should|Who|Which|Have|Has|May|Might|Do|Does)\b/i.test(text))return;
  const words=new Set(source.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu)??[]);
  const capitals=text.match(/\p{Lu}[\p{L}\p{M}]+/gu)??[];

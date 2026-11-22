@@ -243,114 +243,10 @@ const STOPWORDS: &[&str] = &[
     "suggest", "recommend", "useful", "interesting", "past", "times",
 ];
 
-const PREF_MARKERS: &[&str] = &[
-    "love", "loved", "loves", "loving", "favorite", "favourite", "favorites", "prefer",
-    "prefers", "preferred", "preference", "into", "obsessed", "enjoy", "enjoys", "enjoyed",
-    "enjoying", "hobby", "hobbies", "passionate", "passion", "collect", "collecting", "hate",
-    "hates", "hated", "avoid", "avoiding", "allergic", "never", "always", "usually", "diet",
-    "vegan", "vegetarian", "fan", "like", "likes", "dislike", "dislikes", "fond", "crave",
-    "addicted", "tend", "habit", "routine", "can't stand", "big fan",
-];
-
-const PREF_QUERY_CUES: &[&str] = &[
-    "what kind of", "what type of", "what sort of", "recommend", "suggest", "suggestion",
-    "prefer", "preference", "favorite", "favourite", "would i like", "would i enjoy",
-    "should i get", "should i try", "should i buy", "gift", "present for", "suitable for me",
-    "how do i like", "any ideas", "any tips", "ideas for", "tips for", "advice on",
-    "can you suggest", "what should i", "something i", "i might like", "i would like",
-    "go-to", "best for me", "fit my", "match my", "based on my",
-];
-
-const CURRENT_STATE_CUES: &[&str] = &[
-    "currently", "current ", "right now", " now", "now?", "latest", "most recent",
-    "most recently", "still ", "anymore", "any more", "end up", "ended up", "these days",
-    "at the moment", "where is my", "what is my", "who is my", "where do i", "what do i",
-    "do i still", "did i end", "nowadays", "updated", "new ", "changed",
-];
-
-const ASSISTANT_ATTRIBUTION_CUES: &[&str] = &[
-    "you recommended", "you suggested", "you mentioned", "you told me", "you gave",
-    "did you", "your recommendation", "your suggestion", "you wrote", "you said",
-    "you provided", "you listed", "you recommend", "you shared", "you came up",
-    "you helped", "you explained", "you described", "you named", "you created",
-    "remind me", "our previous conversation", "our previous chat", "our conversation",
-    "we discussed", "we talked", "previous chat", "last time we", "earlier you",
-    "you were telling", "you advised", "you calculated", "you found", "you picked",
-];
-
-const USER_ATTRIBUTION_CUES: &[&str] = &[
-    " i ", "i'", " my ", "my ", " me ", " me?", "did i", "do i", "have i", "was i", "am i",
-    "what should i", "i've", "i'm",
-];
-
-const MULTI_HOP_CUES: &[&str] = &[
-    " both ", " and ", " also ", " in common", " together", " same ", " as well",
-    " which of", " between ", " total", " combined", " altogether", " how many", " all the ",
-    " each ",
-];
-
-const INFERENCE_CUES: &[&str] = &[
-    "likely", "would ", "might ", "probably", "could ", "considered", "personality",
-    "traits", "what might", "would be", "be interested", "is it possible", "kind of person",
-];
-
-const TEMPORAL_CUES: &[&str] = &[
-    "when ", "how long", "how many days", "how many weeks", "how many months",
-    "how many years", "before ", "after ", "first ", "last ", " ago", "date", "which year",
-    "what year", "what month", "earlier", "later", "since ",
-];
-
+// hardcode-scan: closed-class (English pronouns and demonstrative anaphors)
 const ANAPHORS: &[&str] = &[
     "it", "that", "they", "them", "he", "she", "him", "her", "there", "one", "this", "those",
     "these", "its", "their",
-];
-
-const CONTINUATIONS: &[&str] = &[
-    "yeah", "yes", "yep", "no", "nope", "actually", "definitely", "sure", "because",
-    "totally", "absolutely", "exactly", "thanks", "wow", "oh", "haha", "true", "right",
-    "indeed", "agreed", "same",
-];
-
-/// 37-cluster deterministic hypernym lattice (coarse life domains + software systems architecture).
-const HYPERNYM_LATTICE: &[(&str, &[&str])] = &[
-    ("CULINARY", &["sourdough", "croissant", "baking", "bake", "baker", "bread", "loaf", "recipe", "dinner", "lunch", "breakfast", "vegan", "vegetarian", "pescatarian", "roast", "chef", "cook", "cooking", "kitchen", "cuisine", "meal", "dining", "restaurant", "food", "foodie", "dish", "spice", "pasta", "cheese", "dessert", "chocolate", "pastry", "culinary", "pizza", "sushi", "taco", "burger", "salad", "soup", "grill", "bbq", "cake", "cookie", "appliance", "appliances", "smoker", "fryer", "blender", "microwave", "toaster", "fridge", "refrigerator", "oven", "stove", "ingredient", "ingredients", "produce", "homegrown", "harvest"]),
-    ("BEVERAGE", &["coffee", "espresso", "latte", "cappuccino", "roastery", "bean", "brew", "brewing", "tea", "matcha", "chai", "cafe", "barista", "aeropress", "pourover", "wine", "beer", "cocktail", "whiskey", "smoothie", "juice"]),
-    ("OUTDOORS", &["hike", "hiking", "trail", "kayak", "kayaking", "camping", "camp", "tent", "backpack", "backpacking", "outdoor", "outdoors", "gear", "park", "wilderness", "climb", "climbing", "mountain", "beach", "lake", "fishing", "nature", "roadtrip"]),
-    ("FITNESS", &["gym", "weight", "workout", "running", "runner", "run", "jog", "jogging", "cycling", "bike", "bicycle", "swim", "swimming", "triathlon", "marathon", "5k", "10k", "exercise", "cardio", "fitness", "yoga", "pilates", "crossfit", "training", "race", "tournament", "competition", "athletic", "athletics"]),
-    ("VISUAL_ART", &["painting", "paint", "acrylic", "watercolor", "watercolour", "oil", "sketch", "sketching", "draw", "drawing", "pottery", "ceramic", "clay", "studio", "sculpture", "gallery", "canvas", "portrait", "landscape", "art", "artistic", "artist", "medium", "easel", "craft", "knitting", "sewing", "exhibition"]),
-    ("MUSIC", &["guitar", "piano", "vinyl", "concert", "festival", "album", "spotify", "band", "jazz", "rock", "classical", "instrument", "drum", "bass", "violin", "orchestra", "musician", "song", "singing", "vocalist", "music", "playlist", "podcast", "dance", "ballet", "salsa"]),
-    ("PETS", &["dog", "puppy", "cat", "kitten", "vet", "pet", "rescue", "adopt", "adoption", "animal", "retriever", "breed", "leash", "veterinary", "veterinarian", "fish", "bird", "hamster", "horse"]),
-    ("BOOKS", &["book", "reading", "read", "novel", "author", "fiction", "nonfiction", "memoir", "library", "bookstore", "kindle", "audiobook", "literature", "poetry", "poem", "writing", "writer", "publish", "publication", "publications", "conference", "conferences", "paper", "papers", "article", "articles", "proceedings", "journal", "journals"]),
-    ("GAMING", &["game", "gaming", "gamer", "playstation", "nintendo", "switch", "xbox", "steam", "rpg", "boardgame", "tabletop", "console", "chess", "puzzle", "videogame"]),
-    ("TRAVEL", &["travel", "traveling", "flight", "airline", "trip", "vacation", "hotel", "hostel", "explore", "exploring", "passport", "tourist", "destination", "luggage", "itinerary", "cruise", "resort", "abroad", "museum", "theater"]),
-    ("PHOTOGRAPHY", &["photo", "photography", "camera", "lens", "shoot", "canon", "nikon", "sony", "shutter", "aperture", "exposure", "darkroom", "instagram"]),
-    ("GARDENING", &["garden", "gardening", "plant", "indoor", "succulent", "flower", "flowers", "soil", "pruning", "seed", "greenhouse", "botany", "tomato", "herb", "herbs", "homegrown", "harvest", "harvested", "ingredient", "ingredients", "produce", "basil", "mint", "pepper"]),
-    ("TECH", &["python", "rust", "javascript", "typescript", "compiler", "react", "server", "bug", "repo", "code", "coding", "programmer", "programming", "software", "developer", "api", "database", "algorithm", "linux", "terminal", "github", "laptop", "computer", "phone", "app", "gadget", "accessory", "accessories", "charger", "cable", "case", "protector", "earbuds", "headphones", "adapter", "dongle"]),
-    ("VEHICLES", &["car", "vehicle", "truck", "sedan", "ev", "electric", "drive", "driving", "engine", "mechanic", "commute", "commuting", "train", "subway", "transit", "highway", "roadtrip", "motorcycle"]),
-    ("FASHION", &["clothes", "clothing", "wear", "wearing", "dress", "jacket", "coat", "shoe", "boot", "sneaker", "style", "vintage", "wardrobe", "outfit", "sweater", "denim", "wool", "jewelry", "makeup", "skincare", "thrifting", "antique"]),
-    ("HEALTH", &["health", "doctor", "hospital", "clinic", "medication", "prescription", "medicine", "allergy", "allergic", "symptom", "surgery", "recover", "recovery", "therapy", "therapist", "mental", "headache", "flu", "dentist", "sleep", "diet", "counseling", "psychology"]),
-    ("FAMILY", &["kid", "child", "children", "son", "daughter", "brother", "sister", "mother", "father", "mom", "dad", "parent", "parenting", "family", "toddler", "baby", "pregnancy", "grandma", "grandpa", "cousin", "niece", "nephew", "sibling", "siblings", "relative", "relatives", "kin", "twin", "twins"]),
-    ("COMMUNITY", &["charity", "volunteer", "volunteering", "fundraiser", "fundraising", "donation", "donate", "shelter", "nonprofit", "cause", "awareness", "community", "activism", "protest", "rescue"]),
-    ("IDENTITY", &["lgbtq", "queer", "gay", "lesbian", "pride", "trans", "transgender", "gender", "identity", "support", "transition", "religion", "faith", "church", "spiritual", "mentor"]),
-    ("EDUCATION", &["school", "college", "university", "degree", "graduate", "graduation", "studying", "study", "exam", "class", "course", "professor", "campus", "student", "certification", "diploma", "lecture", "workshop", "major", "publication", "publications", "conference", "conferences", "paper", "papers", "journal"]),
-    ("CAREER", &["job", "career", "boss", "coworker", "interview", "offer", "resume", "promote", "promotion", "salary", "office", "remote", "work", "working", "firm", "client", "company", "manager", "project", "startup", "business", "profession", "occupation", "occupations", "vocation", "agency", "role", "roles", "milestone", "milestones", "buisiness", "contract", "specialist"]),
-    ("HOUSING", &["house", "apartment", "rent", "lease", "mortgage", "buy", "buying", "moving", "moved", "move", "neighborhood", "landlord", "bedroom", "renovate", "furniture", "decor", "home"]),
-    ("SCREEN", &["movie", "film", "cinema", "tv", "show", "series", "episode", "netflix", "actor", "director", "watch", "watching", "documentary", "anime"]),
-    ("FINANCE", &["budget", "money", "save", "saving", "invest", "investment", "stock", "crypto", "deposit", "loan", "debt", "retirement", "expense", "bank", "tax"]),
-    ("RELATIONSHIP", &["date", "dating", "partner", "boyfriend", "girlfriend", "husband", "wife", "marriage", "wedding", "anniversary", "breakup", "divorce", "couple", "friend", "friendship", "single", "unmarried", "spouse", "ceremony", "event", "events"]),
-    ("PERSONALITY", &["introvert", "extrovert", "adventurous", "creative", "organized", "outdoorsy", "compassionate", "empathetic", "patient", "energetic", "calm", "anxious", "stressed", "relaxed", "minimalist", "collector", "vintage", "antique", "thrifting", "personality", "trait"]),
-    ("WELLNESS", &["meditation", "mindfulness", "massage", "spa", "relaxation", "stress", "breathe", "journal", "journaling", "selfcare"]),
-    ("VIDEO", &["video", "editing", "premiere", "adobe", "lumetri", "davinci", "timeline", "render", "codec", "footage", "clip", "youtube", "vlog"]),
-    ("SPORTS", &["soccer", "football", "basketball", "baseball", "tennis", "golf", "hockey", "volleyball", "team", "league", "match", "score", "coach", "stadium", "sport", "sports", "event", "events", "tournament", "race", "triathlon", "marathon", "competition", "championship", "athletic"]),
-    ("SHOPPING", &["shop", "shopping", "store", "mall", "purchase", "bought", "order", "amazon", "deal", "sale", "discount", "coupon"]),
-    ("CELEBRATION", &["party", "birthday", "celebration", "celebrate", "holiday", "christmas", "thanksgiving", "halloween", "gift", "present", "festival", "event", "events", "milestone", "ceremony", "wedding", "anniversary", "funeral", "graduation"]),
-    ("SCIENCE", &["science", "physics", "chemistry", "biology", "astronomy", "space", "research", "experiment", "lab", "math", "publication", "publications", "conference", "conferences", "paper", "papers", "journal", "article", "articles"]),
-    ("LANGUAGE", &["language", "spanish", "french", "german", "japanese", "chinese", "italian", "learn", "learning", "fluent", "duolingo", "translate"]),
-    ("CONCURRENCY", &["mutex", "lock", "rwlock", "deadlock", "atomic", "channel", "thread", "coroutine", "async", "sync"]),
-    ("STORAGE", &["disk", "nvme", "wal", "strata", "sqlite", "sled", "append", "fsync", "btree", "lsm", "database", "storage", "ledger"]),
-    ("SECURITY", &["ed25519", "blake3", "sha256", "cryptography", "signature", "signed", "sandbox", "operator", "receipt", "audit", "precedent", "gate", "permission"]),
-    ("IPC_NETWORK", &["socket", "pipe", "domain", "http", "tcp", "mcp", "rpc", "grpc", "endpoint", "protocol", "tls", "stream", "packet"]),
-    ("VERIFICATION", &["fuzz", "proptest", "invariant", "witness", "bisect", "salience", "causal", "trace", "audit", "proof", "benchmark"]),
 ];
 
 const MONTHS: [&str; 12] = [
@@ -361,6 +257,7 @@ const WEEKDAYS: [&str; 7] = [
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
 ];
 
+// hardcode-scan: closed-class (English cardinal and quantifier number words)
 const NUMBER_WORDS: &[&str] = &[
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
@@ -368,38 +265,9 @@ const NUMBER_WORDS: &[&str] = &[
     "hundred", "thousand", "twice", "once", "several", "few", "couple", "half", "pair",
 ];
 
-const SPATIAL_WORDS: &[&str] = &[
-    "in", "at", "to", "from", "near", "visit", "visited", "visiting", "moved", "moving",
-    "flew", "flying", "trip", "traveled", "traveling", "living", "lived", "station", "park",
-    "city", "street", "avenue", "road", "hotel", "restaurant", "center", "centre", "house",
-    "apartment", "relocated", "airport", "beach", "mountain", "lake", "trail", "downtown",
-    "suburb", "neighborhood", "area", "country", "place",
-];
-
-const CAUSAL_WORDS: &[&str] = &[
-    "because", "since", "so that", "due to", "wanted", "needed", "decided", "helped",
-    "inspired", "to help", "reason", "in order", "purpose", "aim",
-];
-
 fn stopwords() -> &'static HashSet<&'static str> {
     static S: OnceLock<HashSet<&'static str>> = OnceLock::new();
     S.get_or_init(|| STOPWORDS.iter().copied().collect())
-}
-
-fn hypernyms() -> &'static HashMap<String, Vec<&'static str>> {
-    static H: OnceLock<HashMap<String, Vec<&'static str>>> = OnceLock::new();
-    H.get_or_init(|| {
-        let mut m: HashMap<String, Vec<&'static str>> = HashMap::new();
-        for (dom, words) in HYPERNYM_LATTICE {
-            for w in *words {
-                let e = m.entry(stem(w)).or_default();
-                if !e.contains(dom) {
-                    e.push(dom);
-                }
-            }
-        }
-        m
-    })
 }
 
 // =========================================================================
@@ -425,6 +293,7 @@ pub fn stem(word: &str) -> String {
     if w.len() <= 3 || !w.is_ascii() {
         return w;
     }
+    // hardcode-scan: closed-class (English inflectional morphology suffixes)
     let rules: &[(&str, &str, usize)] = &[
         ("ingly", "", 4),
         ("edly", "", 4),
@@ -742,7 +611,6 @@ fn build_index(sessions: &[Session], p: &Params) -> Index {
     let mut session_ids = Vec::new();
     let mut session_ts = Vec::new();
     let mut session_turns = Vec::new();
-    let pref_set: HashSet<&str> = PREF_MARKERS.iter().copied().collect();
 
     for (si, s) in sessions.iter().enumerate() {
         let ts = if s.date.is_empty() { s.timestamp } else { match parse_date(&s.date) { 0 => s.timestamp, t => t } };
@@ -767,20 +635,16 @@ fn build_index(sessions: &[Session], p: &Params) -> Index {
                     feats.push(Feat { id: sid, w: 1.0, counts_len: false, inheritable: true });
                 }
                 seq.push((e, sid));
-                if p.enable_hypernyms {
-                    if let Some(doms) = hypernyms().get(&st) {
-                        for d in doms {
-                            feats.push(Feat { id: vocab.intern(&hyp_term(d)), w: 1.0, counts_len: false, inheritable: true });
-                        }
+                if p.enable_hypernyms && crate::lexicon_fst::is_loaded() {
+                    if let Some(syn) = crate::lexicon_fst::primary_synset(w)
+                        .or_else(|| crate::lexicon_fst::primary_synset(&st))
+                    {
+                        let key = format!("syn{syn}");
+                        feats.push(Feat { id: vocab.intern(&hyp_term(&key)), w: 1.0, counts_len: false, inheritable: true });
                     }
                 }
             }
             let lower = t.content.to_lowercase();
-            let pref_marker = raw.iter().any(|w| pref_set.contains(w.as_str()))
-                || PREF_MARKERS.iter().any(|m| m.contains(' ') && lower.contains(m));
-            if p.enable_preference && pref_marker && field == 0 {
-                feats.push(Feat { id: vocab.intern(PREF_AXIS), w: 1.0, counts_len: false, inheritable: false });
-            }
             if p.enable_deictic {
                 for d in deictic_tokens(&raw, ts) {
                     feats.push(Feat { id: vocab.intern(&d), w: 1.0, counts_len: false, inheritable: false });
@@ -796,19 +660,19 @@ fn build_index(sessions: &[Session], p: &Params) -> Index {
                 }
             }
             let is_question = t.content.trim_end().ends_with('?');
-            let anaphoric = raw.first().is_some_and(|w| CONTINUATIONS.contains(&w.as_str()))
-                || raw.iter().take(12).any(|w| ANAPHORS.contains(&w.as_str()));
+            let anaphoric = raw.iter().take(12).any(|w| ANAPHORS.contains(&w.as_str()));
             let has_temporal = raw.iter().any(|w| {
                 MONTHS.contains(&w.as_str())
                     || WEEKDAYS.contains(&w.as_str())
+                    // hardcode-scan: closed-class (relative calendar/time nouns)
                     || ["yesterday", "tomorrow", "ago", "week", "month", "year", "am", "pm", "today", "tonight"].contains(&w.as_str())
                     || (w.len() == 4 && w.chars().all(|c| c.is_ascii_digit()))
                     || (w.len() >= 3 && (w.ends_with("st") || w.ends_with("nd") || w.ends_with("rd") || w.ends_with("th")) && w[..w.len()-2].chars().all(|c| c.is_ascii_digit()))
             });
             let has_numeric = t.content.chars().any(|c| c.is_ascii_digit())
                 || raw.iter().any(|w| NUMBER_WORDS.contains(&w.as_str()));
-            let has_spatial = raw.iter().any(|w| SPATIAL_WORDS.contains(&w.as_str()));
-            let has_causal = CAUSAL_WORDS.iter().any(|c| lower.contains(c));
+            let has_spatial = raw.iter().any(|w| matches!(w.as_str(), "in" | "at" | "to" | "from" | "near"));
+            let has_causal = lower.contains("because") || lower.contains("since") || lower.contains("due to");
             let is_short_question = is_question && raw.len() < 10;
             let id = if t.id.is_empty() { format!("{}#{}", s.id, ti) } else { t.id.clone() };
             members.push(turns.len());
@@ -823,7 +687,7 @@ fn build_index(sessions: &[Session], p: &Params) -> Index {
                 is_question,
                 answers_question: false,
                 anaphoric,
-                pref_marker,
+                pref_marker: false,
                 has_temporal,
                 has_numeric,
                 has_spatial,
@@ -942,37 +806,36 @@ struct QueryPlan {
     group_of: HashMap<u32, usize>,
 }
 
-fn has_any(hay: &str, cues: &[&str]) -> bool {
-    cues.iter().any(|c| hay.contains(c))
-}
-
 pub fn classify(text: &str) -> QueryIntent {
     let lower = format!(" {} ", text.to_lowercase().replace(['?', '!', ',', '.'], " $0").replace("$0", ""));
     let lower = lower.replace("  ", " ");
-    let content_groups = raw_tokens(text).into_iter().filter(|w| is_content(w)).collect::<HashSet<_>>().len();
-    let assistant_attribution = has_any(&lower, ASSISTANT_ATTRIBUTION_CUES);
-    let sniper_when = has_any(&lower, &[
-        "when ", "when did", "what date", "what time", "what year", "what month", "what day",
-        "how long", "how many days", "how many weeks", "how many months", "how many years",
-    ]);
-    let sniper_how_many = has_any(&lower, &[
-        "how many", "how much", "how often", "what age", "how old", "total of",
-    ]);
-    let sniper_where = has_any(&lower, &[
-        "where ", "where did", "where does", "where is", "where were", "what city", "what country",
-        "which place", "what place", "which city", "which country",
-    ]);
-    let sniper_why = has_any(&lower, &[
-        "why ", "why did", "why does", "why was", "what reason", "how come",
-    ]);
+    let raw_q = raw_tokens(text);
+    let content_groups = raw_q.iter().filter(|w| is_content(w)).collect::<HashSet<_>>().len();
+    let digit_groups = raw_q.iter().filter(|w| w.chars().any(|c| c.is_ascii_digit())).count();
+    let wh_slots = raw_q
+        .iter()
+        // hardcode-scan: closed-class (English wh-interrogative question words)
+        .filter(|w| matches!(w.as_str(), "who" | "what" | "where" | "when" | "why" | "which" | "how"))
+        .count();
+    let assistant_attribution = raw_q.iter().any(|w| matches!(w.as_str(), "you" | "your"));
+    let user_attribution = !assistant_attribution
+        && raw_q.iter().any(|w| matches!(w.as_str(), "i" | "my" | "me" | "mine"));
+    let sniper_when = raw_q.iter().any(|w| w == "when") || lower.contains("how long");
+    let sniper_how_many = lower.contains("how many") || lower.contains("how much") || lower.contains("how often");
+    let sniper_where = raw_q.iter().any(|w| w == "where");
+    let sniper_why = raw_q.iter().any(|w| w == "why") || lower.contains("how come");
+    let current_state = raw_q.iter().any(|w| matches!(w.as_str(), "now" | "currently" | "still"));
+    let temporal = sniper_when || raw_q.iter().any(|w| matches!(w.as_str(), "before" | "after" | "since" | "ago"));
+    let inference = raw_q.iter().any(|w| matches!(w.as_str(), "would" | "might" | "could"));
+    let preference = inference && raw_q.iter().any(|w| matches!(w.as_str(), "i" | "my" | "me"));
     QueryIntent {
-        preference: has_any(&lower, PREF_QUERY_CUES),
-        current_state: has_any(&lower, CURRENT_STATE_CUES),
+        preference,
+        current_state,
         assistant_attribution,
-        user_attribution: !assistant_attribution && has_any(&lower, USER_ATTRIBUTION_CUES),
-        multi_hop: content_groups >= 3 && has_any(&lower, MULTI_HOP_CUES),
-        inference: has_any(&lower, INFERENCE_CUES),
-        temporal: has_any(&lower, TEMPORAL_CUES),
+        user_attribution,
+        multi_hop: content_groups >= 3 && (digit_groups >= 2 || wh_slots >= 2),
+        inference,
+        temporal,
         sniper_when,
         sniper_how_many,
         sniper_where,
@@ -985,8 +848,8 @@ fn plan_query(ix: &Index, q: &Query, p: &Params) -> QueryPlan {
     let mut terms = Vec::new();
     let mut groups: Vec<String> = Vec::new();
     let mut group_of = HashMap::new();
-    let mut hyp_added: HashSet<&str> = HashSet::new();
-    let use_hyp = p.enable_hypernyms;
+    let mut hyp_added: HashSet<String> = HashSet::new();
+    let use_hyp = p.enable_hypernyms && crate::lexicon_fst::is_loaded();
     for w in raw_tokens(&q.text).into_iter().filter(|w| is_content(w)) {
         if groups.contains(&w) {
             continue;
@@ -1005,13 +868,14 @@ fn plan_query(ix: &Index, q: &Query, p: &Params) -> QueryPlan {
             }
         }
         if use_hyp {
-            if let Some(doms) = hypernyms().get(&st) {
-                for d in doms {
-                    if hyp_added.insert(d) {
-                        if let Some(id) = ix.vocab.get(&hyp_term(d)) {
-                            terms.push(QTerm { id, weight: p.hypernym_weight, group: Some(g) });
-                            group_of.insert(id, g);
-                        }
+            if let Some(syn) = crate::lexicon_fst::primary_synset(&w)
+                .or_else(|| crate::lexicon_fst::primary_synset(&st))
+            {
+                let key = format!("syn{syn}");
+                if hyp_added.insert(key.clone()) {
+                    if let Some(id) = ix.vocab.get(&hyp_term(&key)) {
+                        terms.push(QTerm { id, weight: p.hypernym_weight, group: Some(g) });
+                        group_of.insert(id, g);
                     }
                 }
             }

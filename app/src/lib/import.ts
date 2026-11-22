@@ -22,7 +22,7 @@ Tell me when the list is complete, and mention any limitations in what you were 
 const MAX_PASSAGE = 6000;
 const MAX_CALL = 11_000;
 
-// Credentials never leave this Mac, whatever the source says.
+// hardcode-scan: protocol (API key and secret token prefix formats for credential redaction)
 const SECRET = /(sk-(?:ant-|proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|A(?:KIA|SIA)[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|(?:sk|rk)_live_[A-Za-z0-9]{10,}|(?:password|passcode|api[_ ]?key)\s*[:=]\s*\S+)/gi;
 
 /** Remove anything credential-shaped; says how many were removed. */

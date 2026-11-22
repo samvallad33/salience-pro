@@ -16,7 +16,7 @@ const kinds = ['note', 'fact', 'event', 'decision', 'pattern', 'correction'];
 const count = Math.max(4, Number(q.get('n') ?? 25));
 const mems: FieldMemory[] = [];
 for (let i = 0; i < count - 3; i++) mems.push({id: `mem-lab-${i}`, createdAt: day(i * 0.7 + 1), retention: 0.3 + ((i * 37) % 70) / 100, tags: [], nodeType: kinds[i % kinds.length]});
-const dinner: FieldMemory = {id: 'mem-lab-dinner', createdAt: day(30), retention: 0.35, tags: ['person:Maya', 'place:Bangkok Garden'], nodeType: 'event'};
+const dinner: FieldMemory = {id: 'mem-lab-dinner', createdAt: day(30), retention: 0.35, tags: ['person:Maya'], nodeType: 'event'};
 const coffee: FieldMemory = {id: 'mem-lab-coffee', createdAt: day(12), retention: 0.6, tags: ['person:Maya'], nodeType: 'event'};
 const cursorMem: FieldMemory = {id: 'mem-lab-cursor', createdAt: day(3), retention: 0.7, tags: ['service:Cursor'], nodeType: 'fact'};
 mems.push(dinner, coffee, cursorMem);

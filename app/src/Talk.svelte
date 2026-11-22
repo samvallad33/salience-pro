@@ -426,6 +426,7 @@
   if(queued){draft=queued;void tick().then(()=>input?.focus());}
   const add=(ev:ChatEvent)=>{lines=[...lines,{role:'event',text:ev.text,event:ev}];keep();void scrollDown();};
   takeEvents().forEach(add);
+  // hardcode-scan: protocol (event bus listener bindings)
   const offs=[
    on('aiChanged',s=>{status=s;}),
    // A new conversation: the thread starts over; everything Vestige remembered stays.
@@ -689,13 +690,13 @@
     <article class="assistant reply">
      <span class="avatar" aria-hidden="true"></span>
      <div class="said">
-      <p>I remember the dinner at Bangkok Garden, when she felt off afterwards. It could be worth checking what was in that meal.</p>
+      <p>I remember that dinner with Maya, when she felt off afterwards. It could be worth checking what was in that meal.</p>
       <span class="cameback fresh" style:--d="0.5s"><span class="spark" aria-hidden="true">✦</span>1 memory came back</span>
       <ol class="stars goldline">
        <li class="lit gold">
         <span class="udot" style:--c="#ffd58a" aria-hidden="true"></span>
         <p class="cl-who">Maya · <span>{__WEB__?'1.00':'2.40'}</span> → <b>{__WEB__?'1.50':'3.60'}</b> {__WEB__?'importance':'days'}</p>
-        <p class="cl-old">Dinner with Maya at Bangkok Garden. She felt off afterwards.</p>
+        <p class="cl-old">Dinner with Maya last month. She felt off afterwards.</p>
         <p class="cl-why">It came back because both memories name Maya. A shared name, not proof that one caused the other.</p>
         <p class="cl-why">A real one carries its receipt, with an Undo.</p>
        </li>

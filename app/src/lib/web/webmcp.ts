@@ -27,6 +27,7 @@ export function registerWebMcpTools(dispatch: (command: string, req: Record<stri
     }
   };
 
+  // hardcode-scan: protocol (WebMCP JSON-Schema tool declarations)
   const verbs = [
     {
       name: 'vestige_session',

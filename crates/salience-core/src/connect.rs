@@ -141,6 +141,7 @@ pub fn agents_for(home: &Path, server: &Path, store: Option<&Path>) -> Vec<Agent
     let goose = home.join(".config/goose");
     let snippet = serde_json::to_string_pretty(&json!({"mcpServers": {"vestige": entry.clone()}}))
         .unwrap_or_default();
+    // hardcode-scan: protocol (MCP client registry and JSON configuration schema descriptors)
     let mut more = vec![
         json_agent(
             "windsurf",

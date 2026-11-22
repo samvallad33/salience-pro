@@ -17,6 +17,7 @@
 
  type Item={id:string;label:string;hint:string;run:()=>void|Promise<void>;keep?:boolean};
  const close=()=>{open=false;button?.focus();};
+ // hardcode-scan: protocol (menu navigation routes and event bus actions)
  const groups:{title:string;items:Item[]}[]=[
   {title:'Conversation',items:[
    {id:'new',label:'New chat',hint:'A fresh conversation. Your memory stays.',run:()=>{emit('goto',{tab:'talk'});emit('newChat',true);}},

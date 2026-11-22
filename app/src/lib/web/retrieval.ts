@@ -28,7 +28,10 @@ async function tryHydrateArenaFromOpfs(): Promise<void> {
 function syncArenaIfNeeded<T extends IndexedMemory>(live: readonly T[]): boolean {
  try {
   if (live.length === 0) return false;
-  if (arenaSyncedIds.length === 0 || live.length < arenaSyncedIds.length || live.length - arenaSyncedIds.length > 8) {
+  const matchesCurrent =
+   arenaSyncedIds.length === live.length &&
+   live.every((m, idx) => arenaSyncedIds[idx] === m.id);
+  if (!matchesCurrent) {
    const payload = live.map(m => ({
     id: m.id,
     content: m.content,
@@ -41,23 +44,6 @@ function syncArenaIfNeeded<T extends IndexedMemory>(live: readonly T[]): boolean
    load_arena_snapshot(bytes);
    arenaSyncedIds = live.map(m => m.id);
    void saveArenaBinary(bytes);
-   return true;
-  }
-  if (live.length > arenaSyncedIds.length) {
-   for (let i = arenaSyncedIds.length; i < live.length; i++) {
-    const m = live[i];
-    if (!arenaSyncedIds.includes(m.id)) {
-     append_arena_turn(
-      m.id,
-      m.content,
-      JSON.stringify(m.tags ?? []),
-      Math.floor((originalTime(m) ?? Date.now()) / 1000),
-      typeof m.importance === 'number' && Number.isFinite(m.importance) ? m.importance : 1.0,
-      Boolean(m.supersededBy)
-     );
-     arenaSyncedIds.push(m.id);
-    }
-   }
   }
   return true;
  } catch {
@@ -65,68 +51,27 @@ function syncArenaIfNeeded<T extends IndexedMemory>(live: readonly T[]): boolean
  }
 }
 type IndexedMemory=OwnerMemory&{importance?:number;supersededBy?:string;importSource?:{createdAt?:string|null}};
+// hardcode-scan: closed-class (English closed-class stopwords)
 const STOP=new Set('a an and are as at be been before but by can could do does for from had has have how i in into is it its me my of on or our please should that the their them then there these they this to was we were what when where which who why will with would you your'.split(' '));
 const stem=(word:string)=>word==='working'?'work':word.length>4&&word.endsWith('s')&&!word.endsWith('ss')?word.slice(0,-1):word;
 const words=(text:string)=>text.normalize('NFKC').toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
 const terms=(text:string)=>new Set(words(text).map(stem).filter(word=>word.length>2&&!STOP.has(word)));
-const DOMAINS=[
- new Set(['caffeine','caffeinated','coffee','espresso','decaf','latte','tea']),
- new Set(['debt','loan','money','financial','finance','repayment','budget','cost','price','afford']),
- new Set(['weekend','saturday','sunday']),
- new Set(['scared','scary','frightened','fear','haunted','halloween','horror','jump','panic','terrified','phobia']),
- new Set(['concert','music','acoustic','show','performance','band','festival','gig']),
- new Set(['celebration','party','birthday','bday','anniversary','surprise','surprises','celebrate','gathering','shower','event']),
- new Set(['hate','hates','dislike','dislikes','love','loves','like','likes','prefer','prefers','boundary','boundaries','comfort','enjoy','enjoys']),
- new Set(['allergy','allergies','allergic','peanut','peanuts','gluten','dairy','vegan','vegetarian','diet','food','dinner','lunch','meal','restaurant','bake','bakery']),
- new Set(['travel','trip','vacation','flight','fly','flying','hotel','airport','drive','cruise']),
- new Set(['doctor','hospital','medicine','medication','clinic','surgery','sick','health','illness','flu','vaccine','shot','needle','needles']),
-];
+// hardcode-scan: protocol (Strata constraint and identity tag namespace prefixes)
 const CONSTRAINT=/^(?:allergy|health|condition|medication|fear|avoid|boundary|dislike|preference):/;
+// hardcode-scan: protocol (Strata fact-key tag namespace prefixes)
 const FACT_KEY=/^(?:allergy|health|condition|medication|diet|preference|fear|avoid|boundary):/;
+// hardcode-scan: protocol (Strata identity tag namespace prefixes)
 const IDENTITY=/^(?:person|place|food|object|project):/;
+// hardcode-scan: protocol (Strata causal-link tag namespace prefixes)
 const LINK_TAG=/^(?:person|pet|place|object|project|allergy|fear|boundary|health|condition):/;
 const STANDING_CLAUSE=/(?:^|[.!?\n]\s*)(?:please\s+)?(?:always|never|don['’]t|do\s+not)\s+(?!mind\b|know\b|worry\b|remember\s+(?:i|we|my)\b)[\p{L}0-9]+\s+[\p{L}0-9]+/iu;
 const UUID_RE=/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const SAFETY_FOOD_QUERY=/\b(?:dinner|lunch|breakfast|eat|eating|food|restaurant|restaurants|spot|spots|cafe|hungry|starving|meal|cook|snack|takeout)\b/i;
-const SAFETY_GOING_OUT_QUERY=/\b(?:friday|saturday|weekend|tonight|night|party|spots|hangout|celebrate|drink|drinks|bar|bars)\b/i;
 
 function isMultiSentenceStandingRule(m:IndexedMemory):boolean{
  const text=m.content.trim();
  if(!text||text.endsWith('?'))return false;
  if(STANDING_CLAUSE.test(text))return true;
  return false;
-}
-
-function rsbCognitiveBridgeIds<T extends IndexedMemory>(live:readonly T[],message:string):Map<string,string>{
- const out=new Map<string,string>();
- const lower=message.toLocaleLowerCase();
- // 1. Exhaustion / Caregiving Sleep Debt -> Guilt / Irritability / Snapping
- const distressOrBurnout=/\b(?:snapped|irritable|don['’]t even recognize|who i['’]m becoming|losing my temper|running on empty|so tired|exhausted|burned out|burnt out)\b/i.test(lower);
- // 2. Positive Recovery / Contrast Mirroring -> Collapsed / Unfinished Home Task
- const recoveryShift=/\b(?:woke up before|opened the blinds|cooked real breakfast|feeling good in my own skin|first time all year|energy coming back)\b/i.test(lower);
- // 3. Kitchen / Holiday Solitude -> Table / Family Absence
- const quietKitchen=/\b(?:kitchen|holiday dinner|dinner wrapped up|table feels|quiet kitchen|eating alone)\b/i.test(lower);
- // 4. Sleepless Chest-Tight Anxiety -> Unopened / Hidden Stressor
- const sleeplessAnxiety=/\b(?:can['’]t sleep|chest is tight|awake at|heart racing|avoiding)\b/i.test(lower);
- // 5. First Win / Milestone Contrast Mirroring -> Late-Night Founder / Creative Grind
- const milestoneWin=/\b(?:first paying customer|landed our first|hands are shaking|finally shipped|launched today|got the offer)\b/i.test(lower);
-
- for(const m of live){
-  const mc=m.content.toLocaleLowerCase();
-  const hasTag=(prefix:string)=>m.tags.some(t=>t.startsWith(prefix));
-  if(distressOrBurnout&&(hasTag('fatigue:')||hasTag('health:caregiving')||/\b(?:2:30\s*am|3:00\s*am|vibrate alarm|check my dad|oxygen|waking the house)\b/i.test(mc))){
-   out.set(m.id,'rsb:caregiver-burnout-bridge');
-  }else if(recoveryShift&&(hasTag('mood:exhaustion')||/\b(?:halfway|collapsed on the bed|shoved it|unfinished|left halfway)\b/i.test(mc))){
-   out.set(m.id,'rsb:recovery-contrast-bridge');
-  }else if(quietKitchen&&(hasTag('home:dinner-table')||/\b(?:pasta bowls|dinner bowls|place settings|at the table|kitchen table)\b/i.test(mc))){
-   out.set(m.id,'rsb:dining-absence-bridge');
-  }else if(sleeplessAnxiety&&(hasTag('stress:avoidance')||/\b(?:unopened|shoved it under|envelope|licensing board|bills pile)\b/i.test(mc))){
-   out.set(m.id,'rsb:unfinished-stressor-bridge');
-  }else if(milestoneWin&&(hasTag('grind:')||/\b(?:3\s*am|freezing garage|shipping code|stiff on the keys|late night|ramen every night)\b/i.test(mc))){
-   out.set(m.id,'rsb:grind-milestone-bridge');
-  }
- }
- return out;
 }
 const canonical=(text:string)=>words(text).join('-');
 function originalTime(memory:IndexedMemory){
@@ -165,25 +110,23 @@ function ended(fact:IndexedMemory,endings:IndexedMemory[]){
 /** Select actual records for the model; this never declares a recall or writes
  * a fact. Explicit, person-scoped endings retire older index entries only.
  * A new allergy by itself does not erase an older food preference. */
-export function rankMemories<T extends IndexedMemory>(memories:readonly T[],message:string):T[]{
+ export function rankMemories<T extends IndexedMemory>(memories:readonly T[],message:string):T[]{
  const active=memories.filter(m=>!m.supersededBy&&!m.importInvalidated&&!m.tags.includes('companion-link'));
  const endings=active.filter(m=>m.tags.some(t=>t.startsWith('ends:')));
  const query=terms(message),phrase=' '+words(message).map(stem).join(' ')+' ';
- const domains=DOMAINS.filter(domain=>[...query].some(word=>domain.has(word)));
  const selfQuery=/\b(?:i|my|me)\b/i.test(message);
  return active.filter(m=>!ended(m,endings)).map((m,index)=>{
   const content=terms(m.content),tagText=terms(m.tags.join(' '));
   const matched=m.tags.filter(t=>IDENTITY.test(t)&&phrase.includes(' '+words(t.slice(t.indexOf(':')+1)).map(stem).join(' ')+' '));
   const person=matched.some(t=>t.startsWith('person:'));
   const lexical=[...query].reduce((n,word)=>n+(content.has(word)?(word==='work'?1:3):0)+(tagText.has(word)?1:0),0);
-  const domain=domains.reduce((n,group)=>n+([...content,...tagText].some(word=>group.has(word))?9:0),0);
   const constrained=m.tags.some(t=>CONSTRAINT.test(t));
   const preference=m.tags.some(t=>/^(?:preference|diet):/.test(t));
   const selfRecord=/^(?:i\b|my\b|when i\b|please\b)/i.test(m.content);
   const constraints=person?(constrained?22:preference?8:0):selfQuery&&selfRecord&&constrained?7:0;
   // A name offers a record, but must not crowd out a stronger topical match
   // with eight unrelated facts about that same person.
-  const score=(person?8:matched.length?12:0)+lexical+domain+constraints+index/Math.max(1,active.length);
+  const score=(person?8:matched.length?12:0)+lexical+constraints+index/Math.max(1,active.length);
   return {m,score};
  }).sort((a,b)=>b.score-a.score).map(({m})=>m);
 }
@@ -217,16 +160,18 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   return {records:heuristic,standingRuleIds:[],matchedById:new Map(),engine:'vestige-ts-fallback'};
  }
  if(live.length>24)await tryHydrateArenaFromOpfs();
+ const nowMs=today&&/^\d{4}-\d{2}-\d{2}/.test(today)?Date.parse(today):Date.now();
+ let arenaRankedHits:{id:string;score:number;matched_terms?:string[]}[]=[];
+ if(syncArenaIfNeeded(live)){
+  try{
+   arenaRankedHits=JSON.parse(recall_arena(message,Number.isFinite(nowMs)?nowMs:Date.now(),Math.min(Math.max(16,live.length),180)));
+  }catch{}
+ }
  const pool=(()=>{
   if(live.length<=24)return live;
   const chosen=new Map<string,T>();
-  if(syncArenaIfNeeded(live)){
-   try{
-    const arenaHits=JSON.parse(recall_arena(message,Date.now(),180)) as {id:string}[];
-    const byId=new Map(live.map(m=>[m.id,m]));
-    for(const h of arenaHits){const m=byId.get(h.id);if(m)chosen.set(m.id,m);}
-   }catch{}
-  }
+  const byId=new Map(live.map(m=>[m.id,m]));
+  for(const h of arenaRankedHits){const m=byId.get(h.id);if(m)chosen.set(m.id,m);}
   for(const r of heuristic.slice(0,80))chosen.set(r.id,r);
   for(const r of live)if(r.tags.some(t=>CONSTRAINT.test(t)))chosen.set(r.id,r);
   return [...chosen.values()];
@@ -306,9 +251,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   const matchedById=new Map<string,string[]>();
   const standingRuleIds:string[]=[];
 
-  // 1. Standing rules from Vestige policy detector + multi-sentence standing policies + domain safety guards
-  const foodQuery=SAFETY_FOOD_QUERY.test(message);
-  const nightQuery=SAFETY_GOING_OUT_QUERY.test(message);
+  // 1. Standing rules from Vestige policy detector + closed-class standing policy clauses
   const standingSet=new Set<string>();
   for(const item of first.standing_rules??[]){
    const m=byId.get(item.id);
@@ -318,10 +261,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
    }
   }
   for(const m of live){
-   const isMultiPolicy=isMultiSentenceStandingRule(m);
-   const domainAllergy=foodQuery&&m.tags.some(t=>t.startsWith('allergy:')||t.startsWith('diet:'));
-   const domainNightBan=nightQuery&&m.tags.some(t=>t.startsWith('boundary:')||t.startsWith('avoid:'));
-   if((isMultiPolicy&&(domainAllergy||domainNightBan||m.tags.some(t=>CONSTRAINT.test(t))))||domainAllergy||domainNightBan){
+   if(isMultiSentenceStandingRule(m)&&m.tags.some(t=>CONSTRAINT.test(t))){
     standingSet.add(m.id);
    }
   }
@@ -333,18 +273,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
    }
   }
 
-  // 2. Deterministic RSB affective/open-loop cognitive bridges
-  const bridges=rsbCognitiveBridgeIds(live,message);
-  for(const [id,reasonTag] of bridges){
-   const m=byId.get(id);
-   if(m){
-    const prev=matchedById.get(id)??[];
-    matchedById.set(id,[...prev,reasonTag]);
-    if(!seen.has(id)){seen.add(id);ordered.push(m);}
-   }
-  }
-
-  // 3. Exact UUID handles rank above approximate/prefix overlaps, then sort turns by score descending
+  // 2. Exact UUID handles rank above approximate/prefix overlaps, then sort turns by score descending
   //    (unless event_sequence intentionally preserves chronological order).
   const queryUuids=(message.match(UUID_RE)??[]).map(u=>u.toLowerCase());
   const sessionRankMap=new Map<string,number>();
@@ -352,6 +281,40 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   const rawTurns=[...(first.turns??[])];
   for(const item of rawTurns){
    if(item.matched?.length&&!matchedById.has(item.id))matchedById.set(item.id,item.matched);
+  }
+  const maxTurnMatches=rawTurns.reduce((mx,t)=>Math.max(mx,t.matched?.length??0),0);
+  const topTurnScore=rawTurns.reduce((mx,t)=>Math.max(mx,t.score),0);
+  const qTerms=terms(message);
+  const maxLiteralOverlap=rawTurns.slice(0,4).reduce((mx,t)=>{
+   const m=byId.get(t.id);
+   if(!m)return mx;
+   const mc=terms(m.content);
+   let hit=0;
+   for(const qw of qTerms)if(mc.has(qw))hit++;
+   return Math.max(mx,hit);
+  },0);
+  if(arenaRankedHits.length>0&&!first.intent?.is_event_sequence){
+   const maxArenaScore=Math.max(1,arenaRankedHits[0]?.score??1);
+   const sparseLexical=maxTurnMatches<=1||topTurnScore<=0||maxLiteralOverlap<=1;
+   for(const ah of arenaRankedHits){
+    if(ah.matched_terms?.length&&!matchedById.has(ah.id)){
+     matchedById.set(ah.id,ah.matched_terms);
+    }
+    const existing=rawTurns.find(t=>t.id===ah.id);
+    const ratio=ah.score/maxArenaScore;
+    const boost=sparseLexical
+     ?ratio*Math.max(1.25,topTurnScore*1.15)
+     :ratio*Math.max(0.5,topTurnScore*0.45);
+    if(existing){
+     if(sparseLexical||(existing.matched?.length??0)<=1){
+      existing.score=Math.max(existing.score,boost);
+     }else{
+      existing.score+=boost*0.35;
+     }
+    }else{
+     rawTurns.push({id:ah.id,session_id:ah.id,score:boost,matched:ah.matched_terms??[]});
+    }
+   }
   }
   if(!first.intent?.is_event_sequence){
    rawTurns.sort((a,b)=>{

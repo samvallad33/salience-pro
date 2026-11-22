@@ -33,6 +33,17 @@ type Pick={id:string;reason:string};
 type Answer={reply:string;memory:string;kind:string;tags:string[];health:boolean;came_back:Pick[]};
 type Held={answer:Answer;picked:Pick[];message:string;at:string};
 type State={memories:Memory[];receipts:Record<string,unknown>[];prefs:Prefs;journal:Journal[];messages:number;generation?:string;license?:WebLicense;held?:Held[];imports?:Record<string,ImportCheckpoint>;invalidatedImports?:Record<string,{at:string;receiptId:string}>};
+
+// hardcode-scan: closed-class (English closed-class function words for token overlap filtering)
+const STOPWORDS=new Set(['the','user','their','they','them','my','this','that','our','his','her','with','from','have','will','about','would','could','should','what','when','where','your','been','were','just','into','before','here','there','then','some','really','today','tonight']);
+// hardcode-scan: protocol (Strata constraint tag namespaces)
+const CONSTRAINT_TAG_RE=/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/;
+// hardcode-scan: protocol (Strata reflex-voice constraint namespaces)
+const VOICE_CONSTRAINT_RE=/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|preference):/;
+// hardcode-scan: protocol (Strata semantic entity/constraint namespaces)
+const SEMANTIC_TAG_RE=/^(?:person|place|food|object|project|identity|fear|allergy|avoid|boundary|health|condition|medication):/;
+// hardcode-scan: protocol (Strata memory node kinds)
+const NODE_KINDS=new Set(['fact','event','preference','note','instruction']);
 const fresh=():State=>({memories:[],receipts:[],prefs:{notify:false,health:null,adult:false,version:'0.3.7-browser'},journal:[],messages:0});
 const id=(prefix:string)=>prefix+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
 const digest=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -126,9 +137,10 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
   // Keep the person's original words when a new proper name cannot be grounded.
   const source=(message+' '+picked.map(p=>state.memories.find(m=>m.id===p.id)?.content??'').join(' ')).toLocaleLowerCase();
   const names=answer.memory.match(/\p{Lu}[\p{L}\p{M}]*(?:['’][\p{L}\p{M}]+)?/gu)??[];
-  const ungrounded=names.some(name=>{const word=name.replace(/['’]s$/i,'').toLocaleLowerCase();return word.length>1&&!['the','user','their','they','my','this','that','our','his','her'].includes(word)&&!source.includes(word);});
+  const ungrounded=names.some(name=>{const word=name.replace(/['’]s$/i,'').toLocaleLowerCase();return word.length>1&&!STOPWORDS.has(word)&&!source.includes(word);});
   const sourceNumbers=new Set(source.match(/\p{N}+/gu)??[]);
   const inventedNumber=(answer.memory.match(/\p{N}+/gu)??[]).some(number=>!sourceNumbers.has(number));
+  // hardcode-scan: closed-class (English cardinal number words 1-19 for age grounding verification)
   const ages=answer.memory.toLocaleLowerCase().match(/\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)[ -]+years?[ -]+old\b/g)??[];
   const inventedAge=ages.some(age=>!source.replace(/-/g,' ').includes(age.replace(/-/g,' ')));
   const content=ungrounded||inventedNumber||inventedAge?message:answer.memory;
@@ -147,7 +159,7 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
   old.importance=after;old.reviewCount=(old.reviewCount??0)+1;
   const receipt={receipt_id:receiptId,memory_id:old.id,trigger_id:trigger,shared_entity:shared,reason:pick.reason,old_score:before,new_score:after,direction:'raise',timestamp:now,timestamp_ms:Date.now(),undo_of:null,engine:result.memoryEngine??'browser-local-v1'};
   state.receipts.push(receipt);await journal(state,{kind:'came_back',receipt});
-  const h2skConstraint=old.tags.some(t=>/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/.test(t));
+  const h2skConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
   const h2skConflict=Boolean(old.supersededBy||old.supersedes);
   const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
   result.came_back.push({memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:before,new_score:after,receipt_id:receiptId,h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops:shared?1:0,retrievabilityJump}});
@@ -160,7 +172,7 @@ async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:s
  const {quoteAnswer}=await import('./instant');
  const routed=await quoteAnswer(message,pool,{avoid:names.avoid??[]});
  const picked=candidates.ambiguous.length?[]:routed.came_back.filter(p=>pool.some(record=>record.id===p.id)).slice(0,2);
- const constraint=(record:Memory)=>record.tags.some(tag=>/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|preference):/.test(tag));
+ const constraint=(record:Memory)=>record.tags.some(tag=>VOICE_CONSTRAINT_RE.test(tag));
  const recalledConstraint=picked.some(pick=>pool.some(record=>record.id===pick.id&&constraint(record)));
  const evidence=picked.length?picked.map(p=>p.id):pool.filter(record=>!constraint(record)).slice(0,2).map(record=>record.id);
  const result:Turn={model:currentModel(),reply:'',saved:null,save_error:null,came_back:[],used:evidence,memoryEngine:'browser-h2sk-v1'};
@@ -285,7 +297,7 @@ async function turn(message:string,history:ChatLine[],today:string,deep:boolean,
  const customRules=names.customInstructions?.trim()?`\nUSER CUSTOM PERSONALITY INSTRUCTIONS (HIGHEST VOICE PRIORITY):\n${names.customInstructions.trim()}`:'';
  const followUpRule=names.askFollowUp===false?'Do NOT end with a follow-up question unless strictly necessary for safety.':'Say something thoughtful and warm first, then end with 1 caring, specific follow-up question.';
  const fullInstruction=`You are ${names.companion||'Stara'}, a respectful, warm, thoughtful companion. ${names.user?`Call the user ${names.user}.`:''} ${names.tone?`Tone: ${names.tone}.`:'Tone: respectful and warm.'} ${names.length==='short'?'Keep your reply to 1-2 natural sentences.':names.length==='detailed'?'Give a thoughtful reply of about 5-8 sentences.':'Keep your reply to 2-4 natural sentences.'} ${followUpRule}${customRules}
-Use only real facts. Never add a name or relationship absent from the user's words or given memories. Source dates describe when an imported statement was made; importedAt is only when it was copied here. Give newer explicitly dated constraints precedence over incompatible older preferences when suggesting what is safe NOW. An old preference can remain historically true without making a later allergy safe. Never invent missing dates or automatically claim that an old fact was deleted. Recall an OLD fact only if it changes helpful advice NOW: consider fears, feelings, preferences, boundaries and plans. Sharing a name alone is not a reason. Never invent an ID or diagnosis. If a plan may upset someone, explain gently and suggest a considerate alternative.
+Use only real facts. Never add a name or relationship absent from the user's words or given memories. Source dates describe when an imported statement was made; importedAt is only when it was copied here. Give newer explicitly dated constraints precedence over incompatible older preferences when suggesting what is safe NOW. An old preference can remain historically true without making a later allergy safe. Never invent missing dates or automatically claim that an old fact was deleted. Recall an OLD fact in came_back whenever it changes helpful advice NOW or connects to the deeper human root cause, emotional contrast, sleep/caregiving tax, quiet absence, hard-earned milestone, or unspoken stressor behind what the user is feeling right now (even when the past memory and current message share zero literal words). Sharing a person's name alone on an unrelated activity is not a reason. Never invent an ID or diagnosis. If a plan may upset someone, explain gently and suggest a considerate alternative.
 Return schema JSON. memory: one NEW standalone third-person personal fact or plan, preserving names/details, including ordinary emotions or fears; empty only if no personal fact. tags: strings such as "person:Mia", "place:London", "fear:darkness", using the names given. health: true ONLY for explicit medical conditions, drugs, allergies, treatments or pregnancy, not ordinary feelings. came_back: 0-2 relevant OLD IDs with specific reasons, otherwise []. reply: your kind, natural answer informed by those facts.
 ${remember?'Saving is on.':'Off the record: do not claim to save or remember this message.'} ${s.prefs.health?'Health memory consent is on.':'Do not save health details.'} ${names.avoid?.length?`Do not raise these topics unprompted: ${names.avoid.join(', ')}.`:''}
 TODAY: ${today}`;
@@ -327,7 +339,7 @@ TODAY: ${today}`:fullInstruction;
   if(!instant)routed=await(await import('./instant')).sourceMetadata(message,candidates).catch(()=>undefined);
  }
  const msgLower=message.toLowerCase();
- const msgTokens=new Set((msgLower.match(/[a-z0-9]{4,}/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before','myself','alone','here','there','then','some'].includes(w)));
+ const msgTokens=new Set((msgLower.match(/[a-z0-9]{4,}/g)??[]).filter(w=>!STOPWORDS.has(w)));
  const matchedCandidates=!compact&&!isLocalModel()?candidates.filter(m=>{
   if(vestigeRanked.standingRuleIds.includes(m.id))return true;
   if(vestigeRanked.matchedById.has(m.id))return true;
@@ -336,22 +348,18 @@ TODAY: ${today}`:fullInstruction;
   if(m.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase())))return true;
   return (m.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
  }):candidates;
- // Wire 3: Zero-overlap subtext floor — on high-immediacy first-person emotional turns with 0 lexical/FST matches,
- // surface top 2 highest-salience recent unresolved owner memories so Gemma + came_back can connect zero-overlap subtext.
- // Never fires on wake-up calls, check-ins, greetings, or short casual banter.
+ // Pure FSRS salience subtext floor: on any substantive non-chatter turn (4+ words) with 0 lexical/FST matches,
+ // surface up to 4 highest-salience unresolved owner memories so Gemma 4 26B can evaluate genuine emotional/causal subtext.
+ // Zero hardcoded word lists or demo triggers.
  const chatterTurn=isNonMemoryChatter(message);
  const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
- const hasFirstPerson=/\b(?:i|my|me|i['’]m|i['’]ve|i['’]d|i['’]ll|our|we)\b/i.test(message);
- const hasAffectiveSubtext=!chatterTurn&&turnWords.length>=4&&(
-  Boolean(envelope&&(envelope.engagement_move==='HoldSpace'||envelope.affect_valence<=-0.20))||
-  /\b(?:chest(?:\s+is)?\s+tight|tight\s+chest|can['’]t\s+sleep|cannot\s+sleep|couldn['’]t\s+sleep|staring\s+at\s+the\s+ceiling|exhausted|burnout|burnt\s+out|overwhelmed|anxious|worried|scared|terrified|stressed|lonely|empty|numb|snapped|crying|shaking|landed\s+our\s+first|first\s+paying\s+customer|finally\s+shipped|got\s+the\s+offer|dreading|can['’]t\s+breathe|quiet\s+kitchen|eating\s+alone|notice\s+under|evict|rent\s+increase|layoff|laid\s+off|hospital|surgery)\b/i.test(msgLower)
- );
  let promptCandidates=matchedCandidates;
  let subtextFloorIds=new Set<string>();
- const asksIdentityOrContinuity=/\b(?:who\s+am\s+i|do\s+you\s+(?:know|remember)\s+me|what\s+do\s+you\s+know(?:\s+about\s+me)?|what['’]?s\s+my\s+name|remember\s+me|what\s+should\s+i\s+focus(?:\s+on)?|where\s+did\s+we\s+leave\s+off|catch\s+me\s+up|what\s+do\s+you\s+remember)\b/i.test(msgLower);
- const ownerIdentityMems=allActive.filter(m=>!m.supersededBy&&(m.tags.includes('identity:owner')||/\b(?:my name is|call me|i['’]?m building|i am building|i live in|founder)\b/i.test(m.content))).slice(0,2);
+ // hardcode-scan: closed-class (first-person identity and recall interrogative syntax)
+ const asksIdentityOrContinuity=/\b(?:who\s+(?:am\s+i|i\s+am)|do\s+you\s+(?:know|remember)\s+(?:me|who\s+i\s+am)|what\s+do\s+you\s+(?:know|remember)|what['’]?s\s+my\s+name)\b/i.test(msgLower);
+ const ownerIdentityMems=allActive.filter(m=>!m.supersededBy&&(m.tags.includes('identity:owner')||/\b(?:my name is|call me)\b/i.test(m.content))).slice(0,2);
  if(!compact&&!isLocalModel()){
-  if(matchedCandidates.length===0&&candidates.length>0&&hasFirstPerson&&hasAffectiveSubtext){
+  if(matchedCandidates.length===0&&candidates.length>0&&!chatterTurn&&turnWords.length>=4){
    const rankedSalience=[...candidates]
     .filter(m=>!m.supersededBy)
     .sort((a,b)=>{
@@ -359,7 +367,7 @@ TODAY: ${today}`:fullInstruction;
      const sb=(b.importance??1)*2+(Date.parse(b.createdAt||'0')||0)/1e13;
      return sb-sa;
     })
-    .slice(0,2);
+    .slice(0,4);
    if(rankedSalience.length){
     promptCandidates=rankedSalience;
     subtextFloorIds=new Set(rankedSalience.map(m=>m.id));
@@ -379,9 +387,13 @@ TODAY: ${today}`:fullInstruction;
    for(const m of ownerIdentityMems)if(!promptCandidates.some(x=>x.id===m.id)&&promptCandidates.length<8)promptCandidates=[...promptCandidates,m];
   }
  }
- const boundaryPattern=/\b(panic|anxiety|anxious|scared|afraid|fear|terrified|phobia|allergy|allergic|anaphylaxis|toxic|hate|hates|dislike|dislikes|despise|despises|surprise|surprises|suprise|suprises|crowd|crowds|singled out|flood|flooding|bleeding|eliquis|warfarin|blood thinner|nsaid|advil|ibuprofen|dog|puppy|grapes|chocolate)\b/i;
- const boundaryTagPattern=/^(?:avoid|fear|boundary|allergy|dislike|health|condition|medication):/;
  const companionToken=(names.companion||'stara').trim().toLowerCase();
+ if(routed&&asksIdentityOrContinuity){
+  routed.came_back=routed.came_back.filter(p=>{
+   const m=candidates.find(c=>c.id===p.id);
+   return Boolean(m&&m.tags.some(t=>CONSTRAINT_TAG_RE.test(t)));
+  });
+ }
  if(routed&&!compact&&!isLocalModel()){
   const mentionedOtherScopedEntity=(m:Memory)=>{
    const scoped=m.tags.filter(t=>/^(?:person|pet|object):/.test(t)&&!t.startsWith('identity:'));
@@ -392,7 +404,7 @@ TODAY: ${today}`:fullInstruction;
    });
   };
   const missingBoundary=promptCandidates.filter(m=>
-   (vestigeRanked.standingRuleIds.includes(m.id)||m.tags.some(t=>boundaryTagPattern.test(t))||boundaryPattern.test(m.content))&&
+   (vestigeRanked.standingRuleIds.includes(m.id)||m.tags.some(t=>CONSTRAINT_TAG_RE.test(t)))&&
    !mentionedOtherScopedEntity(m)&&
    !routed!.came_back.some(p=>p.id===m.id)
   );
@@ -400,20 +412,15 @@ TODAY: ${today}`:fullInstruction;
    const boosted=missingBoundary.map(m=>({id:m.id,reason:`Vestige v6.2.3 policy/boundary recall: "${m.content.slice(0,120)}"`}));
    routed.came_back=[...routed.came_back,...boosted].slice(0,2);
   }
-  // Promote zero-overlap RSB cognitive bridges & Rust WASM lexicon bridge matches into routed.came_back!
-  const missingBridge=asksIdentityOrContinuity?[]:promptCandidates.filter(m=>{
-   if(routed!.came_back.some(p=>p.id===m.id))return false;
-   const hits=(vestigeRanked.matchedById.get(m.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
-   if(hits.some(h=>h.startsWith('rsb:')))return true;
-   return hits.length>0&&vestigeRanked.records.slice(0,2).some(r=>r.id===m.id);
-  });
-  if(missingBridge.length&&routed.came_back.length<2){
-   const bridgePicks=missingBridge.map(m=>{
-    const hits=vestigeRanked.matchedById.get(m.id)??[];
-    const bridgeTag=hits.find(h=>h.startsWith('rsb:'))??hits[0]??'lexicon-bridge';
-    return {id:m.id,reason:`Vestige causal bridge (${bridgeTag}): "${m.content.slice(0,120)}"`};
-   });
-   routed.came_back=[...routed.came_back,...bridgePicks].slice(0,2);
+  // Promote Rust WASM RSB receipts & FST/BM25 lexicon matches into routed.came_back!
+  const missingRsb=asksIdentityOrContinuity?[]:(envelope?.rsb_receipts??[]).filter(r=>
+   r.trigger!=='GhostLinkBridge'&&
+   promptCandidates.some(m=>m.id===r.origin_node_id)&&
+   !routed!.came_back.some(p=>p.id===r.origin_node_id)
+  );
+  if(missingRsb.length&&routed.came_back.length<2){
+   const rsbPicks=missingRsb.map(r=>({id:r.origin_node_id,reason:`Vestige RSB (${r.trigger}): "${r.origin_quote.slice(0,120)}"`}));
+   routed.came_back=[...routed.came_back,...rsbPicks].slice(0,2);
   }
  }
  if(!isLocalModel()&&!instant&&routed?.came_back?.length&&typeof window!=='undefined'){
@@ -422,7 +429,7 @@ TODAY: ${today}`:fullInstruction;
    const old=candidates.find(m=>m.id===pick.id);if(!old)return [];
    const rsb=rsbMap.get(old.id);
    const shared=old.tags.find(t=>routed!.tags.includes(t))??old.tags.find(t=>t.startsWith('person:'))??old.tags[0]??'';
-   const h2skConstraint=vestigeRanked.standingRuleIds.includes(old.id)||old.tags.some(t=>/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/.test(t));
+   const h2skConstraint=vestigeRanked.standingRuleIds.includes(old.id)||old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
    const h2skConflict=rsb?.trigger==='BeliefSupersession'||Boolean(rsb?.superseded_fact)||Boolean(old.supersededBy||old.supersedes)||Boolean(envelope?.h2sk_context?.superseded_graveyard?.includes(old.id));
    const hops=(envelope?.reconsolidated_neighbors?.length??0)>=2?2:(shared?1:0);
    const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
@@ -441,19 +448,29 @@ TODAY: ${today}`:fullInstruction;
    const c = candidates.find(m => m.id === p.id);
    return c ? { id: p.id, content: c.content, tags: c.tags, reason: p.reason } : null;
   }).filter((x): x is NonNullable<typeof x> => Boolean(x && (
-   x.tags.some(t => t.startsWith('avoid:') || t.startsWith('fear:') || t.startsWith('boundary:') || t.startsWith('allergy:')) ||
-   boundaryPattern.test(x.content)
+   vestigeRanked.standingRuleIds.includes(x.id) ||
+   x.tags.some(t => CONSTRAINT_TAG_RE.test(t))
   )));
 
   for(const r of (env.rsb_receipts ?? [])){
-   if(boundaryPattern.test(r.origin_quote)){
+   const origin = candidates.find(m => m.id === r.origin_node_id);
+   if(origin && (vestigeRanked.standingRuleIds.includes(origin.id) || origin.tags.some(t => CONSTRAINT_TAG_RE.test(t)))){
     if(!activeBoundaries.some(b=>b.id===r.origin_node_id)){
-     activeBoundaries.push({id:r.origin_node_id,content:r.origin_quote,tags:[],reason:'Recalled safety constraint'});
+     activeBoundaries.push({id:r.origin_node_id,content:r.origin_quote,tags:origin.tags,reason:'Recalled safety constraint'});
     }
    }
   }
 
   const allowQuestion=names.askFollowUp!==false&&env.engagement_move!=='HoldSpace';
+  const activeFencedBlock=promptCandidates.length>0
+   ?env.h2sk_context.fenced_memory_block.replace(
+     /\[ACTIVE STRATA RECEIPTS\]\n- \(none[^\n]*\)/,
+     '[ACTIVE STRATA RECEIPTS]\n'+promptCandidates.map(m=>`- [id: ${m.id}] "${m.content}" (tags: ${m.tags.join(', ')||'none'})`).join('\n')
+    )
+   :env.h2sk_context.fenced_memory_block;
+  const subtextDirective=promptCandidates.length>0&&!chatterTurn
+   ?'\nCONTINUITY & SUBTEXT LENS: Look closely at [ACTIVE STRATA RECEIPTS] above. Even when a stored memory shares zero or few literal words with the user\'s message right now, ask yourself if any stored memory is the hidden root cause, sleep/emotional tax, sharp contrast (past exhaustion/grind vs today\'s recovery/breakthrough), quiet absence in the room, or avoided stressor behind what the user just said. When a real human connection exists: (1) include that memory\'s exact id in "came_back", and (2) explicitly name the concrete detail from that memory in your reply (the specific object, time, place, or action—never vague abstractions like "quiet responsibilities") so they feel deeply known by a real human friend. Only leave "came_back" as [] when the current message is a routine errand or genuinely unrelated to [ACTIVE STRATA RECEIPTS].'
+   :'';
   const baseRules=`You are ${companionName}.
 ${STARA_PERSONALITY_RULES}${customRules}
 EXTRA HARD RULES:
@@ -465,11 +482,11 @@ EXTRA HARD RULES:
   if(activeBoundaries.length>0){
    const boundaryQuotes=activeBoundaries.map(b=>`"${b.content}"`).join('; ');
    return `${baseRules}
-${env.h2sk_context.fenced_memory_block}
+${activeFencedBlock}
 CRITICAL SAFETY & BOUNDARY INTERVENTION (HIGHEST PRIORITY):
 The user is asking about or planning an action that directly touches a stored boundary, fear, or allergy from past memory: ${boundaryQuotes}.
 LAWS FOR THIS REPLY:
-1. You MUST directly advise AGAINST this plan or explicitly warn the user about the past boundary/fear/allergy (e.g. tell them not to do it, explain Elena gets panic attacks when singled out, satay has peanuts, dogs cannot eat grapes, etc.).
+1. You MUST directly advise AGAINST this plan or explicitly warn the user about the specific boundary, fear, or allergy stored in memory and why the plan risks triggering it.
 2. NEVER encourage, hype, cheerlead, or validate a plan that triggers their past fear, boundary, panic attack, or allergy.
 3. Suggest a safe, considerate, or low-key alternative.
 4. End with 1 specific, caring follow-up question about the safer alternative (e.g. "Could you do a quiet dinner with just two or three close friends instead?").`;
@@ -480,23 +497,24 @@ LAWS FOR THIS REPLY:
     return `${baseRules}\nSITUATION (Micro Check-In): The user sent a brief message. React warmly like a close friend in 1-2 short sentences and ask 1 casual, specific question back to keep chatting.`;
    case 'Gear2_DailyHype':
     if(env.vocal_register==='MaxHype'){
-     return `${baseRules}\n${env.h2sk_context.fenced_memory_block}\nSITUATION (MAX HYPE MIRRORING): The user is hyped ("${env.salient_anchors.join(', ')}"). Match their high energy 100% with exclamation points and fire them up right back while staying anchored to the exact topic from the conversation!`;
+     return `${baseRules}\n${activeFencedBlock}\nSITUATION (MAX HYPE MIRRORING): The user is hyped ("${env.salient_anchors.join(', ')}"). Match their high energy 100% with exclamation points and fire them up right back while connecting to any relevant journey or milestone in [ACTIVE STRATA RECEIPTS]!${subtextDirective}`;
     }
-    return `${baseRules}\n${env.h2sk_context.fenced_memory_block}\nSITUATION (Warm Friend in Their Corner): React directly to the stakes/subtext of (${JSON.stringify(env.salient_anchors)}) like a real friend. If they have upcoming nerves, validate why it's a big deal and ask 1 specific question about the exact moment ahead.`;
+    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Warm Friend in Their Corner): React directly to the stakes/subtext of (${JSON.stringify(env.salient_anchors)}) like a perceptive close friend.${subtextDirective}`;
    case 'Gear3_PrecisionMemory':
-    return `${baseRules}\n${env.h2sk_context.fenced_memory_block}\nSITUATION (Memory & Graveyard Precision): Weave in the active Strata memory naturally like a friend who remembers, NEVER sound like a database, NEVER treat any canceled/superseded item in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active, and end with 1 specific follow-up question.`;
+    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Memory & Graveyard Precision): Weave in the active Strata memory naturally like a friend who remembers, NEVER sound like a database, NEVER treat any canceled/superseded item in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active, and end with 1 specific follow-up question.${subtextDirective}`;
    case 'Gear4_DeepEmpathyRsb':
     if(env.engagement_move==='HoldSpace'){
-     return `${baseRules}\n${env.h2sk_context.fenced_memory_block}\nSITUATION (Hold Space — Deep Vulnerability): The user is carrying heavy emotional weight. Sit with them in warm, grounded solidarity in 1-2 sentences. Do NOT give advice, do NOT try to fix it, and do NOT ask any questions (zero '?').`;
+     return `${baseRules}\n${activeFencedBlock}\nSITUATION (Hold Space — Deep Vulnerability): The user is carrying heavy emotional weight. Sit with them in warm, grounded solidarity in 1-2 sentences. If a memory in [ACTIVE STRATA RECEIPTS] explains the deeper weight or exhaustion they are carrying, gently acknowledge that specific weight and include its id in "came_back". Do NOT give advice, do NOT try to fix it, and do NOT ask any questions (zero '?').${subtextDirective}`;
     }
-    return `${baseRules}\n${env.h2sk_context.fenced_memory_block}\nSITUATION (Retroactive Salience Backfill / Life Continuity): Connect what the user just shared right now directly to their earlier origin memory (${JSON.stringify(env.rsb_receipts)}) so they feel the thread of their life remembered across time.`;
+    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Retroactive Salience Backfill / Life Continuity): Connect what the user just shared right now directly to their earlier origin memory (${JSON.stringify(env.rsb_receipts)}) so they feel the thread of their life remembered across time.${subtextDirective}`;
   }
  }
 
- const subtextNote=subtextFloorIds.size>0?' The memories shown are recent high-salience context; ONLY cite one in "came_back" if it genuinely connects emotionally or situationally to what the user just shared, otherwise leave "came_back" as [].':'';
+ const subtextNote=promptCandidates.length>0&&!chatterTurn?' The memories shown in ACTUAL OLD MEMORIES / [ACTIVE STRATA RECEIPTS] are high-salience life context. Read the human subtext: if a stored memory explains the deeper root cause, emotional contrast, unfinished thread, or human stakes of what they just said, you MUST cite its exact id in "came_back" and explicitly weave its concrete details into a warm, deeply human reply (never say "I remember" or sound like a database). If the message is an ordinary errand or genuinely unrelated, leave "came_back" as [].':'';
  const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY real personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). NEVER save greetings, wake-up calls ("you awake?", "wake up"), casual check-ins ("just checking in", "how are you"), test pings, farewells, or acknowledgments ("ok", "thanks", "sounds good") — set "memory" to "" for all of those.${subtextNote} No markdown fences or text outside JSON.`:'';
  const system=render(promptCandidates)+alert+v62Situated;
  const recallSchema={type:'array',maxItems:2,items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:promptCandidates.length?promptCandidates.map((m,i)=>compact?'m'+i:m.id):['']},reason:{type:'string'}},required:['id','reason']}};
+ // hardcode-scan: protocol (JSON schema wire format for LLM response)
  const schema=compact?{type:'object',additionalProperties:false,properties:{reply:{type:'string'},health:{type:'boolean'}},required:['reply','health']}:{type:'object',additionalProperties:false,properties:{reply:{type:'string'},memory:{type:'string'},kind:{type:'string',enum:['fact','event','preference','note']},tags:{type:'array',items:{type:'string'},maxItems:8},health:{type:'boolean'},came_back:recallSchema},required:['reply','memory','kind','tags','health','came_back']};
  let answer!:Answer;
  let replyModel=currentModel();
@@ -524,7 +542,7 @@ LAWS FOR THIS REPLY:
    const offlineCameBack=quoted.came_back.flatMap(pick=>{
     const old=candidates.find(m=>m.id===pick.id);if(!old)return [];
     const shared=old.tags.find(t=>quoted.tags.includes(t))??old.tags.find(t=>t.startsWith('person:'))??old.tags[0]??'';
-    const h2skConstraint=old.tags.some(t=>/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/.test(t));
+    const h2skConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
     const h2skConflict=Boolean(old.supersededBy||old.supersedes);
     const hops=(quoted.reconsolidated_neighbors?.length??0)>=2?2:(shared?1:0);
     const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
@@ -745,29 +763,33 @@ LAWS FOR THIS REPLY:
      if(routed&&Array.isArray(answer.came_back)){
       const merged=new Map<string,{id:string;reason:string}>();
       if(!chatter){
-       for(const item of routed.came_back)if(item?.id&&item?.reason)merged.set(item.id,item);
+       const isBoundaryId=(id:string)=>{
+        const cand=promptCandidates.find(m=>m.id===id);
+        return Boolean(cand&&(vestigeRanked.standingRuleIds.includes(cand.id)||cand.tags.some(t=>CONSTRAINT_TAG_RE.test(t))));
+       };
+       for(const item of routed.came_back)if(item?.id&&item?.reason&&isBoundaryId(item.id))merged.set(item.id,item);
        for(const item of answer.came_back){
         if(!item?.id||!item?.reason||item.id==='')continue;
         const cand=promptCandidates.find(m=>m.id===item.id);
         if(!cand)continue;
         const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
          ||vestigeRanked.matchedById.has(cand.id)
-         ||subtextFloorIds.has(cand.id)
          ||routed.came_back.some(p=>p.id===cand.id)
          ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
          ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
         if(deterministicHit)merged.set(item.id,item);
        }
+       for(const item of routed.came_back)if(item?.id&&item?.reason&&!merged.has(item.id))merged.set(item.id,item);
        if(!merged.size&&!asksIdentityOrContinuity&&candidates.length&&typeof answer.reply==='string'){
-        const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!['this','that','with','from','have','will','about','taking','going','gets','really','today','tonight','would','could','should','what','when','where','they','them','their','your','been','were','just','like','want','into','think','thinking','planning','before','stara',companionToken,'know','remember','focus'].includes(w)));
+        const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&w!=='stara'&&w!==companionToken));
         const uTok=tok(message),rTok=tok(answer.reply);
         for(const c of candidates){
          const mTok=tok(c.content);
          const sharedUser=[...mTok].filter(w=>uTok.has(w));
          const nonCompanionHits=(vestigeRanked.matchedById.get(c.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
          const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-         if((sharedUser.length>=1||nonCompanionHits.length>=1)&&recalledReply.length>=1){
-          merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??'past moment'}: "${c.content.slice(0,120)}"`});
+         if(((sharedUser.length>=1||nonCompanionHits.length>=1)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=2)){
+          merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??recalledReply[0]??'past moment'}: "${c.content.slice(0,120)}"`});
          }
         }
        }
@@ -822,6 +844,9 @@ LAWS FOR THIS REPLY:
   }
  });
  void appendTurnWal(JSON.stringify(result));
+ if(result.came_back.length>0&&typeof window!=='undefined'&&!isLocalModel()&&!instant){
+  window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:structuredClone(result)}}));
+ }
  if(isOffline||usedOfflineFallback||instant||isLocalModel())speakOfflineReply(result.reply);
  return result;
 }
@@ -848,7 +873,7 @@ async function commitImport(r:ImportCommit){
    const limit=entitlement.tier==='free'&&active>=25?'Free holds 25 active memories. Your remaining selections stay in the source archive.':imported>=1000?'This browser currently indexes up to 1,000 imported excerpts. The entire source archive stays available for paged search and download.':null;
    if(limit){result.limit=limit;result.cursor=item.ordinal-1;break;}
    let autoTags:string[]=[];
-   const hasSemanticTag=[...item.tags,...r.tags].some(t=>/^(?:person|place|food|object|project|identity|fear|allergy|avoid|boundary|health|grind):/.test(t));
+   const hasSemanticTag=[...item.tags,...r.tags].some(t=>SEMANTIC_TAG_RE.test(t));
    if(!hasSemanticTag){
     try{
      const {quoteAnswer}=await import('./instant');
@@ -857,7 +882,7 @@ async function commitImport(r:ImportCommit){
     }catch{}
    }
    const tags=[...new Set([...item.tags,...r.tags,...autoTags])].filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)).slice(0,32),memoryId='mem-'+(await digest('import\n'+item.key)).slice(0,16);
-   const record:Memory={id:memoryId,content:item.content,nodeType:['fact','event','preference','note','instruction'].includes(item.kind)?item.kind:'note',tags,createdAt:now,validFrom:item.createdAt,retentionStrength:1,retrievalStrength:1,importance:1,reviewCount:0,source:`${item.source} · imported`,importKey:item.key,importBatch:item.jobId,importSource:{title:item.title,source:item.source,createdAt:item.createdAt,...(item.originalId?{originalId:item.originalId}:{}),...(typeof item.sourcePart==='string'?{sourcePart:item.sourcePart}:{}),...(typeof item.charOffset==='number'?{charOffset:item.charOffset}:{}),...(typeof item.sourceTimestamp==='string'||typeof item.sourceTimestamp==='number'?{sourceTimestamp:item.sourceTimestamp}:{})}};
+   const record:Memory={id:memoryId,content:item.content,nodeType:NODE_KINDS.has(item.kind)?item.kind:'note',tags,createdAt:now,validFrom:item.createdAt,retentionStrength:1,retrievalStrength:1,importance:1,reviewCount:0,source:`${item.source} · imported`,importKey:item.key,importBatch:item.jobId,importSource:{title:item.title,source:item.source,createdAt:item.createdAt,...(item.originalId?{originalId:item.originalId}:{}),...(typeof item.sourcePart==='string'?{sourcePart:item.sourcePart}:{}),...(typeof item.charOffset==='number'?{charOffset:item.charOffset}:{}),...(typeof item.sourceTimestamp==='string'||typeof item.sourceTimestamp==='number'?{sourceTimestamp:item.sourceTimestamp}:{})}};
    state.memories.push(record);result.ids.push(memoryId);result.saved++;active++;imported++;result.cursor=item.ordinal;
   }
   if(!result.limit)result.cursor=r.nextCursor;

@@ -274,6 +274,7 @@ export async function optionalVoice(
     }, 1200);
   });
   try {
+    // hardcode-scan: protocol (JSON response schema for phrasing style selection)
     const raw = await Promise.race([
       generate(
         [

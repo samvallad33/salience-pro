@@ -236,10 +236,12 @@ impl ArenaRuntime {
     }
 
     pub fn recall(&self, query: &str, now_ms: i64, top_k: usize) -> Vec<ArenaRecallHit> {
+        let q_words = words(query);
         let q_stems: Vec<String> = open_class_stems(query).into_iter().collect();
-        if q_stems.is_empty() {
+        if q_stems.is_empty() && q_words.is_empty() {
             return Vec::new();
         }
+        let (q_valence, q_arousal) = crate::instant::compute_affect(query, &q_words);
 
         let mut term_bitmaps: Vec<(String, f32, RoaringBitmap)> = Vec::new();
         let mut union_bm = RoaringBitmap::new();
@@ -267,12 +269,16 @@ impl ArenaRuntime {
                         bm |= s_bm;
                     }
                 }
-                for (bridge_term, w) in lexicon_fst::ppmi_bridges(stem, 4) {
-                    if w >= 90 {
-                        let b_bm = self.lookup_posting(fnv1a_hash(&bridge_term));
+                for (bridge_term, w) in lexicon_fst::ppmi_bridges(stem, 8) {
+                    if w >= 45 {
+                        let b_stem = crate::instant::stem(&bridge_term);
+                        let mut b_bm = self.lookup_posting(fnv1a_hash(&bridge_term));
+                        if b_stem != bridge_term {
+                            b_bm |= self.lookup_posting(fnv1a_hash(&b_stem));
+                        }
                         if !b_bm.is_empty() {
                             union_bm |= &b_bm;
-                            term_bitmaps.push((bridge_term, (ic * 0.45).max(0.8), b_bm));
+                            term_bitmaps.push((bridge_term, (ic * 0.55).max(0.9), b_bm));
                         }
                     }
                 }
@@ -284,21 +290,26 @@ impl ArenaRuntime {
             }
         }
 
+        let now_sec = now_ms / 1000;
+        let base_len = self.base_turns.len();
+        let total_len = self.total_turns();
+        if total_len <= 64 {
+            for idx in 0..total_len as u32 {
+                union_bm.insert(idx);
+            }
+        }
         if union_bm.is_empty() {
             return Vec::new();
         }
-
-        let now_sec = now_ms / 1000;
-        let base_len = self.base_turns.len();
         let mut scored: Vec<(f32, u32, Vec<String>)> = Vec::with_capacity(union_bm.len().min(512) as usize);
 
         for turn_idx in union_bm.iter() {
-            let (ts, stability, superseded) = if (turn_idx as usize) < base_len {
+            let (content, tags, ts, stability, superseded) = if (turn_idx as usize) < base_len {
                 let t = &self.base_turns[turn_idx as usize];
-                (t.timestamp, t.stability, t.superseded)
+                (&t.content, &t.tags, t.timestamp, t.stability, t.superseded)
             } else {
                 let t = &self.extra_turns[(turn_idx as usize) - base_len];
-                (t.timestamp, t.stability, t.superseded)
+                (&t.content, &t.tags, t.timestamp, t.stability, t.superseded)
             };
             if superseded {
                 continue;
@@ -312,6 +323,46 @@ impl ArenaRuntime {
                     matched_terms.push(term.clone());
                 }
             }
+
+            if total_len <= 64 && lexicon_fst::is_loaded() {
+                let doc_stems = open_class_stems(content);
+                for qs in &q_stems {
+                    for ds in &doc_stems {
+                        if qs != ds {
+                            if let Some((_, lcs_ic)) = lexicon_fst::shared_hypernym_ic(qs, ds) {
+                                if lcs_ic >= 2.2 {
+                                    ic_sum += lcs_ic * 0.45;
+                                    if !matched_terms.contains(ds) {
+                                        matched_terms.push(ds.clone());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let has_semantic_tags = tags.iter().any(|t| t.contains(':'));
+            if has_semantic_tags && (q_valence.abs() >= 0.40 || q_arousal >= 0.48 || !matched_terms.is_empty()) {
+                let d_words = words(content);
+                let (d_val, d_aro) = crate::instant::compute_affect(content, &d_words);
+                let surprisal_s0 = surprisal_initial_stability(content);
+                let affect_contrast = if (q_valence * d_val) < 0.0 {
+                    (q_valence - d_val).abs() * 1.35
+                } else if q_valence <= -0.25 && d_val <= -0.25 {
+                    (q_valence.abs() + d_val.abs()) * 0.95
+                } else {
+                    (q_arousal * d_aro) * 0.65
+                };
+                let rsb_resonance = (surprisal_s0 * 0.55) + affect_contrast;
+                if rsb_resonance > 0.8 {
+                    ic_sum += rsb_resonance;
+                    if matched_terms.is_empty() {
+                        matched_terms.push("fst:affect-rsb".to_string());
+                    }
+                }
+            }
+
             if ic_sum <= 0.0 {
                 continue;
             }

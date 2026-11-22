@@ -42,6 +42,6 @@
       {#if picked}<PickReceipt pick={{kind:'receipt',id:receipt.receipt_id,label:`${receipt.old_score.toFixed(8)} → ${receipt.new_score.toFixed(8)}`,detail:receipt.reason}} onclose={()=>picked=false}/>{/if}
     {/if}
     <button class="test-control" onclick={()=>show=!show}>{show?'Unmount shared views':'Mount shared views'}</button>
-    <p class="footnote">This proof replays an existing synthetic result. It does not run Backfill or infer ingredients at Bangkok Garden. Undo and permit actions are outside this spike.</p>
+    <p class="footnote">This proof replays an existing synthetic result. It does not run Backfill or infer ingredients from the meal. Undo and permit actions are outside this spike.</p>
   </main>
 </div>

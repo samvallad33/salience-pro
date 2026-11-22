@@ -68,6 +68,9 @@ describe('User memory & Strata log upload -> instant identity + RSB on next prom
         new URL('../src/lib/web/instant-core/salience_web_core_bg.wasm', import.meta.url)
       ),
     });
+    core.init_lexicon_v2(
+      readFileSync(new URL('../public/data/stara-lexicon-v2.bin', import.meta.url))
+    );
 
     invoke = (await import('../src/lib/web/owner')).invoke;
     await invoke('prefs_set', { request: { adult: true, health: true } });

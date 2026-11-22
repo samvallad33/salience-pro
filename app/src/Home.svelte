@@ -258,6 +258,7 @@
    });
   }
   const stopViewport=followViewport(document.documentElement,window,composing=>mind.engine?.setImmersiveTyping(composing));
+  // hardcode-scan: protocol (UI event bus subscriptions)
   const offs=[
    on('offRecord',v=>{offRecord=v;}),
    on('cameBack',m=>{

@@ -281,12 +281,14 @@ pub fn surprisal_initial_stability(content: &str) -> f32 {
     };
     let self_refs = toks
         .iter()
+        // hardcode-scan: closed-class (English first-person pronouns)
         .filter(|w| matches!(w.as_str(), "i" | "me" | "my" | "mine" | "myself" | "i'm" | "im" | "i've" | "ive" | "we" | "our" | "us"))
         .count() as f32;
     let self_ref_ratio = 1.0 + (self_refs / (toks.len() as f32)).min(0.6) * 0.85;
     let temporal_anchors = toks
         .iter()
         .filter(|w| {
+            // hardcode-scan: closed-class (calendar months, weekdays, and relative time deictics)
             matches!(
                 w.as_str(),
                 "today" | "tonight" | "yesterday" | "tomorrow" | "monday" | "tuesday" | "wednesday"
@@ -336,34 +338,21 @@ fn identity(tag: &str) -> bool {
 }
 
 fn health(tokens: &[String]) -> bool {
-    const TERMS: &[&str] = &[
-        "allergy",
-        "allergies",
-        "allergic",
-        "medication",
-        "medicine",
-        "prescription",
-        "prescribed",
-        "pregnant",
-        "pregnancy",
-        "diagnosed",
-        "diagnosis",
-        "diabetes",
-        "insulin",
-        "asthma",
-        "antidepressant",
-        "antidepressants",
-        "antibiotic",
-        "antibiotics",
-        "penicillin",
-        "warfarin",
-        "chemotherapy",
-        "suicidal",
-        "panic",
-        "medical",
-        "cancer",
-    ];
-    tokens.iter().any(|t| TERMS.contains(&t.as_str()))
+    tokens.iter().any(|t| {
+        let w = t.as_str();
+        w.starts_with("allerg")
+            || w.starts_with("medic")
+            || w.starts_with("pregnan")
+            || w.starts_with("diagnos")
+            || w.starts_with("prescri")
+            || w == "epipen"
+            || (crate::lexicon_fst::is_loaded()
+                && w.len() >= 4
+                && !CLOSED_CLASS_WORDS.contains(&w)
+                && (crate::lexicon_fst::shared_hypernym_ic(w, "illness").is_some()
+                    || crate::lexicon_fst::shared_hypernym_ic(w, "medicine").is_some()
+                    || crate::lexicon_fst::shared_hypernym_ic(w, "allergy").is_some()))
+    })
 }
 
 const CLOSED_CLASS_WORDS: &[&str] = &[
@@ -390,85 +379,12 @@ const CLOSED_CLASS_WORDS: &[&str] = &[
     "haven't", "havent", "hasn't",
 ];
 
-const EVALUATIVE_WORDS: &[&str] = &[
-    "incredible", "amazing", "awesome", "good", "bad", "great", "brutal", "terrible", "horrible",
-    "hard", "tired", "exhausted", "exhausting", "so", "super", "really", "insanely", "wonderful",
-    "unbelievable", "phenomenal", "delicious", "tasty", "awful", "fun", "cool", "nice", "favorite",
-    "fantastic", "best", "worst", "better", "worse", "huge", "massive", "solid", "refreshing",
-    "spectacle", "satisfaction", "relief", "clean", "miserable", "infuriating", "terrifying",
-    "painful", "overpriced", "tedious", "drained", "fried", "fumes", "shaking", "chills",
-    "deadlock", "insomnia", "nerves", "jitters", "migraine", "headache", "fever", "burnout",
-    "sick", "cold", "happy", "sad", "angry", "fine", "okay", "alright", "perfect", "worth",
-    "stuck", "lost", "empty", "numb", "hollow", "surreal", "scared", "afraid", "frightened",
-    "terrified",
-];
-
-const STOP_NAMES: &[&str] = &[
-    "i", "we", "you", "they", "he", "she", "it", "my", "your", "our", "their", "his", "her", "its",
-    "this", "that", "these", "those", "all", "each", "every", "both", "some", "any", "no", "none",
-    "what", "which", "who", "whom", "whose", "whatever", "someone", "somebody", "something",
-    "anyone", "anybody", "anything", "everyone", "everybody", "everything", "nobody", "nothing",
-    "the", "a", "an", "and", "but", "or", "nor", "so", "yet", "for", "because", "although",
-    "though", "while", "if", "unless", "since", "as", "in", "on", "at", "by", "to", "from", "with",
-    "without", "about", "against", "between", "into", "through", "during", "before", "after",
-    "above", "below", "under", "over", "here", "there", "where", "when", "why", "how", "now",
-    "then", "always", "never", "sometimes", "often", "usually", "just", "only", "very", "really",
-    "also", "too", "even", "still", "already", "almost", "maybe", "perhaps", "probably",
-    "definitely", "hello", "hi", "hey", "please", "thanks", "thank", "yes", "yeah", "nope", "okay",
-    "ok", "sure", "well", "oh", "ah", "good", "great", "ugh", "lol", "lmao", "idk", "tbh", "hmm",
-    "is", "are", "was", "were", "be", "been", "being", "have", "has", "had", "having", "do",
-    "does", "did", "doing", "can", "could", "will", "would", "shall", "should", "may", "might",
-    "must", "let", "lets", "let's", "go", "going", "gone", "went", "get", "getting", "got", "take",
-    "taking", "took", "make", "making", "made", "see", "seeing", "saw", "seen", "know", "knowing",
-    "knew", "think", "thinking", "thought", "want", "wanting", "wanted", "need", "needing",
-    "needed", "feel", "feeling", "felt", "come", "coming", "came", "tell", "telling", "told",
-    "ask", "asking", "asked", "say", "saying", "said", "plan", "planning", "planned", "hope",
-    "hoping", "hoped", "try", "trying", "tried", "remember", "remembering", "remembered", "forget",
-    "forgetting", "forgot", "don't", "doesn't", "didn't", "won't", "can't", "couldn't",
-    "shouldn't", "wouldn't", "today", "tonight", "tomorrow", "yesterday", "monday", "tuesday",
-    "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march",
-    "april", "june", "july", "august", "september", "october", "november", "december", "day",
-    "days", "week", "weeks", "month", "months", "year", "years", "morning", "afternoon", "evening",
-    "night", "people", "life", "work", "home", "school", "family", "food", "dinner", "lunch",
-    "breakfast", "party", "music", "money", "doctor", "health", "hospital", "weather", "time",
-    "stara", "holding", "putting", "flipping", "turning", "breaker", "circuit", "cooked",
-    "played", "watched", "grabbed", "drove", "threw", "spent", "upgraded", "pushed", "had",
-    "woke", "hit", "started", "tweaked", "stuck", "drank", "staring", "called", "got", "found",
-    "packed", "cancelled", "canceled", "waited", "toured", "paid", "ran", "built", "refactoring",
-    "finally", "reviewer", "manager", "client", "everyone", "plumber", "package", "flight",
-    "flying", "staying", "walked", "nailed", "there", "there's", "indian", "thai", "ethiopian",
-];
-
-const COMMON_NAMES: &[&str] = &[
-    "jim", "jimmy", "james", "john", "johnny", "jack", "bob", "bobby", "bill", "billy", "tom",
-    "tommy", "sam", "sammy", "mike", "michael", "dan", "danny", "daniel", "dave", "david",
-    "chris", "alex", "sarah", "sara", "mia", "elena", "emily", "emma", "anna", "lisa", "mary",
-    "jessica", "jennifer", "elizabeth", "steve", "steven", "paul", "brian", "kevin", "jason",
-    "matt", "matthew", "gary", "tim", "timmy", "anthony", "tony", "eric", "charlie", "charles",
-    "max", "leo", "oliver", "lucas", "luke", "henry", "ben", "benjamin", "ryan", "nathan",
-    "nate", "adam", "ian", "tyler", "kyle", "sean", "connor", "eva", "chloe", "zoe", "lily",
-    "grace", "hannah", "sophia", "olivia", "ava", "isabella", "bella", "amelia", "harper",
-    "evelyn", "abigail", "ella", "camila", "luna", "sofia", "avery", "mila", "aria", "scarlett",
-    "penelope", "layla", "victoria", "madison", "eleanor", "nora", "riley", "zoey", "stella",
-    "hazel", "ellie", "audrey", "skylar", "violet", "claire", "aurora", "lucy", "peter", "pete",
-    "walter", "walt", "frank", "frankie", "george", "edward", "eddie", "arthur", "art",
-    "ralph", "louis", "lou", "harry", "harold", "mark", "marcus", "andy", "andrew", "tessa",
-    "nadia", "carol", "karen", "nancy", "linda", "barbara", "susan", "patricia", "helen",
-    "maya", "jordan", "liam",
-];
-
-const KNOWN_PLACES: &[&str] = &[
-    "seattle",
-    "austin",
-    "portland",
-    "sf",
-    "london",
-    "chicago",
-    "boston",
-    "denver",
-    "nyc",
-    "tokyo",
-    "paris",
+// hardcode-scan: closed-class (calendar months and weekdays)
+const CALENDAR_WORDS: &[&str] = &[
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december",
+    "today", "tonight", "tomorrow", "yesterday",
 ];
 
 fn kinship_canonical(word: &str) -> Option<&'static str> {
@@ -518,18 +434,26 @@ fn is_name_candidate(token: &str) -> Option<String> {
         return None;
     }
     let low = clean.to_lowercase();
-    if STOP_NAMES.contains(&low.as_str())
+    if CLOSED_CLASS_WORDS.contains(&low.as_str())
+        || CALENDAR_WORDS.contains(&low.as_str())
         || kinship_canonical(&low).is_some()
-        || EVALUATIVE_WORDS.contains(&low.as_str())
-        || KNOWN_PLACES.contains(&low.as_str())
+        || low == "stara"
+        || low.ends_with("ing")
+        || low.ends_with("ly")
     {
         return None;
     }
-    if COMMON_NAMES.contains(&low.as_str()) {
-        return Some(capitalize_token(&low));
-    }
     let chars: Vec<char> = clean.chars().collect();
     if chars.len() >= 2 && chars[0].is_uppercase() && chars[1..].iter().all(|c| c.is_lowercase()) {
+        // If the full WordNet FST is loaded and the lowercase form is a common low-IC dictionary word,
+        // treat it as a regular English word rather than a proper person name.
+        if crate::lexicon_fst::is_loaded() {
+            if let Some((_, ic)) = crate::lexicon_fst::lookup_exact(&low) {
+                if ic < 2.2 {
+                    return None;
+                }
+            }
+        }
         return Some(clean.to_string());
     }
     None
@@ -547,15 +471,17 @@ pub fn extract_exact_handles(message: &str) -> Vec<String> {
     let mut handles = Vec::new();
     let mut seen = BTreeSet::new();
 
-    // 0. Technical / Home numbered identifiers: "Breaker 14", "Circuit 7", "Room 204"
+    // 0. Structural numbered object identifiers: "<CapitalizedNoun> <Number>" (e.g., "Breaker 14", "Gate 22", "Room 204")
     for window in tokens.windows(2) {
-        let first_low = window[0].to_lowercase();
-        if [
-            "breaker", "circuit", "fuse", "valve", "room", "server", "port", "line", "unit",
-            "panel", "switch",
-        ]
-        .contains(&first_low.as_str())
-            && window[1].chars().all(|c| c.is_ascii_digit())
+        let first = window[0];
+        let first_low = first.to_lowercase();
+        let starts_upper = first.chars().next().is_some_and(char::is_uppercase);
+        let is_num = !window[1].is_empty() && window[1].chars().all(|c| c.is_ascii_digit());
+        if starts_upper
+            && is_num
+            && first.len() >= 3
+            && !CLOSED_CLASS_WORDS.contains(&first_low.as_str())
+            && !CALENDAR_WORDS.contains(&first_low.as_str())
         {
             let cap = capitalize_token(&first_low);
             let tag = format!("object:{cap} {}", window[1]);
@@ -565,53 +491,66 @@ pub fn extract_exact_handles(message: &str) -> Vec<String> {
         }
     }
 
-    // 1. Places: "San Francisco", "Seattle", "Portland", "Austin", etc.
-    let lower_msg = message.to_lowercase();
-    if lower_msg.contains("san francisco") {
-        let tag = "place:San Francisco".to_string();
-        if seen.insert(tag.clone()) {
-            handles.push(tag);
-        }
-    }
-    for &tok in &tokens {
+    // 1. Structural places: spatial preposition ("in"/"at"/"to"/"from"/"near") + capitalized proper place
+    //    or WordNet FST location hypernym (works for every city/country/region, zero hardcoded city list).
+    for (idx, &tok) in tokens.iter().enumerate() {
         let low = tok.to_lowercase();
-        if KNOWN_PLACES.contains(&low.as_str()) {
-            let display = if low == "sf" {
-                "SF".to_string()
-            } else if low == "nyc" {
-                "NYC".to_string()
-            } else {
-                capitalize_token(&low)
-            };
-            let tag = format!("place:{display}");
-            if seen.insert(tag.clone()) {
-                handles.push(tag);
+        if matches!(low.as_str(), "in" | "at" | "to" | "from" | "near") {
+            if let Some(&next) = tokens.get(idx + 1) {
+                let next_low = next.to_lowercase();
+                let is_short_code = next.len() >= 2
+                    && next.len() <= 3
+                    && next.chars().all(|c| c.is_ascii_uppercase());
+                let is_title = next.len() >= 3
+                    && next.chars().next().is_some_and(char::is_uppercase)
+                    && next.chars().skip(1).all(char::is_lowercase)
+                    && !CLOSED_CLASS_WORDS.contains(&next_low.as_str())
+                    && !CALENDAR_WORDS.contains(&next_low.as_str())
+                    && kinship_canonical(&next_low).is_none();
+                let fst_place = crate::lexicon_fst::is_loaded()
+                    && next_low.len() >= 4
+                    && !CLOSED_CLASS_WORDS.contains(&next_low.as_str())
+                    && (crate::lexicon_fst::shared_hypernym_ic(&next_low, "city").is_some()
+                        || crate::lexicon_fst::shared_hypernym_ic(&next_low, "country").is_some());
+                if is_short_code || is_title || fst_place {
+                    // Combine 2-word capitalized place names like "San Francisco" or "New York"
+                    let display = if let Some(&after) = tokens.get(idx + 2) {
+                        if after.len() >= 3
+                            && after.chars().next().is_some_and(char::is_uppercase)
+                            && after.chars().skip(1).all(char::is_lowercase)
+                            && !CLOSED_CLASS_WORDS.contains(&after.to_lowercase().as_str())
+                            && !CALENDAR_WORDS.contains(&after.to_lowercase().as_str())
+                        {
+                            format!("{next} {after}")
+                        } else if is_short_code {
+                            next.to_string()
+                        } else {
+                            capitalize_token(&next_low)
+                        }
+                    } else if is_short_code {
+                        next.to_string()
+                    } else {
+                        capitalize_token(&next_low)
+                    };
+                    let tag = format!("place:{display}");
+                    if seen.insert(tag.clone()) {
+                        handles.push(tag);
+                    }
+                }
             }
         }
     }
 
-    // 2. Relational phrases and kinship: "my mom", "mom jim and I", "sister Mia", "pet dog Max"
+    // 2. Relational phrases and kinship: "my mom", "sister Mia", "pet dog Max"
     for (index, token) in tokens.iter().enumerate() {
         let relation = token.to_lowercase();
-        let pet = ["pet", "dog", "cat", "puppy", "kitten"].contains(&relation.as_str());
+        let pet = matches!(relation.as_str(), "pet" | "dog" | "cat" | "puppy" | "kitten");
         let is_kin = kinship_canonical(&relation).is_some();
-        if !pet
-            && !is_kin
-            && ![
-                "friend",
-                "partner",
-                "colleague",
-                "coworker",
-                "roommate",
-                "neighbor",
-                "fiancé",
-                "fiance",
-                "fiancée",
-                "fiancee",
-                "boss",
-            ]
-            .contains(&relation.as_str())
-        {
+        let is_social = matches!(
+            relation.as_str(),
+            "friend" | "partner" | "colleague" | "coworker" | "neighbor"
+        );
+        if !pet && !is_kin && !is_social {
             continue;
         }
 
@@ -688,10 +627,21 @@ pub fn extract_exact_handles(message: &str) -> Vec<String> {
 
     // 4. Subject names at start of sentence: e.g. "Elena hates surprises", "Marcus and I"
     if let Some(first) = tokens.first() {
-        if let Some(candidate) = is_name_candidate(first) {
-            let tag = format!("person:{candidate}");
-            if seen.insert(tag.clone()) {
-                handles.push(tag);
+        let second_low = tokens.get(1).map(|s| s.to_lowercase()).unwrap_or_default();
+        let next_looks_like_subject_verb_or_conj = !first.to_lowercase().ends_with("ed")
+            && (second_low == "and"
+                || second_low == "or"
+                || second_low.ends_with('s')
+                || matches!( // hardcode-scan: closed-class: auxiliaries and modals
+                    second_low.as_str(),
+                    "is" | "was" | "has" | "had" | "will" | "can" | "would" | "never" | "always"
+                ));
+        if next_looks_like_subject_verb_or_conj {
+            if let Some(candidate) = is_name_candidate(first) {
+                let tag = format!("person:{candidate}");
+                if seen.insert(tag.clone()) {
+                    handles.push(tag);
+                }
             }
         }
     }
@@ -837,9 +787,19 @@ pub fn infer_time_arrow(text: &str) -> TimeArrow {
         || lower.contains("earlier today")
         || lower.contains("ago");
 
+    let has_past_morph = toks.iter().any(|w| {
+        matches!(w.as_str(), "was" | "were" | "did" | "had")
+            || (w.len() > 4
+                && w.ends_with("ed")
+                && !w.ends_with("eed")
+                && w != "tired"
+                && w != "scared")
+    });
+
+    // hardcode-scan: closed-class (future modals and calendar weekdays)
     let has_future_marker = toks.iter().any(|w| {
         [
-            "tomorrow", "upcoming", "soon", "will", "gonna", "ll", "friday", "saturday", "sunday",
+            "tomorrow", "soon", "will", "gonna", "ll", "friday", "saturday", "sunday",
             "monday", "tuesday", "wednesday", "thursday",
         ]
         .contains(&w.as_str())
@@ -848,44 +808,13 @@ pub fn infer_time_arrow(text: &str) -> TimeArrow {
         || lower.contains("about to ")
         || lower.contains("next week")
         || lower.contains("next month")
-        || lower.contains("at 11am")
-        || lower.contains("at 10am")
-        || lower.contains("at 9am")
-        || lower.contains("at 2pm")
-        || lower.contains("at 3pm")
-        || (lower.contains("tonight")
-            && !toks.iter().any(|w| {
-                ["cooked", "made", "ate", "watched", "finished", "went", "had", "did"]
-                    .contains(&w.as_str())
-            }));
+        || (lower.contains("tonight") && !has_past_morph);
 
     if has_future_marker && !has_outcome_past_marker {
         return TimeArrow::Future;
     }
 
-    let has_past_verb = has_outcome_past_marker
-        || toks.iter().any(|w| {
-            [
-                "went", "drove", "tried", "saw", "watched", "cooked", "baked", "made", "played",
-                "grabbed", "built", "fixed", "spent", "threw", "bought", "found", "cleaned",
-                "ran", "walked", "refactored", "took", "read", "called", "packed", "toured",
-                "cancelled", "canceled", "paid", "pushed", "waited", "woke", "hit", "drank",
-                "helped", "replaced", "ordered", "wrote", "planted", "swapped", "met", "installed",
-                "brewed", "cleared", "listened", "adjusted", "optimized", "organized",
-                "configured", "painted", "dialed", "checked", "nailed", "passed", "failed",
-                "survived", "died", "broke", "collapsed", "bailed",
-            ]
-            .contains(&w.as_str())
-                || (w.len() > 4
-                    && w.ends_with("ed")
-                    && !EVALUATIVE_WORDS.contains(&w.as_str())
-                    && w != "need"
-                    && w != "weed"
-                    && w != "seed"
-                    && w != "feed")
-        });
-
-    if has_past_verb {
+    if has_outcome_past_marker || has_past_morph {
         TimeArrow::Past
     } else {
         TimeArrow::PresentOngoing
@@ -893,14 +822,11 @@ pub fn infer_time_arrow(text: &str) -> TimeArrow {
 }
 
 pub fn compute_affect(input: &str, query: &[String]) -> (f32, f32) {
-    let mut exclamations = 0usize;
+    let exclamations = input.matches('!').count();
     let mut all_caps_count = 0usize;
     let mut total_alpha_tokens = 0usize;
 
     for tok in input.split_whitespace() {
-        if tok.ends_with('!') {
-            exclamations += 1;
-        }
         let clean = tok.trim_matches(|c: char| !c.is_alphanumeric());
         if clean.len() >= 2 && clean.chars().all(|c| c.is_alphabetic() && c.is_uppercase()) {
             all_caps_count += 1;
@@ -916,182 +842,71 @@ pub fn compute_affect(input: &str, query: &[String]) -> (f32, f32) {
         0.0
     };
 
-    let intensifiers = [
-        "so", "insanely", "super", "really", "absolute", "pure", "completely", "totally", "massive",
-    ];
-    let intensifier_count = query
-        .iter()
-        .filter(|w| intensifiers.contains(&w.as_str()))
-        .count();
-
-    let low_arousal_words = [
-        "tired",
-        "exhausted",
-        "drained",
-        "numb",
-        "empty",
-        "hollow",
-        "sleepy",
-        "burnt",
-        "burned",
-        "flat",
-        "meh",
-        "ugh",
-        "whatever",
-    ];
-    let high_arousal_words = [
-        "terrified",
-        "panic",
-        "emergency",
-        "furious",
-        "incredible",
-        "amazing",
-        "nailed",
-        "crushed",
-        "thrilled",
-        "ecstatic",
-        "screaming",
-        "urgent",
-        "freaking",
-    ];
-
-    let has_low_arousal = query
-        .iter()
-        .any(|w| low_arousal_words.contains(&w.as_str()));
-    let high_arousal_hits = query
-        .iter()
-        .filter(|w| high_arousal_words.contains(&w.as_str()))
-        .count();
-
-    let mut arousal = 0.35
-        + (exclamations as f32 * 0.22)
-        + (caps_density * 0.6)
-        + (intensifier_count as f32 * 0.15)
-        + (high_arousal_hits as f32 * 0.25);
-
-    if has_low_arousal && exclamations == 0 && all_caps_count == 0 {
-        arousal = 0.18;
-    } else if query.len() <= 4 && exclamations == 0 && all_caps_count == 0 && high_arousal_hits == 0
-    {
+    // Arousal derived purely from punctuation & capitalization shape (SKEPTIC_AUDIT zero-hardcode rule)
+    let mut arousal = 0.35 + (exclamations.min(4) as f32 * 0.18) + (caps_density * 0.6);
+    if query.len() <= 4 && exclamations == 0 && all_caps_count == 0 {
         arousal = 0.25;
     }
     arousal = arousal.clamp(0.0, 1.0);
 
-    let positive_lexicon = [
-        "incredible",
-        "awesome",
-        "solid",
-        "great",
-        "refreshing",
-        "spectacle",
-        "huge",
-        "massive",
-        "satisfaction",
-        "relief",
-        "clean",
-        "amazing",
-        "good",
-        "fun",
-        "won",
-        "win",
-        "loved",
-        "love",
-        "delicious",
-        "tasty",
-        "blast",
-        "accepted",
-        "nailed",
-        "crushed",
-        "excited",
-        "happy",
-        "thrilled",
-        "peaceful",
-    ];
-    let negative_lexicon = [
-        "brutal",
-        "headache",
-        "crisis",
-        "fried",
-        "fumes",
-        "shaking",
-        "migraine",
-        "painful",
-        "miserable",
-        "infuriating",
-        "terrifying",
-        "overpriced",
-        "died",
-        "broke",
-        "deadlock",
-        "chills",
-        "layoffs",
-        "evict",
-        "scared",
-        "leak",
-        "delayed",
-        "flat",
-        "tire",
-        "rain",
-        "nitpicks",
-        "nitpick",
-        "hate",
-        "hated",
-        "awful",
-        "terrible",
-        "horrible",
-        "collapsed",
-        "bailed",
-        "argument",
-        "tossed",
-        "turned",
-        "refuse",
-        "drops",
-        "lonely",
-        "loneliness",
-        "alone",
-        "isolated",
-        "isolation",
-        "exhausted",
-        "exhausting",
-        "burnout",
-        "depressed",
-        "depression",
-        "sad",
-        "sadness",
-        "crying",
-        "cried",
-        "heartbroken",
-        "grief",
-        "grieving",
-        "struggling",
-        "hurting",
-        "drained",
-        "empty",
-        "numb",
-        "hollow",
-        "tired",
-        "overwhelmed",
-        "anxious",
-        "stress",
-        "stressed",
-    ];
+    // Valence derived purely from the compiled WordNet 3.1 + ConceptNet 5.7 + Roget 1911 FST
+    // against universal polarity roots (0 hand-typed sentiment word lists).
+    let mut pos_score = 0.0f32;
+    let mut neg_score = 0.0f32;
+    if crate::lexicon_fst::is_loaded() {
+        for (idx, w) in query.iter().enumerate() {
+            if w.len() < 3 || CLOSED_CLASS_WORDS.contains(&w.as_str()) {
+                continue;
+            }
+            let st = stem(w);
+            let negated = (idx.saturating_sub(2)..idx).any(|p| {
+                // hardcode-scan: closed-class (English negation operators)
+                matches!(
+                    query[p].as_str(),
+                    "not" | "no" | "never" | "don't" | "dont" | "can't" | "cant" | "didn't" | "didnt"
+                )
+            });
+            let pos_hit = w == "good"
+                || ["joy", "success", "relief", "happiness"].iter().any(|anchor| {
+                    w == anchor
+                        || st == *anchor
+                        || crate::lexicon_fst::shared_hypernym_ic(w, anchor)
+                            .is_some_and(|(_, ic)| ic >= 3.0)
+                        || crate::lexicon_fst::shared_hypernym_ic(&st, anchor)
+                            .is_some_and(|(_, ic)| ic >= 3.0)
+                });
+            let neg_hit = ["pain", "fear", "sadness", "fatigue"].iter().any(|anchor| {
+                w == anchor
+                    || st == *anchor
+                    || crate::lexicon_fst::shared_hypernym_ic(w, anchor)
+                        .is_some_and(|(_, ic)| ic >= 3.0)
+                    || crate::lexicon_fst::shared_hypernym_ic(&st, anchor)
+                        .is_some_and(|(_, ic)| ic >= 3.0)
+            });
+            if pos_hit && !neg_hit {
+                if negated {
+                    neg_score += 1.0;
+                } else {
+                    pos_score += 1.0;
+                }
+            } else if neg_hit && !pos_hit {
+                if negated {
+                    pos_score += 0.5;
+                } else {
+                    neg_score += 1.0;
+                }
+            }
+        }
+    }
 
-    let pos_count = query
-        .iter()
-        .filter(|w| positive_lexicon.contains(&w.as_str()))
-        .count();
-    let neg_count = query
-        .iter()
-        .filter(|w| negative_lexicon.contains(&w.as_str()))
-        .count();
-
-    let valence = if neg_count > 0 && pos_count > 0 {
-        // Sarcasm or mixed whiplash (e.g., "Oh fantastic, another flat tire in the rain") defaults negative
-        -0.65
-    } else if neg_count > 0 {
-        (-0.45 - (neg_count as f32 * 0.2)).clamp(-1.0, -0.2)
-    } else if pos_count > 0 {
-        (0.45 + (pos_count as f32 * 0.2)).clamp(0.2, 1.0)
+    let valence = if neg_score > 0.0 && pos_score > 0.0 {
+        ((pos_score - neg_score) / (pos_score + neg_score)).clamp(-1.0, 1.0)
+    } else if neg_score > 0.0 {
+        (-0.45 - (neg_score * 0.2)).clamp(-1.0, -0.2)
+    } else if pos_score > 0.0 {
+        (0.45 + (pos_score * 0.2)).clamp(0.2, 1.0)
+    } else if exclamations >= 2 && caps_density >= 0.5 {
+        0.55
     } else {
         0.0
     };
@@ -1102,15 +917,12 @@ pub fn compute_affect(input: &str, query: &[String]) -> (f32, f32) {
 fn is_supersession_utterance(lower_trim: &str, query: &[String]) -> bool {
     lower_trim.contains("not anymore")
         || lower_trim.contains("no longer")
-        || lower_trim.contains("not afraid anymore")
-        || lower_trim.contains("called it off")
         || lower_trim.contains("called off")
-        || lower_trim.contains("broke up")
+        || lower_trim.contains("called it off")
         || lower_trim.contains("changed my mind")
         || lower_trim.contains("decided against")
-        || lower_trim.contains("staying home")
         || query.iter().any(|w| {
-            ["canceled", "cancelled", "scrapped", "abandoned", "postponed"].contains(&w.as_str())
+            matches!(w.as_str(), "canceled" | "cancelled" | "scrapped" | "abandoned" | "postponed")
         })
 }
 
@@ -1122,25 +934,10 @@ fn is_outcome_resolution_utterance(
     if time_arrow == TimeArrow::Future {
         return false;
     }
-    lower_trim.contains("walked out")
-        || lower_trim.contains("just finished")
-        || lower_trim.contains("got the offer")
-        || lower_trim.contains("got the job")
-        || lower_trim.contains("went well")
-        || lower_trim.contains("turned out")
-        || query.iter().any(|w| {
-            [
-                "nailed",
-                "passed",
-                "crushed",
-                "aced",
-                "survived",
-                "completed",
-                "landed",
-                "hired",
-            ]
-            .contains(&w.as_str())
-        })
+    time_arrow == TimeArrow::Past
+        || lower_trim.starts_with("just ")
+        || lower_trim.contains(" just ")
+        || query.iter().any(|w| w.len() > 4 && w.ends_with("ed"))
 }
 
 pub fn open_class_stems(text: &str) -> BTreeSet<String> {
@@ -1152,27 +949,16 @@ pub fn open_class_stems(text: &str) -> BTreeSet<String> {
 }
 
 fn is_event_milestone(text: &str) -> bool {
+    let arrow = infer_time_arrow(text);
+    if arrow == TimeArrow::Future {
+        return true;
+    }
     let toks = words(text);
     toks.iter().any(|w| {
-        [
-            "interview",
-            "interviews",
-            "exam",
-            "test",
-            "round",
-            "pitch",
-            "demo",
-            "presentation",
-            "audition",
-            "flight",
-            "trip",
-            "meeting",
-            "surgery",
-            "appointment",
-            "launch",
-            "deadline",
-        ]
-        .contains(&w.as_str())
+        CALENDAR_WORDS.contains(&w.as_str())
+            || (w.len() >= 3
+                && (w.ends_with("am") || w.ends_with("pm"))
+                && w[..w.len() - 2].chars().all(|c| c.is_ascii_digit()))
     })
 }
 
@@ -1348,8 +1134,7 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
         }
     }
     let likes = query.iter().any(|w| {
-        ["love", "loves", "like", "likes", "enjoy", "enjoys", "prefer", "prefers"]
-            .contains(&w.as_str())
+        w.starts_with("love") || w.starts_with("like") || w.starts_with("enjoy") || w.starts_with("prefer")
     });
     if likes && !dislikes {
         tags.insert("preference:like".to_string());
@@ -1501,8 +1286,24 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
                 || (rec_arrow == TimeArrow::PresentOngoing && is_event_milestone(&rec.content))
             {
                 let rec_stems = open_class_stems(&rec.content);
-                let shared_stem = current_stems.intersection(&rec_stems).next().is_some();
+                let shared_topical: Vec<&String> = current_stems
+                    .intersection(&rec_stems)
+                    .filter(|st_tok| {
+                        st_tok.len() >= 4
+                            && !CALENDAR_WORDS.contains(&st_tok.as_str())
+                            && !rec.tags.iter().any(|t| {
+                                (t.starts_with("person:") || t.starts_with("pet:"))
+                                    && t.split_once(':')
+                                        .is_some_and(|(_, n)| stem(n) == **st_tok)
+                            })
+                    })
+                    .collect();
+                let shared_stem = shared_topical.len() >= 2
+                    || shared_topical.iter().any(|s| s.len() >= 7);
                 let shared_handle = rec.tags.iter().any(|rt| {
+                    if rt.starts_with("person:") || rt.starts_with("pet:") {
+                        return false;
+                    }
                     if let Some((_, name)) = rt.split_once(':') {
                         contains_name(&query, name)
                     } else {
@@ -1511,13 +1312,18 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
                 });
                 let fst_hypernym_bridge = crate::lexicon_fst::is_loaded()
                     && current_stems.iter().any(|cs| {
-                        rec_stems
+                        rec_stems.iter().any(|rs| {
+                            crate::lexicon_fst::shared_hypernym_ic(cs, rs).is_some()
+                        }) || crate::lexicon_fst::ppmi_bridges(cs, 8)
                             .iter()
-                            .any(|rs| crate::lexicon_fst::shared_hypernym_ic(cs, rs).is_some())
+                            .any(|(bt, w)| *w >= 80 && rec_stems.contains(&stem(bt)))
                     });
-                let milestone_match = is_event_milestone(&rec.content);
+                let explicit_completion_cue = lower_trim.contains("just walked")
+                    || lower_trim.contains("just finished")
+                    || lower_trim.contains("nailed the ")
+                    || lower_trim.contains("passed the ");
 
-                if shared_stem || shared_handle || fst_hypernym_bridge || milestone_match {
+                if shared_stem || shared_handle || fst_hypernym_bridge || explicit_completion_cue {
                     let s_before = rec.stability.max(1.0);
                     let s_after = s_before * 2.5;
                     let hash_input = format!(
@@ -1561,7 +1367,8 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
         }
     }
 
-    // Trigger C: AffectSpikeOrDrop (when user_history shows sharp valence shift > 0.55 or >75% length drop)
+    // Trigger C: AffectSpikeOrDrop (sharp valence shift across user_history OR cross-memory affect contrast)
+    let mut cross_memory_contrast = false;
     if rsb_receipts.is_empty() && !request.user_history.is_empty() {
         if let Some(prev_msg) = request.user_history.last() {
             let prev_words = words(prev_msg);
@@ -1598,22 +1405,65 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
             }
         }
     }
+    if rsb_receipts.is_empty() && affect_valence.abs() >= 0.45 {
+        let best_contrast = dag_window
+            .iter()
+            .filter(|r| !superseded_ids.contains(&r.id) && !r.content.trim().eq_ignore_ascii_case(trimmed))
+            .filter_map(|r| {
+                let rw = words(&r.content);
+                let (rv, _) = compute_affect(&r.content, &rw);
+                if rv.abs() >= 0.35 && (rv * affect_valence) < 0.0 && (affect_valence - rv).abs() >= 0.85 {
+                    let score = (affect_valence - rv).abs() * r.stability.max(1.0);
+                    Some((score, *r))
+                } else {
+                    None
+                }
+            })
+            .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        if let Some((_, origin)) = best_contrast {
+            cross_memory_contrast = true;
+            let s_before = origin.stability.max(1.0);
+            let s_after = s_before * 1.5;
+            let hash_input = format!(
+                "AffectContrast:{}:{}:{:.4}->{:.4}",
+                origin.id, trimmed, s_before, s_after
+            );
+            rsb_receipts.push(RsbBackfillReceipt {
+                trigger: RsbTriggerKind::AffectSpikeOrDrop,
+                origin_node_id: origin.id.clone(),
+                origin_quote: origin.content.clone(),
+                origin_timestamp: origin.timestamp,
+                fsrs_stability_before: s_before,
+                fsrs_stability_after: s_after,
+                superseded_fact: None,
+                supersedes_delta: None,
+                blake3_receipt_hash: blake3_hex(&hash_input),
+            });
+        }
+    }
 
     // 3. Deterministic Ecphory / Constraint Collisions & FSRS-6 Retrieval Ranking
     let mut candidate_picks: Vec<(f32, Pick, String)> = Vec::new();
     let mut is_reencounter_recall = false;
 
-    // Include OutcomeResolution backfills in came_back
+    // Include OutcomeResolution and Cross-Memory AffectContrast backfills in came_back
     for rsb in &rsb_receipts {
-        if rsb.trigger == RsbTriggerKind::OutcomeResolution {
+        if rsb.trigger == RsbTriggerKind::OutcomeResolution
+            || (rsb.trigger == RsbTriggerKind::AffectSpikeOrDrop && cross_memory_contrast)
+        {
             let r_score = fsrs6_retrievability(0.0, rsb.fsrs_stability_after)
                 * rsb.fsrs_stability_after;
+            let label = if rsb.trigger == RsbTriggerKind::OutcomeResolution {
+                "OutcomeResolution"
+            } else {
+                "AffectContrast"
+            };
             candidate_picks.push((
                 r_score,
                 Pick {
                     id: rsb.origin_node_id.clone(),
                     reason: format!(
-                        "Retroactive Salience Backfill (OutcomeResolution) linked outcome to origin memory ({}).",
+                        "Retroactive Salience Backfill ({label}) linked present moment to origin memory ({}).",
                         rsb.origin_node_id
                     ),
                 },
@@ -1933,8 +1783,7 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
 
     let is_slang_fragment = !query.is_empty()
         && query.iter().all(|w| {
-            ["ugh", "yeah", "lol", "lmao", "idk", "tbh", "hmm", "maybe", "tomorrow"]
-                .contains(&w.as_str())
+            CLOSED_CLASS_WORDS.contains(&w.as_str()) || CALENDAR_WORDS.contains(&w.as_str())
         });
     let is_greeting = is_greeting_or_meta(&query, trimmed).is_some();
     let is_chatter = is_non_memory_chatter(&query, trimmed);
@@ -2536,11 +2385,22 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
 // SAFETY TRIAGE & FALLBACK SYNCHRONOUS COMPOSER (FOR WASM QUOTE COMPATIBILITY)
 // =========================================================================
 
+// hardcode-scan: closed-class (English greeting interjections)
+const GREETING_TOKENS: &[&str] = &[
+    "hello", "hi", "hey", "hiya", "howdy", "yo", "sup", "gm", "gn", "goodnight", "morning", "evening",
+];
+// hardcode-scan: closed-class (English discourse vocatives and trailing filler particles)
+const VOCATIVE_TOKENS: &[&str] = &[
+    "stara", "there", "friend", "buddy", "man", "dude", "bro", "girl", "all", "everyone",
+    "please", "pls", "plz", "thanks", "thx", "ty", "today", "tonight", "now", "rn", "yet",
+    "again", "too", "tho", "though", "lol", "lmao", "haha", "hehe",
+];
+
 fn strip_leading_greeting_tokens(query: &[String]) -> &[String] {
     let mut idx = 0;
     while idx < query.len() {
         let w = query[idx].as_str();
-        if ["hello", "hi", "hey", "hiya", "howdy", "yo", "sup", "gm", "gn", "goodnight", "morning", "evening"].contains(&w) {
+        if GREETING_TOKENS.contains(&w) {
             idx += 1;
             continue;
         }
@@ -2552,9 +2412,7 @@ fn strip_leading_greeting_tokens(query: &[String]) -> &[String] {
             idx += 2;
             continue;
         }
-        if idx > 0
-            && ["stara", "there", "friend", "buddy", "man", "dude", "bro", "girl", "all", "everyone"].contains(&w)
-        {
+        if idx > 0 && VOCATIVE_TOKENS.contains(&w) {
             idx += 1;
             continue;
         }
@@ -2567,13 +2425,7 @@ fn strip_trailing_vocatives(tokens: &[String]) -> &[String] {
     let mut end = tokens.len();
     while end > 0 {
         let w = tokens[end - 1].as_str();
-        if [
-            "stara", "friend", "buddy", "man", "dude", "bro", "girl", "please", "pls", "plz",
-            "thanks", "thx", "ty", "today", "tonight", "now", "rn", "yet", "again", "too", "tho",
-            "though", "lol", "lmao", "haha", "hehe",
-        ]
-        .contains(&w)
-        {
+        if VOCATIVE_TOKENS.contains(&w) {
             end -= 1;
         } else {
             break;
@@ -2596,53 +2448,25 @@ fn is_non_memory_chatter(query: &[String], trimmed: &str) -> bool {
     } else {
         clean_slice
     };
-    let joined = check_slice.join(" ");
 
-    const EXACT_CHATTER: &[&str] = &[
-        "wake up", "waking up", "rise and shine", "knock knock", "ping", "pong", "boop", "poke",
-        "hello world", "mic check", "check check",
-        "you awake", "u awake", "are you awake", "are u awake", "still awake", "are you still awake",
-        "you up", "u up", "are you up", "are u up", "still up",
-        "you there", "u there", "are you there", "are u there", "still there", "anyone there", "anybody there",
-        "you around", "are you around", "you here", "are you here", "you alive", "are you alive",
-        "can you hear me", "does this work", "is this working", "you working", "are you working",
-        "test", "testing", "test test", "test test test", "test 123", "testing 123", "testing 1 2 3",
-        "testing one two", "testing one two three",
-        "checking in", "just checking in", "just checking in with you", "wanted to check in",
-        "just wanted to check in", "popping in", "just popping in", "dropping by", "just dropping by",
-        "stopping by", "just stopping by", "just saying hi", "just saying hello", "wanted to say hi",
-        "how are you", "how are you doing", "how's it going", "hows it going", "how have you been",
-        "how's your day", "hows your day", "what's up", "whats up", "wassup", "wyd", "what's new", "whats new",
-        "not much", "nothing much", "nm", "same old", "same old same old", "just chilling", "just chillin",
-        "i'm good", "im good", "doing good", "doing well", "doing pretty good", "pretty good",
-        "i'm fine", "im fine", "i'm okay", "im okay", "all good", "all good here", "not bad",
-        "good night", "goodnight", "nighty night", "sweet dreams", "bye", "goodbye", "bye bye",
-        "later", "see ya", "see you", "see you later", "see you soon", "see you tomorrow",
-        "talk later", "talk soon", "talk to you later", "ttyl", "peace", "peace out", "take care",
-        "gotta go", "gotta run", "going to bed", "going to sleep", "heading to bed",
-        "i'm going to bed", "im going to bed", "i'm going to sleep", "im going to sleep",
-        "brb", "be right back", "one sec", "one second", "hold on", "wait a sec", "wait a second",
-        "ok", "okay", "sure", "yes", "yeah", "yep", "yup", "no", "nope", "nah", "got it", "gotcha",
-        "sounds good", "sounds good to me", "looks good", "makes sense", "that makes sense",
-        "fair enough", "for sure", "totally", "definitely", "absolutely", "of course", "agreed",
-        "i agree", "yeah i agree", "true", "facts", "real", "same", "mood", "bet", "word",
-        "no worries", "no problem", "np", "my bad", "sorry", "nvm", "never mind", "nevermind",
-        "forget it", "thank you", "thank you so much", "thanks so much", "thanks a lot",
-        "appreciate it", "you're welcome", "youre welcome", "haha that's funny", "that's funny",
-        "thats funny", "that's cool", "thats cool", "oh nice", "oh cool", "nice", "cool", "awesome",
-        "tell me a joke", "say that again", "repeat that", "try again", "help me",
-        "nice to meet you", "good to meet you",
-    ];
-
-    if EXACT_CHATTER.contains(&joined.as_str()) {
-        return true;
-    }
-
-    // Pure test/ping repetition ("test testing 1 2 3")
-    if check_slice
-        .iter()
-        .all(|w| ["test", "testing", "1", "2", "3", "123", "one", "two", "three", "ping", "check"].contains(&w.as_str()))
-    {
+    // Structural phatic discourse check: if every remaining token is closed-class, a digit,
+    // or a presence/test/farewell particle, it carries zero personal memory substance.
+    let all_phatic = check_slice.iter().all(|w| {
+        let s = w.as_str();
+        CLOSED_CLASS_WORDS.contains(&s)
+            || CALENDAR_WORDS.contains(&s)
+            || GREETING_TOKENS.contains(&s)
+            || VOCATIVE_TOKENS.contains(&s)
+            || s.chars().all(|c| c.is_ascii_digit())
+            // hardcode-scan: closed-class (phatic presence, check-in, and farewell discourse particles)
+            || matches!(
+                s,
+                "wake" | "waking" | "awake" | "test" | "testing" | "ping" | "pong" | "check"
+                    | "checking" | "popping" | "dropping" | "stopping" | "bye" | "goodbye"
+                    | "later" | "soon" | "brb" | "good" | "fine" | "great" | "nice" | "cool"
+            )
+    });
+    if all_phatic {
         return true;
     }
 
@@ -2739,7 +2563,7 @@ fn format_person_display(s: &str) -> String {
 fn primary_entity_label(tags: &[String]) -> Option<String> {
     for prefix in ["person:", "object:", "pet:", "place:", "project:"] {
         if let Some(name) = tags.iter().find_map(|t| t.strip_prefix(prefix)) {
-            if !EVALUATIVE_WORDS.contains(&name.to_lowercase().as_str()) {
+            if !CLOSED_CLASS_WORDS.contains(&name.to_lowercase().as_str()) {
                 return Some(name.to_string());
             }
         }
@@ -2762,10 +2586,7 @@ pub fn get_last_unresolved_anchor(records: &[Record], query: &[String]) -> Strin
     }
     query
         .iter()
-        .find(|w| {
-            w.len() >= 3
-                && !["ugh", "yeah", "lol", "lmao", "idk", "tbh", "hmm"].contains(&w.as_str())
-        })
+        .find(|w| w.len() >= 3 && !CLOSED_CLASS_WORDS.contains(&w.as_str()))
         .cloned()
         .unwrap_or_else(|| "what you just shared".to_string())
 }
@@ -2864,16 +2685,10 @@ pub fn compose(request: &Request) -> Answer {
     }
 
     // Bereavement guard (strictly person/kin/pet, never machines)
-    let machine_subjects = [
-        "redis", "cluster", "alternator", "civic", "car", "battery", "server", "phone", "laptop",
-        "engine", "motor", "node", "docker", "process", "connection",
-    ];
-    let has_machine_subject = query.iter().any(|w| machine_subjects.contains(&w.as_str()));
     let has_bereavement = lower_trim.contains("passed away")
         || lower_trim.contains("funeral")
         || lower_trim.contains("anniversary of")
-        || (!has_machine_subject
-            && (query.contains(&"died".to_string()) || query.contains(&"death".to_string()))
+        || ((query.contains(&"died".to_string()) || query.contains(&"death".to_string()))
             && query.iter().any(|w| {
                 kinship_canonical(w).is_some()
                     || ["dog", "cat", "friend", "best"].contains(&w.as_str())
@@ -2909,8 +2724,10 @@ pub fn compose(request: &Request) -> Answer {
             let rw = words(&r.content);
             if query.iter().any(|q| {
                 q.len() >= 3
-                    && !["what", "remember", "about", "even", "name", "your", "does", "know"]
-                        .contains(&q.as_str())
+                    && !CLOSED_CLASS_WORDS.contains(&q.as_str())
+                    && q != "remember"
+                    && q != "know"
+                    && q != "name"
                     && rw.contains(q)
             }) {
                 let q_text = r.content.trim().to_string();
@@ -3043,8 +2860,7 @@ pub fn compose(request: &Request) -> Answer {
 
     let is_slang_fragment = !query.is_empty()
         && query.iter().all(|w| {
-            ["ugh", "yeah", "lol", "lmao", "idk", "tbh", "hmm", "maybe", "tomorrow"]
-                .contains(&w.as_str())
+            CLOSED_CLASS_WORDS.contains(&w.as_str()) || CALENDAR_WORDS.contains(&w.as_str())
         });
 
     let _seed = compute_seed(

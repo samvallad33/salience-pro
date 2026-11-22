@@ -71,7 +71,10 @@ beforeAll(async () => {
     )
   });
 
-  // Hydrate ALL 10 real Vestige v6.2.3 lexicons from public/data/lexicons/*.gz
+  // Hydrate ALL 10 real Vestige v6.2.3 lexicons from public/data/lexicons/*.gz + compiled FST v2
+  core.init_lexicon_v2(
+    readFileSync(new URL('../public/data/stara-lexicon-v2.bin', import.meta.url))
+  );
   const lexDir = new URL('../public/data/lexicons/', import.meta.url);
   core.init_vestige_roget(gunzipSync(readFileSync(new URL('roget.gz', lexDir))));
   for (const kind of [
@@ -498,6 +501,30 @@ describe('Vestige v6.2.3 God-Tier Retrieval & Stara Moment Suite', () => {
       expect(STARA_PERSONALITY_RULES).toContain('"You mentioned"');
       expect(STARA_PERSONALITY_RULES).toContain('concrete sensory detail');
       expect(STARA_PERSONALITY_RULES).toContain('Contrast Mirroring');
+    });
+
+    it('Blind-Domain Transfer: unseen cello practice (calamitous rosining -> Juilliard acceptance) surfaces via pure FST/affect/FSRS math', async () => {
+      const cello = makeMem(
+        'mem-blind-cello',
+        'Practicing Bach cello suites until 4 AM with blistered calluses and snapped horsehair bow strings.',
+        '2026-04-10T04:00:00.000Z',
+        ['instrument:cello', 'goal:audition']
+      );
+      const res = await rankMemoriesDetailedWithVestige(
+        [...DISTRACTORS, cello],
+        'Just opened the acceptance email from Juilliard conservatory!! I am crying!',
+        '2026-11-20'
+      );
+      expect(res.records.slice(0, 4).map(r => r.id)).toContain('mem-blind-cello');
+    });
+
+    it('Negative Control: routine errand with 0 matching entities or emotional stakes does not hallucinate standing rules', async () => {
+      const res = await rankMemoriesDetailedWithVestige(
+        DISTRACTORS,
+        'Need to grab a gallon of milk from the grocery store.',
+        '2026-11-20'
+      );
+      expect(res.standingRuleIds).toEqual([]);
     });
   });
 });

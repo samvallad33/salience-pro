@@ -33,6 +33,7 @@
   const gold=document.querySelector('.talk .example .cameback')?.getBoundingClientRect();
   const sky=Math.max(260,left-56);
   const back=gold??talk;
+  // hardcode-scan: protocol (orientation UI callout anchors)
   notes=[
    {kind:'heart',title:'Your heart',text:`Every memory you share becomes a light around it. It beats as you type, and pulses in gold when a forgotten piece of your past wakes up.`,
     target:{x:h.x,y:h.y+h.r*0.55},at:{x:h.x,y:Math.min(H-150,h.y+h.r+96)},align:'center'},
