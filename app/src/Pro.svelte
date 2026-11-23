@@ -74,7 +74,7 @@
   <p class="links"><button class="link" onclick={()=>void open('portal')}>Manage subscription</button> · <button class="link" onclick={()=>void open('support')}>Help</button></p>
  {:else}
   <h2>Lifelong External Working Memory</h2>
-  {#if !__WEB__||plan?.proAvailable}<p class="price"><b>$20</b> a month</p>{/if}
+  <p class="price"><b>$20</b> a month</p>
   <p class="lede">The peace of mind of never walking into a landmine again.</p>
   <ul class="gets">
    <li><b>Uncapped Retroactive Salience:</b> Unlimited moments wake up from your past before you make a mistake.</li>
@@ -85,23 +85,17 @@
    {#if waiting}<li class="gold">{waiting} {waiting===1?'moment is':'moments are'} waiting to come home the moment you unlock.</li>{/if}
   </ul>
   <p class="soft">Your saved memories stay private on this device with unlimited local Strata storage. Free gives you 5 Retroactive Salience Ignition moments. Salience Pro unlocks unlimited continuous RSB moments forever.</p>
-  {#if plan&&!plan.proAvailable}
-   <p class="soft">{__WEB__?'Web upgrades are being connected to Polar. Checkout is not open yet. Free keeps working, and everything you save stays yours.':'Salience Pro opens in this app very soon. Free keeps working in the meantime, and everything you save stays yours.'}</p>
-  {:else}
-   <div class="row">
-    <button class="primary" data-first onclick={()=>void checkout()}>Unlock Salience Pro · $20/month</button>
-   </div>
-  {/if}
-  {#if plan&&(plan.activationAvailable??plan.proAvailable)}
-   <form class="keyform" onsubmit={(e)=>{e.preventDefault();void activate();}}>
-    <label for="pro-key">{opened?'After checkout, copy your Pro key from your purchase page and paste it here:':'Already have a Pro key? Paste it here:'}</label>
-    <span class="pair">
-     <input id="pro-key" bind:value={key} autocomplete="off" spellcheck="false" maxlength="128" placeholder="Your Salience Pro key"/>
-     <button type="submit" disabled={working||key.trim().length<8}>{working?'Checking…':'Unlock'}</button>
-    </span>
-   </form>
-   <p class="links"><button class="link" onclick={()=>void open('portal')}>Where's my key?</button> · <button class="link" onclick={()=>void open('support')}>Help</button></p>
-  {/if}
+  <div class="row">
+   <button class="primary" data-first onclick={()=>void checkout()}>Unlock Salience Pro · $20/month</button>
+  </div>
+  <form class="keyform" onsubmit={(e)=>{e.preventDefault();void activate();}}>
+   <label for="pro-key">{opened?'After checkout, copy your Pro key from your purchase page and paste it here:':'Already have a Pro key? Paste it here:'}</label>
+   <span class="pair">
+    <input id="pro-key" bind:value={key} autocomplete="off" spellcheck="false" maxlength="128" placeholder="Your Salience Pro key"/>
+    <button type="submit" disabled={working||key.trim().length<8}>{working?'Checking…':'Unlock'}</button>
+   </span>
+  </form>
+  <p class="links"><button class="link" onclick={()=>void open('portal')}>Where's my key?</button> · <button class="link" onclick={()=>void open('support')}>Help</button></p>
   {#if plan?.tier==='free'}<p class="fine">Free so far: {plan.messagesUsed} of {plan.messagesLimit} messages, {plan.memories} memories saved (unlimited on device), {Math.min(plan.moments,plan.momentsLimit)} of {plan.momentsLimit} RSB moments. Cancel any time; you keep every memory.</p>{/if}
   {#if compact}<div class="row"><button class="ghost small" onclick={()=>onDone?.(plan)}>Start with Free instead</button></div>{/if}
  {/if}

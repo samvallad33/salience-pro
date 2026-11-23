@@ -44,7 +44,7 @@ export async function validateLicense(key: string): Promise<WebLicense> {
   }
   const c = await billingConfig();
   if (!(c.activationAvailable ?? c.available) || !c.organization || !c.benefit) {
-    throw new Error('Web Pro activation is not available yet. Your Free memories stay yours.');
+    throw new Error('Pro activation could not be reached right now. Please try again in a moment.');
   }
   // Server-side Polar verification: Cloudflare Edge checks Polar and mints an ECDSA P-256 signed lease.
   const response = await fetch('/api/pro/validate', {
@@ -94,7 +94,7 @@ export async function openBilling(which: 'checkout' | 'portal') {
   const c = await billingConfig();
   const value = c[which];
   if (!(which === 'checkout' ? c.available : c.activationAvailable ?? c.available) || !value) {
-    throw new Error('This Polar page is not connected yet.');
+    throw new Error('Polar checkout could not be reached right now. Please try again in a moment.');
   }
   const url = new URL(value);
   const hosts = c.sandbox ? ['sandbox.polar.sh', 'sandbox-api.polar.sh'] : ['polar.sh', 'buy.polar.sh'];
