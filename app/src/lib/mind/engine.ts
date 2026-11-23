@@ -9,6 +9,10 @@ import { kindColor, rgb } from './palette';
 import {WebGLField} from './webgl';
 import {mobileHeart} from './viewport';
 import {RSB_SCENE_META, RSB_TIMING, type RsbSceneMode} from './rsb-director';
+import { initMindGraphics, type MindGraphicsContext, type QualityTier } from './graphics-tier';
+import { PhysarumTwin, type CausalEdgeSpec } from './physarum-twin';
+import { MlsMpmTwin, type MpmEmotionalPhase } from './mls-mpm-twin';
+import { deriveKerrSingularity, type KerrSingularityState } from './kerr-composite';
 
 export type FieldMemory = { id: string; createdAt: string; retention: number; tags: string[]; nodeType: string };
 export type Point = [number, number];
@@ -61,7 +65,7 @@ export class MindEngine {
   private webgl?:WebGLField;
   private ctx!: GPUCanvasContext;
   private format!: GPUTextureFormat;
-  private uniforms = new Float32Array(96);
+  private uniforms = new Float32Array(104);
   private orbData = new Float32Array(MAX_ORB * 12);
   private ubuf!: GPUBuffer;
   private cells!: GPUBuffer;
@@ -72,6 +76,18 @@ export class MindEngine {
   private hdr!: GPUTexture;
   private mips: GPUTexture[] = [];
   private sizeGroups: Record<string, GPUBindGroup> = {};
+  private dummyPhysarumTex?: GPUTexture;
+  private compositeBgs: GPUBindGroup[] = [];
+  private physarum?: PhysarumTwin;
+  private mpm?: MlsMpmTwin;
+  private tier: QualityTier = 'webgl2-universal';
+  private hdrActive = false;
+  private maxDpr = 1.75;
+  private edrPeak = 1.0;
+  private kerr: KerrSingularityState = { xUv: 0.36, yUv: 0.48, radiusUv: 0, spin: 0.998, mass: 0 };
+  private counterfactualDisabled = new Set<string>();
+  private physarumMix = 0.85;
+  private resizeTimer?: ReturnType<typeof setTimeout>;
   private primed = false;
   private raf = 0;
   private start = performance.now();
@@ -149,7 +165,15 @@ export class MindEngine {
     canvas.addEventListener('webglcontextrestored',this.onContextRestored);
   }
 
-  private onVisible = () => { if (!document.hidden) this.loop(); };
+  private onVisible = () => {
+    if (document.hidden) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    } else if (this.active && !this.lost && !this.destroyed) {
+      this.last = this.now();
+      this.loop();
+    }
+  };
 
   /** Chrome 157+ HTML-in-Canvas hook: keeps live selectable DOM memory cards synced with GPU canvas geometry. */
   public syncHtmlInCanvasCard(cardEl: HTMLElement | null): boolean {
@@ -174,34 +198,68 @@ export class MindEngine {
   };
 
   // ---------- setup ----------
-  private initWebGL(){
-    if(this.destroyed)return false;
-    try{this.webgl=new WebGLField(this.canvas,this.seedCells());this.resize();this.canvas.dataset.renderer='webgl2';return true;}
-    catch(error){console.error('[mind] WebGL2:',error);return false;}
+  private initWebGL(existingGl?: WebGL2RenderingContext, gfx?: MindGraphicsContext) {
+    if (this.destroyed) return false;
+    try {
+      this.tier = 'webgl2-universal';
+      this.maxDpr = gfx?.maxDpr ?? 1.5;
+      this.edrPeak = 1.0;
+      this.hdrActive = false;
+      this.webgl = new WebGLField(this.canvas, this.seedCells(), existingGl);
+      this.resize();
+      this.canvas.dataset.renderer = 'webgl2';
+      if (gfx && gfx.backend === 'webgl2') {
+        void Promise.all([PhysarumTwin.create(gfx), MlsMpmTwin.create(gfx)])
+          .then(([ph, mp]) => {
+            if (this.destroyed) { ph.destroy(); mp.destroy(); return; }
+            this.physarum = ph;
+            this.mpm = mp;
+            this.syncPhysarumFromOrbs();
+          })
+          .catch(() => {});
+      }
+      return true;
+    } catch (error) {
+      console.error('[mind] WebGL2:', error);
+      return false;
+    }
   }
   private async init(): Promise<boolean> {
-    if (!('gpu' in navigator)) return false;
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter || this.destroyed) return false;
-    const device = await adapter.requestDevice();
-    if (this.destroyed) { device.destroy(); return false; }
+    const gfx = await initMindGraphics(this.canvas);
+    if (!gfx || this.destroyed) return false;
+    if (gfx.backend === 'webgl2') {
+      return this.initWebGL(gfx.gl, gfx);
+    }
+    const { device, ctx, format, tier, budget, hdrActive, maxDpr } = gfx;
     this.device = device;
+    this.ctx = ctx;
+    this.format = format;
+    this.tier = tier;
+    this.hdrActive = hdrActive;
+    this.maxDpr = maxDpr;
+    this.edrPeak = hdrActive ? budget.edrPeakLuminance : 1.0;
+
     device.addEventListener('uncapturederror', (e) => console.error('[mind] GPU error:', (e as GPUUncapturedErrorEvent).error.message));
     void device.lost.then(info => {
       if (this.destroyed || info.reason === 'destroyed') return;
       console.warn('[mind] device lost, rebuilding:', info.message);
       this.lost = true;
+      this.physarum?.destroy();
+      this.physarum = undefined;
+      this.mpm?.destroy();
+      this.mpm = undefined;
       setTimeout(() => {
         if (this.destroyed) return;
         void this.init().then(ok => { if (ok && !this.destroyed) { this.lost = false; this.loop(); } });
       }, 600);
     });
-    const ctx = this.canvas.getContext('webgpu') as GPUCanvasContext | null;
-    if (!ctx) return false;
-    this.ctx = ctx;
-    this.format = navigator.gpu.getPreferredCanvasFormat();
-    this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    this.dummyPhysarumTex = device.createTexture({
+      size: [1, 1],
+      format: 'rgba16float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture({ texture: this.dummyPhysarumTex }, new Uint16Array([0, 0, 0, 0]), { bytesPerRow: 8 }, [1, 1]);
 
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     this.ubuf = device.createBuffer({ size: this.uniforms.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -222,10 +280,10 @@ export class MindEngine {
     };
     const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } } as const;
     const fade = { color: { srcFactor: 'zero', dstFactor: 'constant', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'constant', operation: 'add' } } as const;
-    const rend = async (code: string, label: string, vs: string, format: GPUTextureFormat, blend?: GPUBlendState) => {
+    const rend = async (code: string, label: string, vs: string, targetFormat: GPUTextureFormat, blend?: GPUBlendState) => {
       const module = await mod(code, label);
       return device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: vs },
-        fragment: { module, entryPoint: 'fs', targets: [{ format, blend }] }, primitive: { topology: 'triangle-list' } });
+        fragment: { module, entryPoint: 'fs', targets: [{ format: targetFormat, blend }] }, primitive: { topology: 'triangle-list' } });
     };
     const HF: GPUTextureFormat = 'rgba16float';
     this.pipes = {
@@ -246,9 +304,25 @@ export class MindEngine {
       cells: bg('cells', [U, { buffer: this.cells }]),
       orbs: bg('orbs', [U, { buffer: this.orbBuf }]),
     };
+
+    try {
+      const [ph, mp] = await Promise.all([PhysarumTwin.create(gfx), MlsMpmTwin.create(gfx)]);
+      if (!this.destroyed) {
+        this.physarum = ph;
+        this.mpm = mp;
+        this.syncPhysarumFromOrbs();
+      } else {
+        ph.destroy();
+        mp.destroy();
+      }
+    } catch (err) {
+      console.warn('[mind] Compute physics twins unavailable, running baseline renderer:', err);
+    }
+
     this.primed = false;
     this.resize();
-    this.canvas.dataset.renderer='webgpu';
+    this.canvas.dataset.renderer = 'webgpu';
+    this.canvas.dataset.tier = tier;
     return true;
   }
 
@@ -339,9 +413,22 @@ export class MindEngine {
     return data;
   }
 
-  private pixelRatio(){return Math.min(window.devicePixelRatio||1,__WEB__&&this.canvas.clientWidth<768?1.25:this.webgl?1.5:2);}
+  private pixelRatio() {
+    const cap = __WEB__ && this.canvas.clientWidth < 768 ? Math.min(this.maxDpr, 1.75) : this.webgl ? Math.min(this.maxDpr, 1.5) : this.maxDpr;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+  private scheduleResize() {
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => { if (!this.destroyed) this.resize(); }, 150);
+  }
   private resize() {
-    if(this.webgl){this.dpr=this.pixelRatio();this.W=Math.max(1,Math.floor(this.canvas.clientWidth*this.dpr));this.H=Math.max(1,Math.floor(this.canvas.clientHeight*this.dpr));this.webgl.resize(this.W,this.H);return;}
+    if (this.webgl) {
+      this.dpr = this.pixelRatio();
+      this.W = Math.max(1, Math.floor(this.canvas.clientWidth * this.dpr));
+      this.H = Math.max(1, Math.floor(this.canvas.clientHeight * this.dpr));
+      this.webgl.resize(this.W, this.H);
+      return;
+    }
     if (!this.device) return;
     this.dpr = this.pixelRatio();
     this.W = Math.max(1, Math.floor(this.canvas.clientWidth * this.dpr));
@@ -355,7 +442,15 @@ export class MindEngine {
     for (let k = 0; k < 5; k++) { w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); this.mips.push(this.device.createTexture({ size: [w, h], format: 'rgba16float', usage })); }
     const bg = (pipe: string, entries: GPUBindingResource[]) => this.device.createBindGroup({
       layout: this.pipes[pipe].getBindGroupLayout(0), entries: entries.map((resource, binding) => ({ binding, resource })) });
-    this.sizeGroups = { composite: bg('composite', [{ buffer: this.ubuf }, this.hdr.createView(), this.mips[0].createView(), this.sampler]) };
+    const dummyView = this.dummyPhysarumTex!.createView();
+    const views = this.physarum?.webGpuTrailViews();
+    this.sizeGroups = { composite: bg('composite', [{ buffer: this.ubuf }, this.hdr.createView(), this.mips[0].createView(), this.sampler, views?.[0] ?? dummyView]) };
+    this.compositeBgs = views
+      ? [
+          bg('composite', [{ buffer: this.ubuf }, this.hdr.createView(), this.mips[0].createView(), this.sampler, views[0]]),
+          bg('composite', [{ buffer: this.ubuf }, this.hdr.createView(), this.mips[0].createView(), this.sampler, views[1]]),
+        ]
+      : [];
     for (let k = 0; k < 5; k++) this.sizeGroups[`down${k}`] = bg('down', [(k === 0 ? this.hdr : this.mips[k - 1]).createView(), this.sampler]);
     for (let k = 4; k > 0; k--) this.sizeGroups[`up${k}`] = bg('up', [this.mips[k].createView(), this.sampler]);
     this.primed = false;
@@ -476,6 +571,80 @@ export class MindEngine {
     }
     this.orbs = next;
     this.orbOrder = [...next.values()];
+    this.syncPhysarumFromOrbs();
+  }
+
+  // ---------- cross-browser physics layers (#1 Kerr, #3 MLS-MPM, #5 Physarum, EDR) ----------
+  setKerrState(state: Partial<KerrSingularityState>) {
+    this.kerr = { ...this.kerr, ...state };
+  }
+  setCausalEdges(edges: CausalEdgeSpec[]) {
+    this.physarum?.setEdges(edges);
+  }
+  setCounterfactualDisabled(disabledIds: Iterable<string>) {
+    this.counterfactualDisabled = new Set(disabledIds);
+    this.syncPhysarumFromOrbs();
+  }
+  setEmotionalPhase(phase: MpmEmotionalPhase) {
+    this.mpm?.setEmotionalPhase(phase);
+  }
+  triggerSupersedesShatter(strength = 1.0) {
+    this.mpm?.triggerSupersedesShatter(strength);
+  }
+  physicsStats() {
+    return {
+      backend: this.webgl ? ('webgl2' as const) : ('webgpu' as const),
+      tier: this.tier,
+      hdrActive: this.hdrActive,
+      edrPeak: this.edrPeak,
+      maxDpr: this.maxDpr,
+      mpmParticles: this.mpm?.particleCount ?? 0,
+      mpmGrid: this.mpm?.gridDim ?? 0,
+      physarumAgents: this.physarum?.agentCount ?? 0,
+      physarumSize: this.physarum?.size ?? 0,
+      kerrMass: this.kerr.mass,
+      counterfactualDisabledCount: this.counterfactualDisabled.size,
+    };
+  }
+  private syncPhysarumFromOrbs() {
+    if (!this.physarum || !this.orbOrder.length) return;
+    const edges: CausalEdgeSpec[] = [];
+    const n = Math.min(28, this.orbOrder.length);
+    for (let i = 0; i < n; i++) {
+      const a = this.orbOrder[i];
+      const b = this.orbOrder[(i + 1) % n];
+      const ax = 0.5 + Math.cos(a.theta) * Math.min(0.42, a.rho * 0.34);
+      const ay = 0.5 + Math.sin(a.theta) * Math.min(0.42, a.rho * 0.34);
+      const bx = i % 3 === 0 ? 0.5 : 0.5 + Math.cos(b.theta) * Math.min(0.42, b.rho * 0.34);
+      const by = i % 3 === 0 ? 0.5 : 0.5 + Math.sin(b.theta) * Math.min(0.42, b.rho * 0.34);
+      const active = !this.counterfactualDisabled.has(a.m.id) && !this.counterfactualDisabled.has(b.m.id);
+      const boost = this.boosts.get(a.m.id) ?? 0;
+      edges.push({
+        id: `${a.m.id}->${b.m.id}`,
+        ax,
+        ay,
+        bx,
+        by,
+        weight: Math.min(1, 0.25 + a.m.retention * 0.55 + boost * 0.3),
+        active,
+      });
+    }
+    if (edges.length) this.physarum.setEdges(edges);
+
+    // Derive Kerr unspoken center of mass if a cluster of suppressed/constraint memories lacks recall boost.
+    const constraints = this.orbOrder.filter(o => o.m.tags.some(tg => /constraint|boundary|fear|unspoken/i.test(tg)));
+    if (constraints.length >= 4 && this.kerr.mass < 0.05) {
+      const anchor = constraints[0];
+      const kState = deriveKerrSingularity({
+        unspokenCount: constraints.length,
+        conflictWeight: Math.min(1, constraints.length / 8),
+        anchorUv: [
+          0.5 + Math.cos(anchor.theta) * Math.min(0.32, anchor.rho * 0.24),
+          0.5 + Math.sin(anchor.theta) * Math.min(0.32, anchor.rho * 0.24),
+        ],
+      });
+      this.kerr = kState;
+    }
   }
 
   // ---------- the window and the person ----------
@@ -736,7 +905,12 @@ export class MindEngine {
       const dt = Math.min(Math.max(t - this.last, 0), 0.05);
       this.last = t;
       const dpr = this.pixelRatio();
-      if (Math.floor(this.canvas.clientWidth * dpr) !== this.W || Math.floor(this.canvas.clientHeight * dpr) !== this.H) this.resize();
+      const targetW = Math.max(1, Math.floor(this.canvas.clientWidth * dpr));
+      const targetH = Math.max(1, Math.floor(this.canvas.clientHeight * dpr));
+      if (targetW !== this.W || targetH !== this.H) {
+        if (!this.primed) this.resize();
+        else this.scheduleResize();
+      }
       this.frame(t, dt);
       this.raf = requestAnimationFrame(tick);
     };
@@ -898,8 +1072,10 @@ export class MindEngine {
       const rest = (boost > 0 ? 0.42 : 0.32) + twinkle;
       const rsbGold = rsb > 0.01 ? rsb * (0.45 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4.0 + o.h * 23))) : 0;
       const lit = sw > 0.01 ? 1 : clamp01(rest + 0.65 * this.heat + 0.75 * focus + teal + glim + 0.45 * rsb);
+      const disabledStar = this.counterfactualDisabled.has(o.m.id);
       const wakeK = this.reduced ? 1 : ease((t - this.wakeAt - 0.5 - o.rank) / 0.6);
-      o.alpha += ((o.hidden ? 0 : wakeK * lit) - o.alpha) * ka;
+      const targetAlpha = o.hidden ? 0 : wakeK * lit * (disabledStar ? 0.14 : 1);
+      o.alpha += (targetAlpha - o.alpha) * ka;
 
       const breathe = this.reduced ? 1 : 1 + 0.06 * Math.sin(t * TAU / 4.5 + o.h * TAU);
       const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim + 0.32 * rsb) * (1 - 0.45 * o.hush);
@@ -937,6 +1113,8 @@ export class MindEngine {
     u.set([rsbMeta.id, rsbShockAge, rsbFreeze * rsb, this.rsbImp], 84);
     u.set([rsbMeta.accent[0], rsbMeta.accent[1], rsbMeta.accent[2], rsb * (0.6 + 0.4 * rsbPulse)], 88);
     u.set([g.cx / g.w, g.cy / g.h, rsbPhase, this.rsbMode === 'eureka' ? 1.0 : this.rsbMode === 'alert' ? 0.68 : 0.42], 92);
+    u.set([this.kerr.xUv, this.kerr.yUv, this.kerr.radiusUv, this.kerr.spin], 96);
+    u.set([this.kerr.mass, this.edrPeak, this.reduced ? 0 : this.physarumMix, this.counterfactualDisabled.size > 0 ? 1 : 0], 100);
     u.set([this.lean[0], this.lean[1], this.surge.gold, n], 28);
     this.threads = this.threads.filter(th => t - th.at < th.dur);
     this.threads.forEach((th, i) => {
@@ -956,15 +1134,37 @@ export class MindEngine {
       u.set([m.a[0] / g.w, m.a[1] / g.h, m.b[0] / g.w, m.b[1] / g.h], 68 + i * 8);
       u.set([age / m.dur * 1.35, alpha, 0, 0], 72 + i * 8);
     });
-    if(this.webgl){this.webgl.draw(u,od,n,this.N);this.primed=true;return;}
+    const rsbEnergy = Math.min(1, rsb * (0.6 + 0.4 * rsbPulse) + surge * 0.4);
+    if (this.webgl) {
+      if (!this.reduced) {
+        this.physarum?.step(null, dt, rsbEnergy, this.counterfactualDisabled.size > 0);
+        this.mpm?.step(null, dt, beat, rsbEnergy, t);
+      }
+      const glMpmGain = this.webgl.halfFloatBlend ? 1.0 : 0.45;
+      this.webgl.draw(
+        u,
+        od,
+        n,
+        this.N,
+        this.physarum?.currentWebGLTrailTexture() ?? null,
+        () => this.mpm?.drawWebGL2(this.W, this.H, g.cx, g.cy, g.unit, d, glMpmGain * u[26], rsbEnergy)
+      );
+      this.primed = true;
+      return;
+    }
     this.device.queue.writeBuffer(this.ubuf, 0, u);
     this.device.queue.writeBuffer(this.orbBuf, 0, od, 0, Math.max(1, n) * 12);
 
     const enc = this.device.createCommandEncoder();
+    if (!this.reduced) {
+      this.physarum?.step(enc, dt, rsbEnergy, this.counterfactualDisabled.size > 0);
+      this.mpm?.step(enc, dt, beat, rsbEnergy, t);
+    }
     const scene = enc.beginRenderPass({ colorAttachments: [{ view: this.hdr.createView(), loadOp: this.primed ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     this.primed = true;
     scene.setPipeline(this.pipes.fade); scene.setBlendConstant([trail, trail, trail, trail]); scene.draw(3);
     scene.setPipeline(this.pipes.cells); scene.setBindGroup(0, this.groups.cells); scene.draw(6, this.N);
+    this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx, g.cy, g.unit, d, u[26], rsbEnergy);
     if (n) { scene.setPipeline(this.pipes.orbs); scene.setBindGroup(0, this.groups.orbs); scene.draw(6, n); }
     scene.end();
     for (let m = 0; m < 5; m++) {
@@ -975,17 +1175,24 @@ export class MindEngine {
       const p = enc.beginRenderPass({ colorAttachments: [{ view: this.mips[m - 1].createView(), loadOp: 'load', storeOp: 'store' }] });
       p.setPipeline(this.pipes.up); p.setBindGroup(0, this.sizeGroups[`up${m}`]); p.draw(3); p.end();
     }
+    const compBg = this.compositeBgs[this.physarum?.currentPing() ?? 0] ?? this.sizeGroups.composite;
     const out = enc.beginRenderPass({ colorAttachments: [{ view: this.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
-    out.setPipeline(this.pipes.composite); out.setBindGroup(0, this.sizeGroups.composite); out.draw(3); out.end();
+    out.setPipeline(this.pipes.composite); out.setBindGroup(0, compBg); out.draw(3); out.end();
     this.device.queue.submit([enc.finish()]);
   }
 
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.resizeTimer);
     cancelAnimationFrame(this.raf); this.raf = 0; this.active = false;
     document.removeEventListener('visibilitychange', this.onVisible);
     this.canvas.removeEventListener('webglcontextlost',this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored',this.onContextRestored);
+    this.physarum?.destroy();
+    this.mpm?.destroy();
+    this.hdr?.destroy();
+    this.mips.forEach(t => t.destroy());
+    this.dummyPhysarumTex?.destroy();
     this.device?.destroy();
     this.webgl?.destroy();
   }

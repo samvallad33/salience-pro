@@ -11,11 +11,13 @@
 //  8 glassTop(uv) rsbScene rsbPulse rsbPhase  9-16 four threads: (a.uv b.uv) (head alpha colour -)
 // 17-20 two quiet shooting stars at rest      21 rsbMode rsbShockAge rsbFreeze rsbImportance
 // 22 rsbAccent.rgb rsbEnergy                  23 rsbFocusX rsbFocusY rsbWaveMix rsbDispersion
+// 24 kerrXUv kerrYUv kerrRadiusUv kerrSpin    25 kerrMass edrPeak physarumMix counterfactualDim
 // Cell: a = x y z rnd; c.w = 0 dust (screen uv), 1 heart (local units), 2 halo dust (local units)
 // Orb:  a = x y radius alpha, b = rgb glow, c = gold swell focus teal
+import { KERR_WGSL_HELPERS } from './kerr-composite';
 
 const COMMON = /* wgsl */ `
-struct Uni { v: array<vec4f, 24> }
+struct Uni { v: array<vec4f, 26> }
 @group(0) @binding(0) var<uniform> U: Uni;
 
 fn toNdc(px: vec2f) -> vec2f { return vec2f(px.x / U.v[0].x * 2.0 - 1.0, 1.0 - px.y / U.v[0].y * 2.0); }
@@ -329,11 +331,13 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(src, smp, uv, 0.0).rgb; }
 }
 `;
 
-/** Final image: volumetric nebula, 5 RSB optical regimes (aurora, Einstein alert, prism god-rays, fluted time-glass, constellation sigil), 6-band spectral dispersion, threads, and glass. */
+/** Final image: volumetric nebula, Physarum causal mycelium, Relativistic Kerr lensing (a=0.998), 5 RSB optical regimes, 6-band spectral dispersion, threads, and glass. */
 export const COMPOSITE = COMMON + FULLSCREEN + /* wgsl */ `
 @group(0) @binding(1) var hdrT: texture_2d<f32>;
 @group(0) @binding(2) var bloomT: texture_2d<f32>;
 @group(0) @binding(3) var smp: sampler;
+@group(0) @binding(4) var physarumT: texture_2d<f32>;
+` + KERR_WGSL_HELPERS + /* wgsl */ `
 fn vnoise(p: vec2f) -> f32 {
   let i = floor(p);
   let f = fract(p);
@@ -387,12 +391,23 @@ fn aces(x: vec3f) -> vec3f {
   let rsbAcc: vec3f = U.v[22].xyz;
   let rsbDisp = U.v[23].w;
 
-  // Gravitational Einstein micro-lens around the Glowing Heart (peaks during dead-air freeze & Alert mode).
+  // #1 Relativistic Kerr Event Horizon (a = 0.998) geodesic warp + Lense-Thirring drag + RSB Einstein micro-lens.
+  let bhUv: vec2f = U.v[24].xy;
+  let bhRs = U.v[24].z;
+  let bhSpin = U.v[24].w;
+  let bhMass = U.v[25].x;
+  let edrPeak = max(1.0, U.v[25].y);
+  let physMix = U.v[25].z;
+  let kerrRes: vec4f = kerrWarpUv(uv, bhUv, corr, bhRs, bhSpin, bhMass, reduced);
+  let kerrShadow = kerrRes.z;
+  let kerrRing = kerrRes.w;
+  let kerrGlow: vec3f = kerrPhotonRadiance(uv, bhUv, corr, bhRs, bhSpin, bhMass, kerrRing, t);
+
   let toHeart: vec2f = uv - heartUv;
   let dh = length(toHeart * corr) / unitUv;
   let alertBoost = step(0.5, rsbMode) * step(rsbMode, 1.5);
   let lensPow = exp(-dh * dh * (1.1 + 0.7 * alertBoost)) * (0.0022 * beat + 0.0065 * surge + (0.015 + 0.014 * alertBoost) * rsbScene * (0.55 + 0.45 * rsbPulse) + 0.024 * rsbFreeze) * (1.0 - reduced);
-  var sampleUv: vec2f = clamp(uv - toHeart * lensPow, vec2f(0.001), vec2f(0.999));
+  var sampleUv: vec2f = clamp(kerrRes.xy - toHeart * lensPow, vec2f(0.001), vec2f(0.999));
 
   // Mode 3 — TIMEBRIDGE: fluted frosted-glass derivative refraction wiping smoothly outward from the centered Heart!
   let isTime = step(2.5, rsbMode) * step(rsbMode, 3.5);
@@ -415,6 +430,7 @@ fn aces(x: vec3f) -> vec3f {
   let uvB: vec2f = clamp(sampleUv - caDir * caMag * 1.35, vec2f(0.001), vec2f(0.999));
 
   let hdr = textureSampleLevel(hdrT, smp, sampleUv, 0.0).rgb;
+  let phys: vec3f = textureSampleLevel(physarumT, smp, sampleUv, 0.0).rgb * physMix * (0.28 + 0.36 * heat + 0.55 * rsbScene);
   let bC: vec3f = textureSampleLevel(bloomT, smp, sampleUv, 0.0).rgb;
   let bR: vec3f = textureSampleLevel(bloomT, smp, uvR, 0.0).rgb;
   let bY: vec3f = textureSampleLevel(bloomT, smp, uvY, 0.0).rgb;
@@ -475,8 +491,8 @@ fn aces(x: vec3f) -> vec3f {
   let anamorphic = exp(-abs(heartOff.y) / (unitUv * (0.042 + 0.022 * rsbScene))) * exp(-abs(heartOff.x) / (unitUv * (1.35 + 1.15 * rsbScene))) * (0.04 + 0.16 * surge + 0.19 * rsbScene * (0.55 + 0.35 * shockOn + 0.25 * rsbPulse)) * (1.0 - 0.5 * reduced);
   let auraTone: vec3f = mix(vec3f(0.64, 0.34, 0.94), mix(vec3f(1.0, 0.78, 0.42), rsbAcc, 0.24 * rsbScene), max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene));
   let shockCol: vec3f = mix(vec3f(1.0, 0.84, 0.48), rsbAcc, 0.28) * shockBand * (0.16 + 0.10 * rsbImp);
-  var col = neb + modeFx + hdr * (1.0 + U.v[1].z * 0.08 + 0.05 * rsbScene) + bloom * (0.48 + 0.09 * rsbScene)
-          + auraTone * (aura + anamorphic * 0.62) + shockCol;
+  var col = (neb + phys + modeFx + hdr * (1.0 + U.v[1].z * 0.08 + 0.05 * rsbScene) + bloom * (0.48 + 0.09 * rsbScene)) * kerrShadow
+          + kerrGlow + auraTone * (aura + anamorphic * 0.62) + shockCol;
 
   // Shooting stars carry real events: a bright head and a tail that tapers to a hair.
   for (var k = 0u; k < 4u; k = k + 1u) {
@@ -519,15 +535,16 @@ fn aces(x: vec3f) -> vec3f {
     }
   }
 
-  // Velvet HDR compression: soft tanh blend during RSB prevents bright cores from blowing out or shifting hue.
+  // Velvet HDR compression: soft tanh blend on SDR, plus unlocked Extended Dynamic Range (> 1.0 luminance) on Display-P3 Apple XDR / Chrome HDR.
   let softHdr: vec3f = tanh(col * 0.68);
+  let edrHeadroom: vec3f = max(col - vec3f(0.95), vec3f(0.0)) * max(0.0, edrPeak - 1.0) * 0.42;
   col = mix(aces(col), softHdr, 0.58 * rsbScene);
   // Subtle anamorphic edge vignette + organic 35mm micro-grain.
   let edgeDist = length((uv - vec2f(0.5, 0.5)) * vec2f(1.15, 1.0));
   let filmVig = 1.0 - (0.22 + 0.16 * alertBoost * rsbScene) * pow(clamp(edgeDist * 1.15, 0.0, 1.3), 2.4);
   col = col * filmVig * (1.0 - 0.24 * pow(clamp(dh / 3.2, 0.0, 1.3), 2.2)) * (1.0 - 0.14 * U.v[3].w);
   col = col + (hash21(uv * res + fract(t) * 97.0) - 0.5) * 0.014;
-  var out = pow(max(col, vec3f(0.0)), vec3f(1.0 / 2.2));
+  var out = pow(max(col, vec3f(0.0)), vec3f(1.0 / 2.2)) + edrHeadroom;
 
   // Words float on glass: the bloom chain is already a blur of the field.
   let px = U.v[6].x;
