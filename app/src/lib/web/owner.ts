@@ -895,7 +895,7 @@ async function dispatch(command:string,r:Record<string,any>):Promise<unknown>{
  const s=await read();
  switch(command){
   case 'owner_status':return {connected:true,ai:ready(),provider:{kind:isLocalModel()?'browser':'open_ai',model:currentModel(),url:location.origin,hasKey:false},health:{status:'healthy',version:'browser-local-v1',totalMemories:activeMemories(s).length,averageRetention:1},error:null,name:null,port:0,dashboard:'',store:'This browser · IndexedDB',install:'cloudflare-free'};
-  case 'memories_recent':return listing(s,undefined,24);case 'memories_field':return listing(s);case 'owner_memory':{const m=memory(s,r.id);return isBatchInvalidated(m.importBatch,s.invalidatedImports)?{...m,importInvalidated:true}:m;}
+  case 'memories_recent':return listing(s,undefined,24);case 'memories_field':return listing(s);case 'memories_history':return {memories:s.memories.filter(m=>!isBatchInvalidated(m.importBatch,s.invalidatedImports)),chainRoot:s.journal.at(-1)?.digest??'genesis'};case 'owner_memory':{const m=memory(s,r.id);return isBatchInvalidated(m.importBatch,s.invalidatedImports)?{...m,importInvalidated:true}:m;}
   case 'rsb_receipts':return {receipts:s.receipts.slice().reverse()};
   case 'universe_topics':{const counts:Record<string,number>={};for(const m of activeMemories(s))for(const tag of m.tags)counts[tag]=(counts[tag]??0)+1;return counts;}
   case 'memories_tagged':return listing(s,r.tag);

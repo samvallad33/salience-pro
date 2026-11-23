@@ -85,6 +85,16 @@ type Events = {
   undone: string;
   /** Talk → Home: replay an RSB moment and capture a 60fps WebGPU video clip of the ignition. */
   recordMoment: CameBackMoment;
+  /** Anywhere → Home: open #1 Cryptographic Proof-of-Care modal for a memory. */
+  proofOfCare: OwnerMemory;
+  /** Anywhere → Home: open #9 3D Belief Evolution Tree (optional initial topic/entity). */
+  beliefTree: string | null;
+  /** Anywhere → Home: open #5 Event-Locked Time Capsule Stars studio. */
+  capsules: true;
+  /** Talk or Capsule Studio → Home: detonate a decrypted sapphire Time Capsule star in the sky. */
+  capsuleUnlocked: { id: string; title: string; message: string; unlockedBy: string };
+  /** Anywhere → Home: open #7 Floating Guardian Orb (Document Picture-in-Picture). */
+  guardianOrb: true;
 };
 type Listener<K extends keyof Events> = (v: Events[K]) => void;
 const listeners = new Map<keyof Events, Set<Listener<never>>>();

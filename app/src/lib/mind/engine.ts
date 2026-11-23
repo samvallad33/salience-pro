@@ -121,6 +121,13 @@ export class MindEngine {
   private lean: [number, number] = [0, 0];
   private tilt: [number, number] = [0, 0];
   private hapticTimers: ReturnType<typeof setTimeout>[] = [];
+  /** #4 Counterfactual Ripple Map: dimmed downstream ids and active origin id. */
+  private cfDimIds: Set<string> | null = null;
+  private cfOriginId: string | null = null;
+  /** #10 Orbit Drift Seismograph: +days FSRS-6 physical time-scrub offset. */
+  private driftDays = 0;
+  /** #5 Dormant sapphire Time Capsule Stars orbiting the Heart. */
+  private capsuleStars: { id: string; angle: number; rho: number }[] = [];
   // One universe, three places to stand: Talk (the open area beside the chat), the overview
   // (a sky band across the top) and Your universe (the whole window). Eased in each frame.
   private room: Room = 'talk';
@@ -630,6 +637,27 @@ export class MindEngine {
       }
     }
   }
+  /** #4 Counterfactual Ripple Map: attenuate luminance & alpha of downstream stars in 0.5s. */
+  setCounterfactualDim(dimmedIds: Set<string> | null, originId: string | null = null) {
+    this.cfDimIds = dimmedIds && dimmedIds.size ? new Set(dimmedIds) : null;
+    this.cfOriginId = originId;
+    if (originId) {
+      const o = this.orbs.get(originId);
+      if (o) o.flareAt = this.now();
+    }
+  }
+  /** #10 Orbit Drift Seismograph: physically migrate stars outward & shift violet along FSRS-6 R(t+days). */
+  setOrbitDriftDays(offsetDays: number) {
+    this.driftDays = Math.max(0, Math.min(365, Number.isFinite(offsetDays) ? offsetDays : 0));
+  }
+  /** #5 Event-Locked Time Capsule Stars: render dormant sapphire stars orbiting Stara's Heart. */
+  setCapsuleStars(capsules: { id: string }[]) {
+    this.capsuleStars = capsules.slice(0, 12).map((c, idx) => ({
+      id: c.id,
+      angle: hashStr(c.id) * TAU + idx * 0.4,
+      rho: 0.42 + (hashStr(`${c.id}:r`) * 0.24),
+    }));
+  }
   /** The heart takes something in: one soft beat. */
   takeIn() { this.surge = { at: this.now(), amp: this.reduced ? 0.15 : 0.3, gold: 0 }; }
   /** Vestige saved it: the heart threads the new memory into its place, and the orb is born there. */
@@ -819,11 +847,23 @@ export class MindEngine {
     const od = this.orbData;
     od.fill(0);
     let n = 0;
+    const nowWallMs = Date.now();
+    const maxMemOrbs = Math.max(1, MAX_ORB - this.capsuleStars.length);
     for (const o of this.orbOrder) {
-      if (n >= MAX_ORB) break;
+      if (n >= maxMemOrbs) break;
       const th = o.theta + this.spin;
       const cos = Math.cos(th);
-      let tx = g.cx + cos * o.rho * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * o.rho * g.hy;
+      // #10 Orbit Drift Seismograph: physical FSRS-6 retrievability shifts rho outward & cools color to twilight violet.
+      let rhoEff = o.rho;
+      let driftCold = 0;
+      if (this.driftDays > 0.1) {
+        const ageDays = Math.max(0, (nowWallMs - (Date.parse(o.m.createdAt) || nowWallMs)) / 86_400_000) + this.driftDays;
+        const stab = Math.max(3, clamp01(o.m.retention) * 18 * (1 + (this.boosts.get(o.m.id) ?? 0) * 1.4));
+        const rFsrs = 1 / (1 + ageDays / (9 * stab));
+        driftCold = clamp01((1 - rFsrs) * 1.45);
+        rhoEff = Math.min(0.98, o.rho + driftCold * 0.36);
+      }
+      let tx = g.cx + cos * rhoEff * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * rhoEff * g.hy;
       if (staged === o) { tx = sp[0]; ty = sp[1]; }
       else if (rsb > 0.005) {
         // 5 completely distinct per-archetype orb choreographies synchronized to gather -> freeze -> detonation!
@@ -904,11 +944,33 @@ export class MindEngine {
       const breathe = this.reduced ? 1 : 1 + 0.06 * Math.sin(t * TAU / 4.5 + o.h * TAU);
       const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim + 0.32 * rsb) * (1 - 0.45 * o.hush);
       o.r = star + (rs - star) * Math.max(0, sw);
+      const cfDimmed = this.cfDimIds ? this.cfDimIds.has(o.m.id) : false;
+      const cfOrigin = this.cfOriginId === o.m.id;
+      const cfAlpha = cfDimmed ? 0.12 : cfOrigin ? 1.0 : 1.0;
+      const orbRgb = cfDimmed
+        ? mix3(o.rgb, [0.34, 0.36, 0.52], 0.72)
+        : driftCold > 0.05
+          ? mix3(o.rgb, [0.58, 0.34, 0.98], driftCold * 0.78)
+          : o.rgb;
       const j = n * 12;
-      od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = o.r * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush);
-      od[j + 4] = o.rgb[0]; od[j + 5] = o.rgb[1]; od[j + 6] = o.rgb[2];
-      od[j + 7] = 0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb;
-      od[j + 8] = Math.max(o.gold, rsbGold); od[j + 9] = clamp01(sw); od[j + 10] = focus; od[j + 11] = teal;
+      od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = (o.r * (cfDimmed ? 0.65 : cfOrigin ? 1.35 : 1 - 0.18 * driftCold)) * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush) * cfAlpha;
+      od[j + 4] = orbRgb[0]; od[j + 5] = orbRgb[1]; od[j + 6] = orbRgb[2];
+      od[j + 7] = (0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb + (cfOrigin ? 0.65 : 0)) * (cfDimmed ? 0.18 : 1);
+      od[j + 8] = cfDimmed ? 0 : Math.max(o.gold, rsbGold, cfOrigin ? 0.85 : 0); od[j + 9] = clamp01(sw); od[j + 10] = cfOrigin ? 1 : focus; od[j + 11] = teal;
+      n++;
+    }
+    // #5 Event-Locked Time Capsule Stars: dormant luminous sapphire stars orbiting the Heart.
+    for (let ci = 0; ci < this.capsuleStars.length && n < MAX_ORB; ci++) {
+      const cap = this.capsuleStars[ci];
+      const ang = cap.angle - this.spin * 1.4 + t * (this.reduced ? 0 : 0.045);
+      const cxp = g.cx + Math.cos(ang) * cap.rho * (Math.cos(ang) > 0 ? g.hxR : g.hx);
+      const cyp = g.cy + Math.sin(ang) * cap.rho * g.hy;
+      const pulse = this.reduced ? 0.85 : 0.72 + 0.28 * Math.sin(t * 2.1 + ci * 1.7);
+      const j = n * 12;
+      od[j] = cxp * d; od[j + 1] = cyp * d; od[j + 2] = (5.4 + 1.4 * pulse) * d; od[j + 3] = 0.88 * pulse;
+      od[j + 4] = 0.22; od[j + 5] = 0.62; od[j + 6] = 1.0;
+      od[j + 7] = 0.85 * pulse;
+      od[j + 8] = 0; od[j + 9] = 0; od[j + 10] = 0.55; od[j + 11] = 0.65;
       n++;
     }
 

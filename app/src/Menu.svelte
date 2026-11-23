@@ -6,6 +6,7 @@
  import {tick} from 'svelte';
  import {owner,type Seal} from './lib/desktop/runtime';
  import {emit} from './lib/mind/bus';
+ import {isGuardianOrbSupported} from './lib/mind/guardian-orb';
 
  let {offRecord=$bindable(false)}:{offRecord?:boolean}=$props();
  let open=$state(false);
@@ -27,6 +28,9 @@
   {title:'Your memory',items:[
    {id:'came',label:'What came back',hint:'Old moments that matter again, and why.',run:()=>{emit('goto',{tab:'came'});emit('section','came');}},
    {id:'who',label:'People and places',hint:'Everyone and everywhere in your mind.',run:()=>{emit('goto',{tab:'came'});emit('section','who');}},
+   {id:'tree',label:'Belief evolution tree',hint:'Watch how your beliefs evolved across immutable Strata versions.',run:()=>emit('beliefTree',null)},
+   {id:'capsules',label:'Time capsule stars',hint:'AES-GCM sealed letters orbiting your sky until a causal trigger fires.',run:()=>emit('capsules',true)},
+   ...(isGuardianOrbSupported()?[{id:'guardian',label:'Floating Guardian orb',hint:'Pop a 220px living Heart above Slack, Mail, or VS Code for live RSB checks.',run:()=>emit('guardianOrb',true)}]:[]),
    {id:'bring',label:'Bring your memories home',hint:'From ChatGPT, Claude or another AI, with their original dates.',run:()=>emit('bring',true)},
    {id:'try',label:'What would it bring back?',hint:'Pick any memory and preview it. Nothing is written.',run:()=>{emit('goto',{tab:'came'});emit('section','try');}},
    {id:'seal',label:'Check my memory’s seal',hint:'Your Vestige recomputes its signed chain right now.',keep:true,run:checkSeal},
@@ -81,6 +85,9 @@
   {:else if id==='record'}<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.4 3.4M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>
   {:else if id==='came'}<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17.5a3.5 3.5 0 0 1-6 2.4"/><path d="M19.4 21v-3.4H16"/>
   {:else if id==='who'}<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.7-3.4 3-5.3 6-5.3s5.3 1.9 6 5.3"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.4c2.3.3 3.9 1.9 4.5 4.6"/>
+  {:else if id==='tree'}<circle cx="6" cy="18" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M7.6 16.4l2.8-2.8M13.6 10.4l2.8-2.8"/><circle cx="18" cy="15" r="1.8"/><path d="M13.9 13.1l2.4 1.2"/>
+  {:else if id==='capsules'}<path d="M12 3l2.2 6.2L20.5 12l-6.3 2.8L12 21l-2.2-6.2L3.5 12l6.3-2.8z"/><circle cx="12" cy="12" r="1.8"/>
+  {:else if id==='guardian'}<rect x="3" y="4" width="18" height="14" rx="2"/><circle cx="15.5" cy="12.5" r="3.2"/><path d="M15.5 11v3M14 12.5h3"/>
   {:else if id==='bring'}<path d="M4 11.5 12 5l8 6.5V20H4z"/><path d="M12 9v7.5M9 13.5l3 3 3-3"/>
   {:else if id==='try'}<path d="M2.5 12C3.5 9.5 7 5 12 5s8.5 4.5 9.5 7c-1 2.5-4.5 7-9.5 7s-8.5-4.5-9.5-7z"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v1.5M20 4l-1 1M4 4l1 1"/>
   {:else if id==='seal'}<path d="M12 2.5 19.5 5.5v6c0 4.6-3.2 8.6-7.5 10-4.3-1.4-7.5-5.4-7.5-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>

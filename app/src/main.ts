@@ -1,7 +1,9 @@
 import {mount} from 'svelte';
 const target=document.getElementById('app');
 if(target){
- if(__WEB__&&new URLSearchParams(location.search).get('setup')==='pro'){
+ if(__WEB__&&location.hash.startsWith('#verify=')){
+  const {default:VerifyProof}=await import('./VerifyProof.svelte');mount(VerifyProof,{target,props:{fragment:location.hash}});
+ }else if(__WEB__&&new URLSearchParams(location.search).get('setup')==='pro'){
   const {default:ProSetup}=await import('./ProSetup.svelte');mount(ProSetup,{target});
  }else if(__NATIVE__||__WEB__){
   // The app reads the user's live store; the recorded fixture views below

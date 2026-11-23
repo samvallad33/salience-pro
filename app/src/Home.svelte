@@ -14,6 +14,9 @@
  import Pro from './Pro.svelte';
  import Orientation from './Orientation.svelte';
  import Settings from './Settings.svelte';
+ import BeliefTreeModal from './BeliefTreeModal.svelte';
+ import TimeCapsuleDrawer from './TimeCapsuleDrawer.svelte';
+ import ProofOfCareModal from './ProofOfCareModal.svelte';
  import {persona,savePersona} from './lib/persona.svelte';
  import {motion} from './lib/motion.svelte';
  import {voice} from './lib/voice';
@@ -24,6 +27,9 @@
  import {followViewport} from './lib/mind/viewport';
  import {fly,burst,rsbSwarm} from './lib/mind/flight';
  import {captureSupported,captureCinemaClip} from './lib/mind/capture';
+ import {openGuardianOrb} from './lib/mind/guardian-orb';
+ import {listTimeCapsules,evaluateTimeCapsules} from './lib/web/time-capsules';
+ import {previewDraft} from './lib/web/reflex-preview';
  import {selectRsbScene,rsbImportanceOf,playRsbSceneAudio,primeRsbAudio,RSB_SCENE_META,RSB_MODES,RSB_TIMING,type RsbSceneMode} from './lib/mind/rsb-director';
  import {mind,asField,panelLeft,NARROW,on,emit,cache,memories,seedSeen,pruneSeen,isSeen,markSeen,tabAnchor,isTalkSave,type CameBackMoment} from './lib/mind/bus';
 
@@ -54,6 +60,13 @@
  let pro=$state(false);
  // Settings, opened from the menu, over the chat side.
  let settings=$state(false);
+ // Frontier modals: #1 Proof-of-Care, #5 Time Capsule Stars, #9 3D Belief Evolution Tree.
+ let proofMemory=$state<OwnerMemory|null>(null);
+ let beliefTreeOpen=$state(false);
+ let beliefTreeTopic=$state<string|null>(null);
+ let capsulesOpen=$state(false);
+ let capsuleReveal=$state<{id:string;title:string;message:string;unlockedBy:string}|null>(null);
+ let cachedChanges=$state<Change[]>([]);
  // The small gold words of a moment ("✦ Tessa came back"), sitting on the orb until its light flies.
  let tag=$state<{key:number;m:CameBackMoment;text:string;x:number;y:number}|null>(null);
  let rsbCinema=$state<{key:number;memoryId:string;entity:string;quote:string;rsbType:string;mode:RsbSceneMode;sceneLabel:string;glowHex:string;borderHex:string;oldScore:number;newScore:number;receiptId:string}|null>(null);
@@ -307,6 +320,22 @@
     queue.push({...m,previewMode:mode});
     void run();
    }),
+   on('proofOfCare',m=>{proofMemory=m;beliefTreeOpen=false;capsulesOpen=false;}),
+   on('beliefTree',topic=>{beliefTreeTopic=topic;beliefTreeOpen=true;proofMemory=null;capsulesOpen=false;}),
+   on('capsules',()=>{capsulesOpen=true;proofMemory=null;beliefTreeOpen=false;}),
+   on('capsuleUnlocked',cap=>{
+    capsuleReveal=cap;
+    mind.engine?.setCapsuleStars(listTimeCapsules().filter(c=>c.status==='sealed'));
+    mind.engine?.tapHeart();
+    primeRsbAudio();
+    playRsbSceneAudio('timebridge');
+    const h=mind.engine?.heart();
+    if(h)burst({x:h.x,y:h.y,r:Math.max(26,h.r*0.42)},'gold','big');
+    setTimeout(()=>{if(capsuleReveal?.id===cap.id)capsuleReveal=null;},9500);
+   }),
+   on('guardianOrb',()=>{
+    void openGuardianOrb(draft=>previewDraft(draft),()=>goto({tab:'talk'}));
+   }),
   ];
   const place=()=>{
    const left=panelLeft();
@@ -338,9 +367,12 @@
    const [list,receipts]=await Promise.all([owner.field().catch(()=>({memories:[] as OwnerMemory[]})),owner.receipts().catch(()=>({receipts:[]}))]);
    cache(list.memories);
    const rows=changes(receipts.receipts);
+   cachedChanges=rows;
    const raises=rows.filter(c=>c.direction==='raise');
    engine.setMemories(list.memories.map(asField));
    engine.setBoosts(boostsOf(rows));
+   engine.setCapsuleStars(listTimeCapsules().filter(c=>c.status==='sealed'));
+   void evaluateTimeCapsules({nowMs:Date.now()}).then(hits=>{if(hits[0])emit('capsuleUnlocked',{id:hits[0].id,title:hits[0].title,message:hits[0].message,unlockedBy:hits[0].unlockedBy||'Calendar gate reached'});}).catch(()=>{});
    engine.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');engine.wake();engine.loop();
    // Welcome back: what came back while the person was away wears gold and is waiting on the tab.
    seedSeen(raises.map(keyOf));
@@ -532,6 +564,33 @@
   {#if rsbCinema.quote}<p class="rsb-sky-quote">“{rsbCinema.quote.slice(0, 155)}{rsbCinema.quote.length > 155 ? "…" : ""}”</p>{/if}
   {#if rsbCinema.receiptId}<p class="rsb-sky-receipt">{rsbCinema.receiptId.slice(0, 18)}</p>{/if}
  </div>
+{/if}
+
+{#if capsuleReveal}
+ <div class="rsb-cinema-top capsule-sky" role="status" aria-live="polite" aria-label="Time Capsule Star Unlocked"
+  style:--rsb-glow="#6ec2ff" transition:fade={{duration:420}}>
+  <p class="rsb-sky-eyebrow">
+   <span class="rsb-sky-star" aria-hidden="true">✦</span>
+   <span class="rsb-sky-entity">TIME CAPSULE STAR UNLOCKED</span>
+   <span class="rsb-sky-sep" aria-hidden="true">·</span>
+   <span class="rsb-sky-mode">{capsuleReveal.title}</span>
+   <span class="rsb-sky-sep" aria-hidden="true">·</span>
+   <button class="rsb-sky-skip" type="button" onclick={()=>capsuleReveal=null}>dismiss</button>
+  </p>
+  <span class="rsb-sky-beam" aria-hidden="true"></span>
+  <p class="rsb-sky-quote">“{capsuleReveal.message.slice(0, 220)}{capsuleReveal.message.length > 220 ? '…' : ''}”</p>
+  <p class="rsb-sky-receipt">AES-GCM DECRYPTED LOCALLY · {capsuleReveal.unlockedBy}</p>
+ </div>
+{/if}
+
+{#if beliefTreeOpen&&!welcome}
+ <BeliefTreeModal memories={[...memories.values()]} changes={cachedChanges} initialTopic={beliefTreeTopic} onClose={()=>beliefTreeOpen=false}/>
+{/if}
+{#if capsulesOpen&&!welcome}
+ <TimeCapsuleDrawer onClose={()=>capsulesOpen=false} onCapsulesChanged={sealed=>mind.engine?.setCapsuleStars(sealed)} onDetonate={cap=>{capsulesOpen=false;emit('capsuleUnlocked',{id:cap.id,title:cap.title,message:cap.message,unlockedBy:cap.unlockedBy||'Deterministic trigger'});}}/>
+{/if}
+{#if proofMemory&&!welcome}
+ <ProofOfCareModal memory={proofMemory} onClose={()=>proofMemory=null}/>
 {/if}
 
 <style>

@@ -19,6 +19,7 @@
  import {motion as motionPrefs,saveMotion} from './lib/motion.svelte';
  import IdentityGlyph from './IdentityGlyph.svelte';
  import {identityGlyph} from './lib/identity-glyph';
+ import {computeCounterfactualRipple,computeOrbitDrift} from './lib/causal-studio';
 
  let {
   all,changes,lookup,born=null,rail=true,counts=[],clearLeft=0,
@@ -60,14 +61,41 @@
  // ---------- the overview ----------
  // The greeting holds the top-left corner: an anchor that would land under it moves just below.
  // The words under the heart are never covered either: an island on them moves just below them.
+ // #10 Silent "Orbit Drift" Seismograph: FSRS-6 retrievability physically migrates anchors outward
+ // toward the cold violet rim as time passes (or when scrubbed forward +45d..+180d).
+ let driftDays=$state(0);
+ const driftReport=$derived(computeOrbitDrift(all,changes,driftDays));
+ $effect(()=>{const d=driftDays;untrack(()=>mind.engine?.setOrbitDriftDays(d));});
+ $effect(()=>()=>{mind.engine?.setOrbitDriftDays(0);mind.engine?.setCounterfactualDim(null,null);});
+
+ // #4 Counterfactual "What If?" Ripple Map: toggle any memory to dim every downstream causal star & arc.
+ let counterfactualId=$state<string|null>(null);
+ const ripple=$derived(counterfactualId?computeCounterfactualRipple(counterfactualId,all,changes):null);
+ $effect(()=>{
+  const r=ripple;
+  untrack(()=>mind.engine?.setCounterfactualDim(r?r.affectedIds:null,r?r.originId:null));
+ });
+ function toggleCounterfactual(id:string){
+  counterfactualId=counterfactualId===id?null:id;
+ }
+
  const GUIDE=$derived(H/2+Math.min(W,H)*0.12);
  const anchors=$derived(layout(counts.length?counts:tally(all),12).map(a=>{
-  const x=a.x*W/1000;let y=a.y*H/600;
+  let x=a.x*W/1000;let y=a.y*H/600;
+  const dr=driftReport.byAnchor.get(a.tag);
+  const coldness=dr?.coldness??0;
+  const drifting=Boolean(dr?.drifting);
+  if(driftDays>0&&dr){
+   const vx=x-HEART.x,vy=y-HEART.y;
+   const push=1+coldness*0.36;
+   x=Math.min(W-54,Math.max(54,HEART.x+vx*push));
+   y=Math.min(H-150,Math.max(96,HEART.y+vy*push));
+  }
   if(x<Math.min(520,W*0.4)&&y<230)y=230;
   if(Math.abs(x-W/2)<210&&y>GUIDE-40&&y<GUIDE+70)y=GUIDE+104;
   // Clear of the ribbon along the top and of the update lines and Motion along the bottom.
   y=Math.min(Math.max(y,110),H-170);
-  return {...a,x,y,aside:clearLeft>0&&x<clearLeft};
+  return {...a,x,y,aside:clearLeft>0&&x<clearLeft,coldness,drifting,daysSinceActive:dr?.daysSinceActive??0,retrievability:dr?.retrievability??1};
  }));
  // Where the zoom starts: the person you chose, so the journey visibly goes into them.
  let origin=$state({x:0,y:0});
@@ -177,7 +205,7 @@
   mind.engine?.flare(all.filter(m=>m.tags.includes(tag)).map(m=>m.id));
  }
  function open(id:string){picked=picked===id?null:id;more=false;}
- function home(){if(focus){const a=anchors.find(x=>x.tag===focus);if(a)origin={x:a.x,y:a.y};}focus=null;picked=null;replay=null;more=false;}
+ function home(){if(focus){const a=anchors.find(x=>x.tag===focus);if(a)origin={x:a.x,y:a.y};}focus=null;picked=null;replay=null;more=false;counterfactualId=null;}
 
  // While an update or a memory is open, the memories it connects to stay bright and the rest step back.
  const lit=$derived.by(()=>{
@@ -240,7 +268,7 @@
  function keys(ev:KeyboardEvent){
   // Escape closes an open Settings, Pro or Bring room first; the universe waits for the next one.
   if(ev.key!=='Escape'||ev.defaultPrevented||document.querySelector('.bringroom')||(ev.target as HTMLElement)?.closest?.('textarea,input'))return;
-  if(more)more=false;else if(picked)picked=null;else if(replay)replay=null;else if(focus)home();
+  if(counterfactualId)counterfactualId=null;else if(more)more=false;else if(picked)picked=null;else if(replay)replay=null;else if(focus)home();
  }
 
  // The journey: the overview zooms into the person you chose while their page grows out of that spot.
@@ -262,10 +290,10 @@
    </svg>
    {#each anchors as a,i (a.tag)}
     {@const glyph=identityGlyph(a.tag)}
-    <button class="anchor {a.kind}" class:aside={a.aside} tabindex={a.aside?-1:0} aria-hidden={a.aside} style:left={`${a.x}px`} style:top={`${a.y}px`} style:--d={`${(i%6)*0.7}s`}
-     style:--identity-accent={glyph.accent} style:--identity-soft={glyph.soft} style:--identity-duration={`${glyph.duration}s`} style:--identity-delay={`${glyph.delay}s`}
+    <button class="anchor {a.kind}" class:aside={a.aside} class:drifting={a.drifting&&driftDays>0} tabindex={a.aside?-1:0} aria-hidden={a.aside} style:left={`${a.x}px`} style:top={`${a.y}px`} style:--d={`${(i%6)*0.7}s`}
+     style:--identity-accent={a.drifting&&driftDays>0?'#926bff':glyph.accent} style:--identity-soft={a.drifting&&driftDays>0?'rgba(146,107,255,0.45)':glyph.soft} style:--identity-duration={`${glyph.duration}s`} style:--identity-delay={`${glyph.delay}s`}
      onclick={()=>choose(a.tag,{x:a.x,y:a.y})} aria-label={`${a.name}, ${a.count} ${a.count===1?'memory':'memories'}`}>
-     <span class="mark" aria-hidden="true"><IdentityGlyph tag={a.tag} size={26}/></span><span class="name">{a.name}</span><span class="n">{a.count}</span>
+     <span class="mark" aria-hidden="true"><IdentityGlyph tag={a.tag} size={26}/></span><span class="name">{a.name}</span><span class="n">{driftDays>0?`${Math.round(a.retrievability*100)}% · ${a.daysSinceActive}d`:a.count}</span>
     </button>
    {/each}
    {#if !anchors.length}<p class="guide" style:top={`${HEART.y+Math.min(W,H)*0.12}px`}>When you mention people and places, they gather here around your heart.</p>{/if}
@@ -317,13 +345,22 @@
      <circle class="spark" cx={trig.x} cy={trig.y} r={10+12*t} opacity={0.35+0.65*t} fill="url(#u-gold)"/>
      </g>
     {/if}
+    {#if ripple}
+     {#each ripple.edges as edge (edge.from+':'+edge.to+':'+edge.kind)}
+      {@const pf=at.get(edge.from)}
+      {@const pt=at.get(edge.to)}
+      {#if pf&&pt}
+       <path class="cf-arc" d={arc(pf,pt)}/>
+      {/if}
+     {/each}
+    {/if}
    </svg>
 
    {#each stations as p,i (p.id)}
     {@const m=lookup(p.id)}
     {@const isTarget=targets.some(c=>c.memoryId===p.id)}
     <button class="station {m?memoryKind(m):'neutral'}" class:gold={came.has(p.id)} class:trigger={triggers.has(p.id)} class:on={picked===p.id}
-     class:dim={!!lit&&!lit.has(p.id)} class:horb={!!born&&isTarget}
+     class:dim={(!!lit&&!lit.has(p.id))||(!!ripple&&ripple.affectedIds.has(p.id))} class:cf-origin={ripple?.originId===p.id} class:horb={!!born&&isTarget}
      style:left={`${p.x}px`} style:top={`${p.y}px`}
      style:--orb-delay={`${-(i%8)*.85}s`} style:--orb-duration={`${6.5+(i%5)*.7}s`}
      onclick={()=>open(p.id)} aria-pressed={picked===p.id}
@@ -352,8 +389,14 @@
      {#if pickedWhy&&current}
       <p class="why">Brought back by “{excerpt(lookup(current.triggerId),90)}” · {__WEB__?pickedWhy.reason:`both name ${nameOf(pickedWhy.entity)}`} · {days(pickedWhy.before)} → {days(pickedWhy.after)} {__WEB__?'importance':'days of stability'}</p>
      {/if}
+     {#if ripple&&ripple.originId===chosen.id}
+      <p class="cf-note">✦ Counterfactual active: removing this moment dims <b>{ripple.downstreamCount}</b> downstream {ripple.downstreamCount===1?'memory':'memories'} across the 3D sky{ripple.affectedEntities.length?` (${ripple.affectedEntities.join(', ')})`:''}.</p>
+     {/if}
      <div class="tools" role="group" aria-label="This memory">
       <button class="talk" onclick={()=>talkAbout(chosen)}>Talk about this</button>
+      <button class:on={counterfactualId===chosen.id} onclick={()=>toggleCounterfactual(chosen.id)}>{counterfactualId===chosen.id?'Restore timeline':'What if this never happened?'}</button>
+      <button onclick={()=>emit('beliefTree',focus)} aria-label="Open 3D Belief Evolution Tree">Belief tree</button>
+      <button onclick={()=>emit('proofOfCare',chosen)} aria-label="Create cryptographic Proof-of-Care card">Proof-of-care</button>
       {#each evs.filter(e=>(e.raised.includes(chosen.id)||e.lowered.includes(chosen.id))&&e.triggerId!==replay).slice(0,1) as e (e.triggerId)}
        <button onclick={()=>replayEvent(e)}>Why this resurfaced</button>
       {/each}
@@ -397,6 +440,29 @@
      {/each}
     </ol>
    {/if}
+  </div>
+ {/if}
+
+ {#if !focus}
+  <div class="seismograph" role="group" aria-label="Orbit Drift Seismograph and Causal Studio">
+   {#if driftDays>0&&driftReport.driftingAnchors.length}
+    <p class="drift-whisper">
+     ✦ Orbit drift (+{driftDays}d):
+     {#each driftReport.driftingAnchors.slice(0,3) as da,idx (da.tag)}
+      {#if idx>0} · {/if}<button type="button" onclick={()=>choose(da.tag)}>{da.name} ({Math.round(da.retrievability*100)}%)</button>
+     {/each}
+    </p>
+   {/if}
+   <div class="drift-row">
+    <span class="drift-lbl">Orbit drift</span>
+    <input type="range" min="0" max="180" step="5" bind:value={driftDays} aria-label="Scrub FSRS-6 orbit drift forward in days"/>
+    <button type="button" class:on={driftDays===0} onclick={()=>driftDays=0}>Today</button>
+    <button type="button" class:on={driftDays===45} onclick={()=>driftDays=45}>+45d</button>
+    <button type="button" class:on={driftDays===90} onclick={()=>driftDays=90}>+90d</button>
+    <span class="sep" aria-hidden="true">·</span>
+    <button type="button" onclick={()=>emit('beliefTree',null)}>✦ Belief tree</button>
+    <button type="button" onclick={()=>emit('capsules',true)}>✦ Time capsules</button>
+   </div>
   </div>
  {/if}
 
@@ -540,5 +606,23 @@
  .anchor.topic .name{font-weight:600}
  .k.topic i{background:#9fd0ff;box-shadow:0 0 8px #85bfff}
  .words .text,.trigger-text{max-height:var(--textmax,320px);overflow-y:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 28px),transparent);padding-bottom:14px}
+ .anchor.drifting .name{color:#bfa8ff}
+ .anchor.drifting .mark{filter:saturate(.85) hue-rotate(-14deg)}
+ .cf-arc{fill:none;stroke:#ff799d;stroke-width:1.4;stroke-dasharray:5 5;opacity:.75;filter:drop-shadow(0 0 6px #ff5b8b)}
+ .station.cf-origin .dot{box-shadow:0 0 0 2px #ff85a8,0 0 22px #ff5b8b}
+ .cf-note{margin:0;font-size:13px;color:#ffb4c8;line-height:1.45}
+ .cf-note b{color:#fff}
+ .seismograph{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:4;display:grid;justify-items:center;gap:6px;max-width:calc(100vw - 32px)}
+ .drift-whisper{margin:0;font:500 12px/1.4 ui-sans-serif,system-ui;color:#c7b4ff;text-shadow:0 0 12px #000}
+ .drift-whisper button{all:unset;cursor:pointer;color:#efe5ff;border-bottom:1px solid rgba(199,180,255,.4)}
+ .drift-whisper button:hover{color:#fff;border-color:#ffd58a}
+ .drift-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#a9a1c8;text-shadow:0 1px 10px #000}
+ .drift-lbl{letter-spacing:.1em;text-transform:uppercase;color:#c8beeb}
+ .drift-row input[type="range"]{width:128px;accent-color:#b48cff;cursor:pointer}
+ .drift-row button{all:unset;cursor:pointer;color:#b8afd8;padding-bottom:1px;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
+ .drift-row button:hover{color:#fff}
+ .drift-row button.on{color:#ffe2a8;border-color:#ffd58a}
+ .drift-row .sep{opacity:.4}
+ @media (max-width:900px){.seismograph{bottom:52px}}
  @media(prefers-reduced-motion:reduce){.anchor .mark,.anchor .mark::before,.station .dot{animation:none;transform:none;translate:none;transition:none}}
 </style>

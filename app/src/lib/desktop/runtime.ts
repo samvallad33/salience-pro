@@ -17,7 +17,7 @@ export const desktopReads:DashboardReads = Object.freeze({
 
 // The user's live store, through the running owner. Read-only; Backfill is
 // previewed with dry_run and never applied from here.
-type OwnerCommand = 'owner_status'|'memories_recent'|'owner_memory'|'rsb_receipts'|'rsb_preview'|'dashboard_open'|'companion_turn'|'ai_key_set'|'ai_key_clear'|'memories_field'|'local_ai_status'|'local_ai_progress'|'agents_status'|'memory_seal'|'rsb_undo';
+type OwnerCommand = 'owner_status'|'memories_recent'|'owner_memory'|'rsb_receipts'|'rsb_preview'|'dashboard_open'|'companion_turn'|'ai_key_set'|'ai_key_clear'|'memories_field'|'memories_history'|'local_ai_status'|'local_ai_progress'|'agents_status'|'memory_seal'|'rsb_undo';
 async function ownerCall<T>(command:OwnerCommand,id?:string):Promise<T> {
   try { return await invoke<T>(command,id === undefined ? {} : {request:{id}}); }
   catch(error) { throw message(error); }
@@ -26,6 +26,7 @@ export const owner = Object.freeze({
   status:()=>ownerCall<OwnerStatus>('owner_status'),
   recent:()=>ownerCall<{memories:OwnerMemory[];total:number}>('memories_recent'),
   field:()=>ownerCall<{memories:OwnerMemory[];total:number}>('memories_field'),
+  history:()=>ownerCall<{memories:OwnerMemory[];chainRoot:string}>('memories_history'),
   memory:(id:string)=>ownerCall<OwnerMemory>('owner_memory',id),
   receipts:()=>ownerCall<{receipts:Record<string,unknown>[]}>('rsb_receipts'),
   preview:(id:string)=>ownerCall<BackfillPreview>('rsb_preview',id),

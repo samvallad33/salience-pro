@@ -15,6 +15,7 @@
  import {primeRsbAudio} from './lib/mind/rsb-director';
  import {captureSupported} from './lib/mind/capture';
  import {loadLivingDemoLife,resetLivingDemoLife} from './lib/web/demo-life';
+ import {evaluateTimeCapsules} from './lib/web/time-capsules';
  import {persona} from './lib/persona.svelte';
  import {motion} from './lib/motion.svelte';
  import {voice,memoryVoice,isImported} from './lib/voice';
@@ -474,6 +475,16 @@
    mine.turn=turn;
    await tick();
    playReflex(turn);
+   // #5 Event-Locked Time Capsule Stars: deterministically evaluate sealed sapphire stars on every real turn.
+   void evaluateTimeCapsules({
+    message,
+    recalledEntities:turn.came_back.map(c=>c.shared_entity).filter(Boolean),
+    recalledContents:turn.came_back.map(c=>c.content).filter(Boolean),
+   }).then(hits=>{
+    for(const cap of hits){
+     emit('capsuleUnlocked',{id:cap.id,title:cap.title,message:cap.message,unlockedBy:cap.unlockedBy||'Deterministic causal trigger'});
+    }
+   }).catch(()=>{});
    // Proof dots name every memory the reply used; fetch the ones the field has not loaded yet.
    void Promise.all([...new Set([...turn.used,...turn.came_back.map(c=>c.memory_id)])].filter(id=>!memories.has(id)).map(id=>owner.memory(id).then(m=>cache([m])).catch(()=>{})));
    // The reply is ready. Let the real memory animation run alongside it.
@@ -721,6 +732,7 @@
         <p class="saved-meta">
          <span>{t.saved.id}</span>
          <button type="button" class="textlink gold" onclick={(ev)=>holdInHeart(i,ev.currentTarget,t.saved?.id)}>{heldLines.includes(i)?'✦ held in heart':'✦ hold in heart'}</button>
+         <button type="button" class="textlink" onclick={()=>{if(t.saved){const full=memories.get(t.saved.id)??{id:t.saved.id,content:t.saved.memory,nodeType:'note',tags:t.saved.tags,createdAt:new Date().toISOString()};emit('proofOfCare',full);}}}>✦ proof-of-care</button>
          <button type="button" class="textlink" onclick={()=>emit('goto',{tab:'came',memoryId:t.saved?.id})}>show in universe →</button>
         </p>
        </div>
