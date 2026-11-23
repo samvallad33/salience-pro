@@ -119,6 +119,12 @@ export interface RsbSceneSelectionInput {
   surprisal?: number;
   before?: number | null;
   after?: number | null;
+  /** Live affective vocal register from Rust WASM TurnEnvelope ('MaxHype' | 'GentleHold' | 'WarmEngaged' | 'CalmDirect'). */
+  vocalRegister?: string;
+  /** Live relational engagement move from Rust WASM TurnEnvelope ('HoldSpace' | 'MicroMirror' | 'MemoryCallback' | 'RsbContinuityCallback' | 'CuriousBridge'). */
+  engagementMove?: string;
+  /** Recently played non-alert scenes in this session so consecutive moments rotate through all 5 worlds. */
+  avoidRecent?: readonly RsbSceneMode[];
 }
 
 /** Structural H²SK constraint/guard tag namespaces (schema prefixes, not English wordlists). */
@@ -146,6 +152,22 @@ const H2SK_CONSTRAINT_PREFIXES = [
  *   4. eureka (2)        — High stability surge (after/before >= 1.45) or Corpus IC surprisal spike
  *   5. embrace (0)       — Default relational entity-anchored recall (non-conflict)
  */
+const EMOTIONAL_ROTATION_ORDER: Record<RsbSceneMode, readonly RsbSceneMode[]> = {
+  embrace: ['embrace', 'timebridge', 'constellation', 'eureka', 'alert'],
+  alert: ['alert', 'timebridge', 'constellation', 'embrace', 'eureka'],
+  eureka: ['eureka', 'constellation', 'timebridge', 'embrace', 'alert'],
+  timebridge: ['timebridge', 'embrace', 'constellation', 'eureka', 'alert'],
+  constellation: ['constellation', 'eureka', 'timebridge', 'embrace', 'alert'],
+};
+
+function rotateIfRepeated(preferred: RsbSceneMode, avoid?: readonly RsbSceneMode[]): RsbSceneMode {
+  if (!avoid?.length || preferred === 'alert' || !avoid.includes(preferred)) return preferred;
+  for (const candidate of EMOTIONAL_ROTATION_ORDER[preferred]) {
+    if (candidate !== 'alert' && !avoid.includes(candidate)) return candidate;
+  }
+  return preferred;
+}
+
 export function selectRsbScene(input: RsbSceneSelectionInput): RsbSceneMode {
   if (input.explicitMode && input.explicitMode in RSB_MODE_ID) {
     return input.explicitMode;
@@ -159,30 +181,50 @@ export function selectRsbScene(input: RsbSceneSelectionInput): RsbSceneMode {
     }
   }
 
-  // 1. ALERT (1): H²SK active constraint / polarity-conflict / supersession guard flag (zero keywords!)
+  // 1. ALERT (1): H²SK active constraint / polarity-conflict / supersession guard flag (safety always takes priority)
   const hasGuardTag = tags.some(t => H2SK_CONSTRAINT_PREFIXES.some(p => t.startsWith(p)));
   if (input.hasConstraint || input.hasConflict || hasGuardTag) {
     return 'alert';
   }
 
-  // 2. CONSTELLATION (4): linkedCount >= 3 or multi-hop causal fan-in (hops >= 2)
+  // 2. Live Emotional & Relational Register from Rust WASM (when present on a real turn)
+  if (input.engagementMove === 'HoldSpace' || input.vocalRegister === 'GentleHold') {
+    return rotateIfRepeated('embrace', input.avoidRecent);
+  }
+  if (input.vocalRegister === 'MaxHype') {
+    return rotateIfRepeated('eureka', input.avoidRecent);
+  }
+
+  // 3. CONSTELLATION (4): linkedCount >= 3 or multi-hop causal fan-in (hops >= 2)
   if (
     (input.linkedCount ?? 0) >= 3 ||
     (input.hops ?? 0) >= 2 ||
     tags.some(t => t.startsWith('constellation:') || t === 'multi-agent')
   ) {
-    return 'constellation';
+    return rotateIfRepeated('constellation', input.avoidRecent);
   }
 
-  // 3. TIMEBRIDGE (3): Memory age >= 21 days or large FSRS-6 retrievability recovery jump
+  // 4. TIMEBRIDGE (3): Memory age >= 21 days or large FSRS-6 retrievability recovery jump
   const nowMs = input.nowMs ?? Date.now();
   const createdMs = input.createdAt ? Date.parse(input.createdAt) : NaN;
   const ageDays = Number.isFinite(createdMs) ? Math.max(0, (nowMs - createdMs) / 86_400_000) : 0;
-  if (ageDays >= 21 || (input.retrievabilityJump ?? 0) >= 0.35) {
-    return 'timebridge';
+  if (
+    ageDays >= 21 ||
+    (input.retrievabilityJump ?? 0) >= 0.35 ||
+    input.engagementMove === 'RsbContinuityCallback'
+  ) {
+    return rotateIfRepeated('timebridge', input.avoidRecent);
   }
 
-  // 4. EUREKA (2): High stability surge (after / before >= 1.45) or top Corpus IC surprisal spike
+  // Warm relational bond on person/pet handles routes to EMBRACE before generic 1.5x ratio fallback when affective context is active
+  if (
+    input.vocalRegister === 'WarmEngaged' &&
+    tags.some(t => t.startsWith('person:') || t.startsWith('pet:'))
+  ) {
+    return rotateIfRepeated('embrace', input.avoidRecent);
+  }
+
+  // 5. EUREKA (2): High stability surge (after / before >= 1.45) or top Corpus IC surprisal spike
   const ratio =
     input.before && input.after && input.before > 0 ? input.after / input.before : 1;
   if (
@@ -191,11 +233,11 @@ export function selectRsbScene(input: RsbSceneSelectionInput): RsbSceneMode {
     input.nodeType === 'decision' ||
     input.nodeType === 'pattern'
   ) {
-    return 'eureka';
+    return rotateIfRepeated('eureka', input.avoidRecent);
   }
 
-  // 5. EMBRACE (0): Default relational entity-anchored recall (non-conflict)
-  return 'embrace';
+  // 6. EMBRACE (0): Default relational entity-anchored recall (non-conflict)
+  return rotateIfRepeated('embrace', input.avoidRecent);
 }
 
 /** Normalized 0..1 visual intensity from the RSB stability boost delta. */

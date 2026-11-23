@@ -423,6 +423,7 @@ export async function generate(
    };
    const res = await fetch('/api/generate', {
     method: 'POST',
+    credentials: 'omit',
     headers: {
      'Content-Type': 'application/json',
      ...(options?.proToken ? { 'X-Stara-Pro-Token': options.proToken } : {})

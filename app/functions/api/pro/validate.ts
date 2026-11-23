@@ -16,7 +16,13 @@ interface Env {
 type Context = { request: Request; env: Env };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+const headers = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+  Pragma: 'no-cache',
+  Vary: 'Origin',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
 const err = (message: string, status: number, code?: string) =>
   Response.json({ error: message, ...(code ? { code } : {}) }, { status, headers });
 

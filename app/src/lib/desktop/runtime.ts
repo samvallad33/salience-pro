@@ -103,7 +103,7 @@ export type Draft={key:string;memory:string;kind:string;tags:string[];date:strin
 export type ImportSaved={saved:number;kept:number;failed:{key:string;reason:string}[];ids:string[];oldest:string|null;newest:string|null;held?:number};
 export type ChatLine = {role:'user'|'assistant';text:string};
 /** One memory the judge picked and RSB raised: why it matters now, and the exact tags joining it (a needed tag, a name, or a GhostLink chain). Chats saved before the judge carry neither. */
-export type H2skSignals = {hasConstraint?:boolean;hasConflict?:boolean;hops?:number;surprisal?:number;retrievabilityJump?:number};
+export type H2skSignals = {hasConstraint?:boolean;hasConflict?:boolean;hops?:number;surprisal?:number;retrievabilityJump?:number;vocalRegister?:string;engagementMove?:string};
 export type CameBack = {memory_id:string;content:string;shared_entity:string;reason:string;why?:string;path?:string[];old_score:number|null;new_score:number|null;receipt_id:string|null;h2sk?:H2skSignals};
 export type Turn = {model:string;reply:string;saved:{id:string;memory:string;tags:string[]}|null;save_error:string|null;came_back:CameBack[];needs?:string[];used:string[];held?:{memory:string;kind:string;tags:string[];atMs:number;situations?:string[];limit?:string}|null;save_skipped?:string|null;
  /** What Stara asked before guessing: a word of the person's own, or a name that sounds like one she knows. */

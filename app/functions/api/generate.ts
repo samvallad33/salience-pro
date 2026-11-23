@@ -1,4 +1,5 @@
-// Hosted inference only. Model weights never download to visitors' devices.
+// Stateless hosted inference only. Zero prompt/reply storage, zero AI Gateway logging,
+// zero model training (direct Cloudflare Workers AI zero-data-retention binding), zero cookies.
 // Enforces strict same-origin checks and cryptographic ECDSA P-256 Pro lease differentiation.
 import { sha256Hex, verifyProLease } from '../../src/lib/web/pro-lease';
 
@@ -14,7 +15,13 @@ interface Env {
 }
 type Context = { request: Request; env: Env };
 
-const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+const headers = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+  Pragma: 'no-cache',
+  Vary: 'Origin',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
 const error = (message: string, status: number, code?: string) =>
   Response.json({ error: message, ...(code ? { code } : {}) }, { status, headers });
 
@@ -190,7 +197,11 @@ export async function onRequestPost({ request, env }: Context) {
     }
 
     if (rawText === undefined) {
-      console.warn('All Cloudflare Workers AI candidate models failed. Last error:', String(lastError));
+      // Never log prompts, replies, or raw upstream error strings that could echo user text.
+      const errCode = /timeout/i.test(String(lastError))
+        ? 'timeout'
+        : (String(lastError).match(/\b[45]\d{2,3}\b/)?.[0] ?? 'upstream_error');
+      console.warn('Workers AI inference failed with sanitized code:', errCode);
       return error('Stara could not finish that thought. Please try again.', 502);
     }
 

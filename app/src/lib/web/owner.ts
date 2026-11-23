@@ -130,7 +130,7 @@ async function plan(s:State){
  const active=Boolean(gateOpen&&license&&verified);
  return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:Number.MAX_SAFE_INTEGER,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
 }
-async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string){
+async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string,turnEnv?:{surprisal?:number;vocalRegister?:string;engagementMove?:string;hops?:number}){
  const tags=[...new Set((answer.tags??[]).map(t=>t.replace(/^exact\s+/,''))
   .filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)))].slice(0,8);
  if(answer.memory?.trim()){
@@ -163,7 +163,7 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
   const h2skConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
   const h2skConflict=Boolean(old.supersededBy||old.supersedes);
   const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
-  result.came_back.push({memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:before,new_score:after,receipt_id:receiptId,h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops:shared?1:0,retrievabilityJump}});
+  result.came_back.push({memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:before,new_score:after,receipt_id:receiptId,h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops:turnEnv?.hops??(shared?1:0),retrievabilityJump,...(turnEnv?.surprisal!==undefined?{surprisal:turnEnv.surprisal}:{}),...(turnEnv?.vocalRegister?{vocalRegister:turnEnv.vocalRegister}:{}),...(turnEnv?.engagementMove?{engagementMove:turnEnv.engagementMove}:{})}});
  }
 }
 async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:string,remember:boolean,names:Names,entitlement:{tier:'free'|'pro'}):Promise<Turn>{
@@ -820,7 +820,7 @@ LAWS FOR THIS REPLY:
    result.held={memory:answer.memory||message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};
    await journal(state,{kind:'held_for_pro',limit});return;
   }
-  await rememberMemory(state,answer,picked,message,result);
+  await rememberMemory(state,answer,picked,message,result,undefined,undefined,envelope?{surprisal:envelope.initial_surprisal_s0,vocalRegister:envelope.vocal_register,engagementMove:envelope.engagement_move,hops:(envelope.reconsolidated_neighbors?.length??0)>=2?2:1}:undefined);
   if(envelope?.rsb_receipts?.length){
    for(const rsb of envelope.rsb_receipts){
     const origin=state.memories.find(m=>m.id===rsb.origin_node_id);

@@ -23,6 +23,7 @@
  import {MindEngine} from './lib/mind/engine';
  import {followViewport} from './lib/mind/viewport';
  import {fly,burst,rsbSwarm} from './lib/mind/flight';
+ import {captureSupported,captureCinemaClip} from './lib/mind/capture';
  import {selectRsbScene,rsbImportanceOf,playRsbSceneAudio,primeRsbAudio,RSB_SCENE_META,RSB_MODES,RSB_TIMING,type RsbSceneMode} from './lib/mind/rsb-director';
  import {mind,asField,panelLeft,NARROW,on,emit,cache,memories,seedSeen,pruneSeen,isSeen,markSeen,tabAnchor,isTalkSave,type CameBackMoment} from './lib/mind/bus';
 
@@ -59,9 +60,19 @@
  // 5-second center-stage RSB takeover: small glowing card at TOP, Heart dead-center, orbs flying everywhere.
  let rsbTakeover=$state(false);
  let skipRsb=$state<(()=>void)|null>(null);
+ let capturing=$state(false);
+ async function recordCinema(modeName:string,durationMs=4500){
+  if(capturing||!field||!captureSupported())return;
+  capturing=true;
+  try{await captureCinemaClip(field,durationMs,`stara-${modeName}`);}
+  catch{/* user cancelled or codec unavailable */}
+  finally{capturing=false;}
+ }
  // Smart 45s cooldown: first RSB ignition (and high-surge / preview) gets full 5.0s IMAX takeover;
  // subsequent rapid ignitions within 45s run a snappy 1.8s top-card + heart pulse so chat is never held hostage.
  let lastFullRsbAt=0;
+ let lastFullRsbMode:RsbSceneMode|null=null;
+ let recentRsbModes:RsbSceneMode[]=[];
  const still=$derived(motion.reduced);
  $effect(()=>{const reduced=still;document.documentElement.classList.toggle('reduced-motion',reduced);mind.engine?.setReduced(reduced);});
  const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -146,7 +157,7 @@
    explicitMode:m.previewMode,
    tags:old?.tags,
    nodeType:old?.nodeType,
-   createdAt:old?.createdAt,
+   createdAt:(old as OwnerMemory&{validFrom?:string|null})?.validFrom??old?.createdAt,
    hasConstraint:m.h2sk?.hasConstraint,
    hasConflict:m.h2sk?.hasConflict,
    linkedCount,
@@ -155,13 +166,20 @@
    surprisal:m.h2sk?.surprisal,
    before:m.before,
    after:m.after,
+   vocalRegister:m.h2sk?.vocalRegister,
+   engagementMove:m.h2sk?.engagementMove,
+   avoidRecent:m.previewMode?undefined:recentRsbModes,
   });
+  if(!m.previewMode&&mode!=='alert'){
+   recentRsbModes=[...recentRsbModes.filter(x=>x!==mode),mode];
+   if(recentRsbModes.length>=4)recentRsbModes=[mode];
+  }
   const meta=RSB_SCENE_META[mode];
   const importance=rsbImportanceOf(m.before,m.after);
   const rsbType=old?.tags?.find(t=>t.startsWith("rsb:")&&!t.startsWith("rsb:mode="))?.slice(4)||meta.label;
   const nowMs=Date.now();
   const isHighSurge=Boolean(m.before&&m.after&&m.before>0&&m.after/m.before>=1.5);
-  const fullTakeover=Boolean(m.previewMode)||lastFullRsbAt===0||(nowMs-lastFullRsbAt>=RSB_TIMING.cooldownMs)||(isHighSurge&&mode==='alert');
+  const fullTakeover=Boolean(m.previewMode)||lastFullRsbAt===0||mode!==lastFullRsbMode||(nowMs-lastFullRsbAt>=RSB_TIMING.cooldownMs)||(isHighSurge&&mode==='alert');
 
   rsbCinema={
    key,memoryId:m.memoryId,entity:came(m.entity),quote:quoteText,rsbType,mode,
@@ -184,8 +202,8 @@
    return;
   }
 
-  if(!m.previewMode)lastFullRsbAt=nowMs;
-  // ── 5-SECOND CENTER-STAGE RSB SCENE (TOP GLOWING CARD + HEART DEAD-CENTER + FLYING ORBS) ──
+  if(!m.previewMode){lastFullRsbAt=nowMs;lastFullRsbMode=mode;}
+  // ── 5-SECOND CENTER-STAGE RSB SCENE (FRAMELESS CELESTIAL SKY WORDS + HEART DEAD-CENTER + FLYING ORBS) ──
   rsbTakeover=true;
   e.startRsbScene({mode,importance,durationSec:RSB_TIMING.totalSec});
   const stopAudio=playRsbSceneAudio(mode);
@@ -280,6 +298,15 @@
     void owner.field().then(l=>{cache(l.memories);mind.engine?.setMemories(l.memories.map(asField));mind.engine?.wake();}).catch(()=>{});
     emit('event',{kind:'raised',text:`${n} ${n===1?'memory':'memories'} came home`});
    }),
+   on('recordMoment',m=>{
+    if(!m||capturing)return;
+    primeRsbAudio();
+    const old=memories.get(m.memoryId);
+    const mode=selectRsbScene({tags:old?.tags,nodeType:old?.nodeType,createdAt:(old as OwnerMemory&{validFrom?:string|null})?.validFrom??old?.createdAt,hasConstraint:m.h2sk?.hasConstraint,hasConflict:m.h2sk?.hasConflict,hops:m.h2sk?.hops,surprisal:m.h2sk?.surprisal,before:m.before,after:m.after,vocalRegister:m.h2sk?.vocalRegister,engagementMove:m.h2sk?.engagementMove});
+    void recordCinema(mode,4600);
+    queue.push({...m,previewMode:mode});
+    void run();
+   }),
   ];
   const place=()=>{
    const left=panelLeft();
@@ -342,7 +369,26 @@
    emit('peek',m?{memory:m,pinned:false}:null);
   };
   const click=()=>{const m=hover?memories.get(hover):undefined;if(m)emit('peek',{memory:m,pinned:true});};
+  let gyroAsked=false;
+  const onOrient=(e:DeviceOrientationEvent)=>{
+   if(e.gamma==null||e.beta==null)return;
+   const tx=Math.max(-1,Math.min(1,e.gamma/32));
+   const ty=Math.max(-1,Math.min(1,(e.beta-45)/32));
+   mind.engine?.setTilt(tx,ty);
+  };
+  const armGyro=()=>{
+   if(gyroAsked||typeof DeviceOrientationEvent==='undefined')return;
+   gyroAsked=true;
+   const req=(DeviceOrientationEvent as unknown as {requestPermission?:()=>Promise<string>}).requestPermission;
+   if(typeof req==='function')void req().then(res=>{if(res==='granted')addEventListener('deviceorientation',onOrient);}).catch(()=>{});
+   else addEventListener('deviceorientation',onOrient);
+  };
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof (DeviceOrientationEvent as unknown as {requestPermission?:()=>Promise<string>}).requestPermission!=='function'){
+   gyroAsked=true;
+   addEventListener('deviceorientation',onOrient);
+  }
   const onHeartTap=(e:PointerEvent)=>{
+   armGyro();
    if(!mind.engine||hover)return;
    if(e.target instanceof Element&&e.target.closest('button,a,input,textarea,summary,details,nav,article,form,aside,section,ul'))return;
    const h=mind.engine.heart();
@@ -414,7 +460,7 @@
    if(idx>=0){ev.preventDefault();previewRsb(RSB_MODES[idx]);}
   };
   addEventListener('keydown',onHotKey);
-  return()=>{stopViewport();offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
+  return()=>{stopViewport();offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('deviceorientation',onOrient);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
  });
 </script>
 
@@ -469,23 +515,22 @@
 
 {#if rsbCinema&&room.tab==='talk'}
  <div class="rsb-cinema-top" role="status" aria-live="polite" aria-label="Memory awakening"
-  style:--rsb-glow={rsbCinema.glowHex} style:--rsb-border={rsbCinema.borderHex}
-  transition:fade={{duration:340}}>
-  <div class="rsb-cinema-card" data-rsb-mode={rsbCinema.mode}>
-   <div class="rsb-cinema-header">
-    <span class="rsb-cinema-pulse" aria-hidden="true">✦</span>
-    <span class="rsb-cinema-title">{rsbCinema.entity.toUpperCase()}</span>
-    <span class="rsb-cinema-scene">{rsbCinema.sceneLabel}</span>
-    <span class="rsb-cinema-badge">{`${score(rsbCinema.oldScore)} → ${score(rsbCinema.newScore)} S`}</span>
-    {#if skipRsb}<button class="rsb-cinema-skip" type="button" onclick={()=>skipRsb?.()}>Skip</button>{/if}
-   </div>
-   {#if rsbCinema.quote}<p class="rsb-cinema-quote">“{rsbCinema.quote.slice(0, 150)}{rsbCinema.quote.length > 150 ? "…" : ""}”</p>{/if}
-   {#if rsbCinema.receiptId}
-    <div class="rsb-cinema-footer">
-     <code class="rsb-cinema-receipt">{rsbCinema.receiptId.slice(0, 18)}</code>
-    </div>
-   {/if}
-  </div>
+  data-rsb-mode={rsbCinema.mode}
+  style:--rsb-glow={rsbCinema.glowHex}
+  transition:fade={{duration:360}}>
+  <p class="rsb-sky-eyebrow">
+   <span class="rsb-sky-star" aria-hidden="true">✦</span>
+   <span class="rsb-sky-entity">{rsbCinema.entity.toUpperCase()}</span>
+   <span class="rsb-sky-sep" aria-hidden="true">·</span>
+   <span class="rsb-sky-mode">{rsbCinema.sceneLabel}</span>
+   <span class="rsb-sky-sep" aria-hidden="true">·</span>
+   <span class="rsb-sky-gain">{`${score(rsbCinema.oldScore)} → ${score(rsbCinema.newScore)}`}</span>
+   {#if captureSupported()}<span class="rsb-sky-sep" aria-hidden="true">·</span><button class="rsb-sky-skip" type="button" disabled={capturing} onclick={()=>void recordCinema(rsbCinema!.mode,3600)}>{capturing?'recording…':'↓ capture'}</button>{/if}
+   {#if skipRsb}<span class="rsb-sky-sep" aria-hidden="true">·</span><button class="rsb-sky-skip" type="button" onclick={()=>skipRsb?.()}>skip</button>{/if}
+  </p>
+  <span class="rsb-sky-beam" aria-hidden="true"></span>
+  {#if rsbCinema.quote}<p class="rsb-sky-quote">“{rsbCinema.quote.slice(0, 155)}{rsbCinema.quote.length > 155 ? "…" : ""}”</p>{/if}
+  {#if rsbCinema.receiptId}<p class="rsb-sky-receipt">{rsbCinema.receiptId.slice(0, 18)}</p>{/if}
  </div>
 {/if}
 
@@ -571,19 +616,19 @@
  .rsb-letterbox{position:fixed;left:0;right:0;height:min(5.5vh,42px);background:#020206;z-index:34;pointer-events:none}
  .rsb-letterbox.top{top:0;box-shadow:0 10px 36px #020206cc}
  .rsb-letterbox.bottom{bottom:0;box-shadow:0 -10px 36px #020206cc}
- /* Compact glowing TOP card: small, jewel-like, radiating archetype aura while keeping center 82% wide open for the Heart! */
- .rsb-cinema-top{position:fixed;top:max(12px,calc(5.5vh + 10px));left:50%;transform:translateX(-50%);z-index:36;width:min(440px,calc(100vw - 28px));pointer-events:none}
- .rsb-cinema-card{pointer-events:auto;padding:11px 16px;border-radius:16px;background:linear-gradient(135deg,#120a1fd6 0%,#1f1210dc 100%);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--rsb-border,#ffd58a88);box-shadow:0 0 28px color-mix(in srgb,var(--rsb-glow,#ffd58a) 45%,transparent),0 0 72px color-mix(in srgb,var(--rsb-glow,#ffb04a) 22%,transparent),inset 0 1px 0 #ffffff24;animation:cinemaCardTop .5s cubic-bezier(.16,1,.3,1) both,rsbCardGlow 1.6s ease-in-out infinite alternate}
- .rsb-cinema-header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
- .rsb-cinema-pulse{color:var(--rsb-glow,#ffe2a8);font-size:14px;text-shadow:0 0 12px var(--rsb-glow,#ffb04a),0 0 24px var(--rsb-glow,#ff8c00);animation:ignite .75s ease-in-out infinite alternate}
- .rsb-cinema-title{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;font-weight:700;letter-spacing:.13em;color:#fff4dc;text-transform:uppercase;text-shadow:0 0 10px var(--rsb-glow,#ffb04a)}
- .rsb-cinema-scene{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;font-weight:700;letter-spacing:.11em;color:var(--rsb-glow,#ffd58a);opacity:.92;text-transform:uppercase}
- .rsb-cinema-badge{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:7px;background:color-mix(in srgb,var(--rsb-glow,#ffd58a) 18%,transparent);color:#fff0cc;border:1px solid var(--rsb-border,#ffd58a66)}
- .rsb-cinema-skip{all:unset;cursor:pointer;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:#d5bdf0b8;padding:2px 6px;border-radius:6px;border:1px solid #ffffff20;transition:color .18s,border-color .18s}
- .rsb-cinema-skip:hover,.rsb-cinema-skip:focus-visible{color:#fff;border-color:var(--rsb-border,#ffd58a88)}
- .rsb-cinema-quote{margin:7px 0 0;color:#fff;font-size:13px;line-height:1.42;font-weight:450;font-style:italic;letter-spacing:-.01em;text-shadow:0 1px 8px #000c;display:-webkit-box;line-clamp:2;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
- .rsb-cinema-footer{display:flex;align-items:center;justify-content:flex-end;margin-top:5px;font-size:9.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
- .rsb-cinema-receipt{color:var(--rsb-glow,#ffc98a);opacity:.8}
- @keyframes cinemaCardTop{from{opacity:0;transform:translateY(-14px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
- @keyframes rsbCardGlow{from{box-shadow:0 0 24px color-mix(in srgb,var(--rsb-glow,#ffd58a) 38%,transparent),0 0 60px color-mix(in srgb,var(--rsb-glow,#ffb04a) 18%,transparent),inset 0 1px 0 #ffffff22}to{box-shadow:0 0 40px color-mix(in srgb,var(--rsb-glow,#ffd58a) 62%,transparent),0 0 96px color-mix(in srgb,var(--rsb-glow,#ffb04a) 32%,transparent),inset 0 1px 0 #ffffff38}}
+ /* Frameless celestial cinema typography: pure words etched directly on the open cosmos — ZERO box, ZERO card, ZERO pills. */
+ .rsb-cinema-top{position:fixed;top:max(16px,calc(5.5vh + 12px));left:50%;transform:translateX(-50%);z-index:36;width:min(620px,calc(100vw - 36px));display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none;animation:skyRise .65s cubic-bezier(.16,1,.3,1) both}
+ .rsb-sky-eyebrow{margin:0;display:flex;align-items:baseline;justify-content:center;gap:8px;flex-wrap:wrap;font:600 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:#fff6e3;text-shadow:0 1px 10px #000,0 0 18px var(--rsb-glow,#ffd58a)}
+ .rsb-sky-star{color:var(--rsb-glow,#ffe2a8);text-shadow:0 0 14px var(--rsb-glow,#ffb04a),0 0 28px var(--rsb-glow,#ff8c00);animation:ignite .85s ease-in-out infinite alternate}
+ .rsb-sky-entity{color:#fff;font-weight:700}
+ .rsb-sky-mode{color:var(--rsb-glow,#ffd58a)}
+ .rsb-sky-gain{color:#ffecc8;opacity:.9;letter-spacing:.12em}
+ .rsb-sky-sep{color:#ffffff44;letter-spacing:0}
+ .rsb-sky-skip{all:unset;pointer-events:auto;cursor:pointer;color:#d8c8f2b8;letter-spacing:.16em;text-decoration:underline;text-decoration-color:#ffffff33;text-underline-offset:3px;transition:color .2s,text-shadow .2s}
+ .rsb-sky-skip:hover,.rsb-sky-skip:focus-visible{color:#fff;text-shadow:0 0 12px var(--rsb-glow,#ffd58a)}
+ .rsb-sky-beam{display:block;width:min(280px,68vw);height:1px;background:linear-gradient(90deg,transparent,var(--rsb-glow,#ffd58a) 50%,transparent);box-shadow:0 0 14px var(--rsb-glow,#ffb04a);animation:beamOpen .9s cubic-bezier(.16,1,.3,1) both}
+ .rsb-sky-quote{margin:2px 0 0;max-width:540px;color:#fffaf0;font:italic 400 clamp(15px,2vw,18.5px)/1.48 'Iowan Old Style','Palatino Linotype',Georgia,serif;letter-spacing:.005em;text-shadow:0 2px 18px #000,0 0 2px #000,0 0 30px color-mix(in srgb,var(--rsb-glow,#ffd58a) 42%,transparent);display:-webkit-box;line-clamp:2;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .rsb-sky-receipt{margin:0;font:500 9.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;color:var(--rsb-glow,#ffd58a);opacity:.68;text-shadow:0 1px 8px #000}
+ @keyframes skyRise{from{opacity:0;transform:translate(-50%,-10px);filter:blur(4px)}to{opacity:1;transform:translate(-50%,0);filter:none}}
+ @keyframes beamOpen{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
 </style>

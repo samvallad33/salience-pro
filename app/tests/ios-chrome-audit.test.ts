@@ -293,6 +293,26 @@ describe('Apple iOS Safari + Google Chrome Audit & Cinema Verification', () => {
       expect(RSB_SCENE_META[mode].label.length).toBeGreaterThan(3);
     }
     expect(rsbImportanceOf(1, 1.5)).toBeGreaterThan(0.8);
+
+    // Verify live affective register routing + 5-scene anti-repeat rotation
+    expect(selectRsbScene({ engagementMove: 'HoldSpace', before: 1.0, after: 1.5, nowMs })).toBe('embrace');
+    expect(selectRsbScene({ vocalRegister: 'GentleHold', before: 1.0, after: 1.5, nowMs })).toBe('embrace');
+    expect(selectRsbScene({ vocalRegister: 'MaxHype', before: 1.0, after: 1.25, nowMs })).toBe('eureka');
+    expect(selectRsbScene({ engagementMove: 'RsbContinuityCallback', before: 1.0, after: 1.5, nowMs })).toBe('timebridge');
+
+    const seen: string[] = [];
+    for (let turn = 0; turn < 4; turn++) {
+      const picked = selectRsbScene({
+        vocalRegister: 'MaxHype',
+        before: 1.0,
+        after: 1.5,
+        nowMs,
+        avoidRecent: seen as any,
+      });
+      expect(seen).not.toContain(picked);
+      seen.push(picked);
+    }
+    expect(new Set(seen).size).toBe(4);
   });
 
   it('unlocks shared iOS webkitAudioContext synchronously via primeRsbAudio() and reuses it across all 5 RSB scenes', () => {

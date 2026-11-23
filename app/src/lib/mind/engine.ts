@@ -119,6 +119,8 @@ export class MindEngine {
   private threads: Thread[] = [];
   private threadId = 0;
   private lean: [number, number] = [0, 0];
+  private tilt: [number, number] = [0, 0];
+  private hapticTimers: ReturnType<typeof setTimeout>[] = [];
   // One universe, three places to stand: Talk (the open area beside the chat), the overview
   // (a sky band across the top) and Your universe (the whole window). Eased in each frame.
   private room: Room = 'talk';
@@ -561,6 +563,14 @@ export class MindEngine {
     if (!this.reduced) this.staged = id;
     return true;
   }
+  /** Subtle 3D gyroscope tilt parallax (-1..1 on X and Y) from mobile DeviceOrientation. */
+  setTilt(x: number, y: number) {
+    this.tilt = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+  }
+  private haptic(pattern: number | number[]) {
+    if (this.reduced || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(pattern); } catch { /* desktop or iOS Safari without vibrate */ }
+  }
   /** Launch one of 5 semantically selected 5-second center-stage RSB supernova scenes. */
   startRsbScene(opts: { mode?: RsbSceneMode; importance?: number; durationSec?: number } | number = {}) {
     const t = this.now();
@@ -571,6 +581,9 @@ export class MindEngine {
     this.rsbDur = Math.max(1.8, cfg.durationSec ?? RSB_TIMING.totalSec);
     this.surge = { at: t, amp: this.reduced ? 0.25 : 0.62, gold: 1 };
     this.beatAt = t;
+    this.haptic([18, 80, 14]);
+    const detTimer = setTimeout(() => this.haptic([38, 70, 22]), Math.round(RSB_TIMING.detonateAt * 1000));
+    this.hapticTimers.push(detTimer);
   }
   /** Gracefully ease out of the RSB center-stage scene if skipped early. */
   endRsbScene() {
@@ -608,6 +621,7 @@ export class MindEngine {
     this.tapAt = t;
     this.beatAt = t;
     this.surge = { at: t, amp: this.reduced ? 0.18 : 0.48, gold: 1 };
+    this.haptic([26, 75, 18]);
     if (!this.reduced && this.orbOrder.length) {
       const top = this.orbOrder.filter(o => !o.hidden && o.alpha > 0.05).slice(0, 3);
       for (const o of top) {
@@ -788,8 +802,8 @@ export class MindEngine {
     const sd = t - this.surge.at;
     const surge = sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45);
 
-    // The heart leans toward the chat while you type and a little toward your cursor.
-    const target: [number, number] = [this.heat * 0.03, 0];
+    // The heart leans toward the chat while you type, toward your cursor, and shifts in 3D parallax with phone gyroscope tilt.
+    const target: [number, number] = [this.heat * 0.03 + this.tilt[0] * 0.055, this.tilt[1] * 0.045];
     if (this.cursor[2]) { target[0] += (this.cursor[0] - g.cx) / g.w * 0.03; target[1] += (this.cursor[1] - g.cy) / g.h * 0.03; }
     const kl = 1 - Math.exp(-dt * 3);
     this.lean = [this.lean[0] + (target[0] - this.lean[0]) * kl, this.lean[1] + (target[1] - this.lean[1]) * kl];

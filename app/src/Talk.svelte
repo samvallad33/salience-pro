@@ -13,6 +13,8 @@
  import {mind,asField,on,emit,cache,supersede,memories,takeCompose,takeEvents,askAbout,ago,panelLeft,type ChatEvent} from './lib/mind/bus';
  import {fly,burst} from './lib/mind/flight';
  import {primeRsbAudio} from './lib/mind/rsb-director';
+ import {captureSupported} from './lib/mind/capture';
+ import {loadLivingDemoLife,resetLivingDemoLife} from './lib/web/demo-life';
  import {persona} from './lib/persona.svelte';
  import {motion} from './lib/motion.svelte';
  import {voice,memoryVoice,isImported} from './lib/voice';
@@ -121,8 +123,113 @@
  let peek=$state<{memory:OwnerMemory;pinned:boolean}|null>(null);
  // The reply whose "memories came back" light is open, if any.
  let openCame=$state<number|null>(null);
+ let openSaved=$state<number|null>(null);
+ let openLens=$state<{line:number;key:string}|null>(null);
+ let heldLines=$state<number[]>([]);
+ let speakingLine=$state<number|null>(null);
+ let demoLoading=$state(false);
+ let demoActive=$state(false);
+ let demoPrompts=$state<string[]>([]);
+ let demoError=$state('');
+ async function startDemoLife(){
+  if(demoLoading||busy)return;
+  demoLoading=true;demoError='';
+  try{
+   const loaded=await loadLivingDemoLife();
+   demoActive=true;demoPrompts=loaded.samplePrompts;
+   app=await owner.prefs().catch(()=>app);
+   const field=await owner.field();
+   cache(field.memories);
+   mind.engine?.setMemories(field.memories.map(asField));
+   mind.engine?.tapHeart();
+   emit('imported',loaded.saved);
+   if(loaded.samplePrompts[0]){draft=loaded.samplePrompts[0];void tick().then(()=>input?.focus());}
+  }catch(e){demoError=e instanceof Error?e.message:String(e);}
+  finally{demoLoading=false;}
+ }
+ async function exitDemoLife(){
+  if(demoLoading||busy)return;
+  demoLoading=true;demoError='';
+  try{
+   await resetLivingDemoLife();
+   memories.clear();
+   mind.engine?.setMemories([]);
+   demoActive=false;demoPrompts=[];lines=[];born=0;draft='';resetView();keep();
+   void refreshPlan();
+  }catch(e){demoError=e instanceof Error?e.message:String(e);}
+  finally{demoLoading=false;}
+ }
  let hoverId=$state<string|null>(null);
  let link:number|null=null;
+
+ // hardcode-scan: protocol (Strata entity and constraint tag namespaces for live inline word & radar linking)
+ const ENTITY_NS=/^(?:person|place|project|pet|object):/;
+ const GUARD_NS=/^(?:allergy|boundary|health|condition|medication|fear|avoid):/;
+ type EntityCluster={key:string;label:string;tag:string;ids:string[];latest:OwnerMemory;guarded:boolean;guardLabel:string};
+ const entityIndex=$derived.by(()=>{
+  const map=new Map<string,EntityCluster>();
+  for(const m of memories.values()){
+   if(m.supersededBy||m.importInvalidated||m.tags?.includes('companion-link'))continue;
+   const guardTag=m.tags?.find(t=>GUARD_NS.test(t));
+   for(const tag of m.tags??[]){
+    if(!ENTITY_NS.test(tag))continue;
+    const label=tag.slice(tag.indexOf(':')+1).replaceAll('-',' ').trim();
+    const key=label.toLocaleLowerCase();
+    if(key.length<3)continue;
+    const prev=map.get(key);
+    if(prev){
+     if(!prev.ids.includes(m.id))prev.ids.push(m.id);
+     if(m.createdAt>prev.latest.createdAt)prev.latest=m;
+     if(guardTag&&!prev.guarded){prev.guarded=true;prev.guardLabel=pretty(guardTag);}
+    }else{
+     map.set(key,{key,label,tag,ids:[m.id],latest:m,guarded:!!guardTag,guardLabel:guardTag?pretty(guardTag):''});
+    }
+   }
+  }
+  return map;
+ });
+ const freshSparks=$derived.by(()=>[...entityIndex.values()].sort((a,b)=>b.ids.length-a.ids.length).slice(0,3));
+ const composerRadar=$derived.by(()=>{
+  const text=draft.trim().toLocaleLowerCase();
+  if(text.length<2)return [] as EntityCluster[];
+  const hits:EntityCluster[]=[];
+  for(const [key,cluster] of entityIndex){
+   if(text.includes(key))hits.push(cluster);
+   if(hits.length>=3)break;
+  }
+  return hits;
+ });
+ function matchEntityToken(rawWord:string):EntityCluster|undefined{
+  const clean=rawWord.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'').replace(/['’]s$/i,'').toLocaleLowerCase();
+  return clean.length>=3?entityIndex.get(clean):undefined;
+ }
+ function holdInHeart(lineIdx:number,el:HTMLElement|null,memId?:string){
+  if(!heldLines.includes(lineIdx))heldLines=[...heldLines,lineIdx];
+  const e0=mind.engine;
+  if(memId)e0?.flare([memId]);
+  if(e0&&el&&!still){
+   const r=el.getBoundingClientRect();
+   void fly({from:{x:r.left+r.width/2,y:r.top+r.height/2,r:5},to:()=>{const h=e0.heart();return {x:h.x,y:h.y,r:5};},tone:'gold',duration:760,impact:'small',onDock:()=>e0.tapHeart()});
+  }else e0?.tapHeart();
+ }
+ function speakLine(lineIdx:number,text:string){
+  if(typeof window==='undefined'||!('speechSynthesis' in window))return;
+  if(speakingLine===lineIdx){window.speechSynthesis.cancel();speakingLine=null;return;}
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(plain(text));
+  u.rate=1.0;u.pitch=1.04;
+  u.onend=()=>{if(speakingLine===lineIdx)speakingLine=null;};
+  u.onerror=()=>{if(speakingLine===lineIdx)speakingLine=null;};
+  speakingLine=lineIdx;
+  window.speechSynthesis.speak(u);
+ }
+ function pullThread(line:Line){
+  const cbEntity=line.turn?.came_back[0]?.shared_entity;
+  const matched=words(line.text).map(w=>matchEntityToken(w.w)).find(Boolean);
+  const focusTopic=cbEntity?pretty(cbEntity):matched?.label;
+  draft=focusTopic?`Tell me more about how ${focusTopic} connects to this — `:`Let’s pull this thread further — `;
+  void tick().then(()=>input?.focus());
+ }
 
  // Any AI can answer: a free model on this device, Claude, or any OpenAI-compatible service (AiChooser.svelte).
  let choosing=$state(false);
@@ -275,7 +382,7 @@
  async function copyChat(c:chats.Chat<Line>){
   try{await navigator.clipboard.writeText(chats.transcript(c,persona.user??'You',persona.companion));copied=c.id;setTimeout(()=>{if(copied===c.id)copied=null;},2000);}catch{/* the words can still be selected by hand */}
  }
- function resetView(){peek=null;draft='';detailsOpen=false;choosing=false;openCame=null;openUsed=null;litRows=[];unlink();}
+ function resetView(){peek=null;draft='';detailsOpen=false;choosing=false;openCame=null;openSaved=null;openLens=null;openUsed=null;litRows=[];unlink();}
  /** What came back in earlier conversations, read again from the store. */
  async function rehydrate(){
   const cards=lines.flatMap(l=>l.turn?.came_back??[]).filter(c=>!c.content);
@@ -551,6 +658,38 @@
  <section class="thread" bind:this={thread} aria-live="polite">
   <p class="ainotice" role="note">{AI_NOTICE}</p>
   <article class="assistant">{@render staraSigil('rest')}<p>{OPENER}</p></article>
+  {#if lines.length===0&&entityIndex.size===0&&__WEB__&&!busy}
+   <div class="fresh-sparks demo-invite" aria-label="Try a living demo universe">
+    <button type="button" class="spark-line guarded" disabled={demoLoading} onclick={()=>void startDemoLife()}>
+     <span class="spark-glyph" aria-hidden="true">✦</span>
+     <span class="spark-topic">{demoLoading?'waking a living universe…':'step into a living demo life'}</span>
+     <span class="spark-meta">· watch RSB ignite in 5 seconds →</span>
+    </button>
+    {#if demoError}<p class="chathint" role="alert">{demoError}</p>{/if}
+   </div>
+  {:else if demoActive&&demoPrompts.length>0&&!busy}
+   <div class="fresh-sparks demo-invite" aria-label="Demo universe prompts">
+    {#each demoPrompts.slice(0,2) as q (q)}
+     <button type="button" class="spark-line guarded" onclick={()=>{draft=q;void tick().then(()=>input?.focus());}}>
+      <span class="spark-glyph" aria-hidden="true">✦</span>
+      <span class="spark-topic">“{q}”</span>
+     </button>
+    {/each}
+    <p class="umeta"><span>demo universe active</span><button type="button" class="textlink" disabled={demoLoading} onclick={()=>void exitDemoLife()}>exit demo & start fresh</button></p>
+   </div>
+  {:else if lines.length===0&&freshSparks.length>0}
+   <div class="fresh-sparks" aria-label="Threads in your universe">
+    {#each freshSparks as sp (sp.key)}
+     <button type="button" class="spark-line" class:guarded={sp.guarded}
+      onpointerenter={(ev)=>{mind.engine?.flare(sp.ids);linkTo(sp.latest.id,ev.currentTarget,sp.guarded?'gold':'violet');}} onpointerleave={unlink}
+      onclick={()=>{mind.engine?.flare(sp.ids);draft=`What should we keep in mind about ${sp.label} today?`;void tick().then(()=>input?.focus());}}>
+      <span class="spark-glyph" aria-hidden="true">✦</span>
+      <span class="spark-topic">{sp.label}</span>
+      <span class="spark-meta">· {sp.ids.length} {sp.ids.length===1?'memory':'memories'}{sp.guardLabel?` · ${sp.guardLabel}`:''} →</span>
+     </button>
+    {/each}
+   </div>
+  {/if}
   {#each lines as line, i (i)}
    {#if line.role==='notice'}
     <p class="ainotice" role="note" data-line={i}>{line.text}</p>
@@ -572,10 +711,20 @@
        {#if t.learned}
         <span class="chip lead">learned</span><span class="chip personal" title={t.learned}>{t.learned}</span>
        {:else}
-       <span class="chip lead">remembered</span>
-       {#each t.saved.tags as tag}<span class="chip tagged" class:personal={isPersonal([tag])} title={tag}>{pretty(tag)}<button class="untag" aria-label={`Remove ${pretty(tag)} from this memory`} onclick={()=>{untagging={line:i,tag};untagError='';}}>×</button></span>{:else}<span class="chip">as a note</span>{/each}
+       <button type="button" class="chip lead action" aria-expanded={openSaved===i} onclick={()=>openSaved=openSaved===i?null:i}>remembered</button>
+       {#each t.saved.tags as tag}<span class="chip tagged" class:personal={isPersonal([tag])} title={tag}><button type="button" class="tagword" onpointerenter={()=>{const ids=[...memories.values()].filter(m=>!m.supersededBy&&m.tags?.includes(tag)).map(m=>m.id);if(ids.length)mind.engine?.flare(ids);}} onclick={()=>{const hit=[...memories.values()].find(m=>!m.supersededBy&&m.tags?.includes(tag));if(hit){mind.engine?.flare([hit.id]);peek={memory:hit,pinned:true};}}}>{pretty(tag)}</button><button class="untag" aria-label={`Remove ${pretty(tag)} from this memory`} onclick={()=>{untagging={line:i,tag};untagError='';}}>×</button></span>{:else}<span class="chip">as a note</span>{/each}
        {/if}
       </div>
+      {#if openSaved===i}
+       <div class="saved-lens">
+        <p class="saved-quote">“{t.saved.memory}”</p>
+        <p class="saved-meta">
+         <span>{t.saved.id}</span>
+         <button type="button" class="textlink gold" onclick={(ev)=>holdInHeart(i,ev.currentTarget,t.saved?.id)}>{heldLines.includes(i)?'✦ held in heart':'✦ hold in heart'}</button>
+         <button type="button" class="textlink" onclick={()=>emit('goto',{tab:'came',memoryId:t.saved?.id})}>show in universe →</button>
+        </p>
+       </div>
+      {/if}
      {:else if t?.held}
       <!-- Free paused after 5 RSB moments: it waits, whole, for Pro. -->
       <div class="chips"><button class="chip held" onclick={()=>emit('pro',true)} title={t.held.memory}>{line.cameHome?'✦ came home with Pro':'✦ waiting for Pro · 5 free RSB moments used'}</button></div>
@@ -605,7 +754,21 @@
     <article class="assistant reply" class:old={i<born}>
      {@render staraSigil(line.turn?.came_back.length?'gold':'rest')}
      <div class="said">
-      <p class:found={!!found&&line.text.toLowerCase().includes(found)}>{#if line.reveal!=null && !still}{#each words(line.text) as w}<span class="w" style:--d={`${(line.reveal??0)+w.d}s`}>{w.w}</span>{/each}{:else}{plain(line.text)}{/if}</p>
+      <p class:found={!!found&&line.text.toLowerCase().includes(found)}>{#each words(line.text) as w}{#if w.w.trim()}{@const ent=matchEntityToken(w.w)}{#if ent}<button type="button" class="living-word" class:w={line.reveal!=null&&!still} class:guarded={ent.guarded} style:--d={`${(line.reveal??0)+w.d}s`} onpointerenter={(ev)=>{mind.engine?.flare(ent.ids);linkTo(ent.latest.id,ev.currentTarget,ent.guarded?'gold':'violet');}} onpointerleave={unlink} onclick={()=>openLens=openLens?.line===i&&openLens.key===ent.key?null:{line:i,key:ent.key}}>{w.w}</button>{:else if line.reveal!=null&&!still}<span class="w" style:--d={`${(line.reveal??0)+w.d}s`}>{w.w}</span>{:else}{w.w}{/if}{:else}{w.w}{/if}{/each}</p>
+      {#if openLens?.line===i}
+       {@const lens=entityIndex.get(openLens.key)}
+       {#if lens}
+        <div class="inline-lens" class:goldline={lens.guarded}>
+         <p class="cl-who">{lens.label} · {lens.ids.length} {lens.ids.length===1?'memory':'memories'}{lens.guardLabel?` · ${lens.guardLabel}`:''}</p>
+         <p class="cl-old">“{lens.latest.content}”</p>
+         <p class="umeta">
+          <button type="button" class="textlink" onclick={()=>{ask(lens.latest);openLens=null;}}>ask deeper ↵</button>
+          <button type="button" class="textlink gold" onclick={()=>emit('goto',{tab:'came',memoryId:lens.latest.id})}>open in universe →</button>
+          <button type="button" class="textlink" onclick={()=>openLens=null}>close</button>
+         </p>
+        </div>
+       {/if}
+      {/if}
 
       {#if line.turn?.crisis}
        <div class="help" role="note" aria-label="Where to reach a person now">
@@ -688,6 +851,17 @@
         </ol>
        {/if}
       {/if}
+      <div class="reply-acts">
+       <button type="button" class="act-word" class:gold={heldLines.includes(i)} onclick={(ev)=>holdInHeart(i,ev.currentTarget,line.turn?.used[0])}>{heldLines.includes(i)?'✦ held in heart':'✦ hold close'}</button>
+       <button type="button" class="act-word" class:speaking={speakingLine===i} onclick={()=>speakLine(i,line.text)}>
+        {#if speakingLine===i}<span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>speaking{:else}◈ listen{/if}
+       </button>
+       <button type="button" class="act-word" onclick={()=>pullThread(line)}>↳ pull thread</button>
+       {#if line.turn?.came_back.length&&captureSupported()}
+        {@const cb0=line.turn.came_back[0]}
+        <button type="button" class="act-word gold" onclick={()=>emit('recordMoment',{memoryId:cb0.memory_id,triggerId:line.turn?.saved?.id??'',entity:cb0.shared_entity,before:cb0.old_score,after:cb0.new_score,receiptId:cb0.receipt_id,source:'talk',h2sk:cb0.h2sk})}>↓ capture moment</button>
+       {/if}
+      </div>
      </div>
     </article>
    {/if}
@@ -768,7 +942,19 @@
  {#if whisper.length}<aside class="whisper" aria-label="Memory preview" aria-live="polite">
   {#each whisper as memory (memory.id)}<button type="button" class="whisper-memory" data-memory-id={memory.id} onclick={()=>void owner.memory(memory.id).then(m=>peek={memory:m,pinned:true})}><span>✦ {memory.entity.includes(':')?memory.entity.slice(memory.entity.indexOf(':')+1).toUpperCase():'A MEMORY'} CAME BACK <small>{memory.rsbTrigger?`${memory.rsbTrigger}${memory.stabilityAfter&&memory.stabilityBefore&&memory.stabilityAfter>memory.stabilityBefore?` · S ${memory.stabilityBefore.toFixed(1)}→${memory.stabilityAfter.toFixed(1)}`:''}${memory.superseded?' · curated':''}`:'preview'}</small></span><q>{memory.content.slice(0,160)}</q>{#if memory.reason}<small class="whisper-reason">{memory.reason}</small>{/if}</button>{/each}
   <button type="button" class="whisper-close" aria-label="Dismiss memory preview" onclick={()=>{dismissedDraft=draft.trim();whisper=[];}}>×</button>
- </aside>{/if}
+ </aside>{:else if composerRadar.length>0&&!busy}
+  <p class="radar-line" role="status" aria-live="polite">
+   <span class="spark" aria-hidden="true">✦</span>
+   <span class="radar-lead">in your universe</span>
+   {#each composerRadar as hit (hit.key)}
+    <button type="button" class="radar-word" class:guarded={hit.guarded}
+     onpointerenter={()=>mind.engine?.flare(hit.ids)}
+     onclick={()=>{mind.engine?.flare(hit.ids);peek={memory:hit.latest,pinned:true};}}>
+     {hit.label} <small>{hit.ids.length}{hit.guardLabel?` · ${hit.guardLabel}`:''}</small>
+    </button>
+   {/each}
+  </p>
+ {/if}
  <form class="composer" class:quiet={offRecord} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
   <textarea data-stara-compose bind:this={input} bind:value={draft} onkeydown={onKey} oninput={onInput} rows="2" placeholder={`Talk to ${persona.companion}…`} aria-label="Message"
    onfocus={()=>{focused=true;detailsOpen=false;mind.engine?.setTyping(true);}}
@@ -781,8 +967,16 @@
 
 <style>
  .quick-undo{margin-left:12px;color:#ffdda8}.quick-receipt{display:block;color:#bda581;font-size:9px;letter-spacing:.03em;overflow-wrap:anywhere;margin:2px 0 5px}
- .whisper{flex:none;position:relative;z-index:4;margin:6px 0 8px;padding:10px 30px 10px 12px;border:1px solid #e9b76f66;border-radius:15px;background:linear-gradient(120deg,#23112bf5,#332017eb);box-shadow:0 0 22px #dc9b4426;max-height:116px;overflow:auto}
- .whisper-memory{all:unset;display:block;cursor:pointer;width:100%;color:#f5e2c1}.whisper-memory span{display:block;font-size:10px;letter-spacing:.08em;color:#ffdaa0}.whisper-memory small{color:#c0a8cc;margin-left:6px;font-size:10px}.whisper-memory q{display:block;font-size:12px;line-height:1.4;margin-top:4px}.whisper-memory .whisper-reason{display:block;margin:3px 0 0;color:#b89fd4;font-size:10.5px;line-height:1.3}.whisper-close{all:unset;position:absolute;right:10px;top:6px;cursor:pointer;color:#e4caee;font-size:20px}.whisper-memory:focus-visible,.whisper-close:focus-visible{outline:2px solid #eac18f;outline-offset:3px}
+ .whisper{flex:none;position:relative;z-index:4;margin:4px 0 8px;padding:2px 24px 2px 14px;border-left:1.5px solid #ffd58aaa;max-height:110px;overflow:auto}
+ .whisper-memory{all:unset;display:block;cursor:pointer;width:100%;color:#f7e8cb;text-shadow:0 1px 10px #000}.whisper-memory span{display:block;font:600 10px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;color:#ffe2a8;text-shadow:0 0 12px #ffb04a66}.whisper-memory small{color:#c9b4d8;margin-left:6px;font-size:10px;letter-spacing:.04em}.whisper-memory q{display:block;font-size:13px;line-height:1.42;margin-top:2px;font-style:italic}.whisper-memory .whisper-reason{display:block;margin:2px 0 0;color:#b89fd4;font-size:10.5px;line-height:1.3}.whisper-close{all:unset;position:absolute;right:4px;top:0;cursor:pointer;color:#d8c4ea;font-size:18px}.whisper-memory:focus-visible,.whisper-close:focus-visible{outline:1px solid #ffd58a;outline-offset:3px}
+ .radar-line{flex:none;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0 2px;font-size:12px;color:#b8aed6;animation:fadeup .2s ease-out}
+ .radar-line .spark{color:#ffd58a;text-shadow:0 0 10px #ffb04a}
+ .radar-lead{font:600 9.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#8f84b8}
+ .radar-word{all:unset;cursor:pointer;color:#e6dcff;text-decoration:underline;text-decoration-color:#b48cff66;text-underline-offset:3px;transition:color .2s,text-shadow .2s}
+ .radar-word:hover,.radar-word:focus-visible{color:#fff;text-shadow:0 0 12px #b48cffcc}
+ .radar-word.guarded{color:#ffe2a8;text-decoration-color:#ffd58a88}
+ .radar-word.guarded:hover,.radar-word.guarded:focus-visible{color:#fff5dc;text-shadow:0 0 14px #ffc95acc}
+ .radar-word small{font:500 9.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;color:#9d92bf}
  /* Talk has no boxes. Words float on the field's glass; light is the only structure: a glowing
     line beside what you said, a thread of stars for the memories behind a reply, a line of light
     to write on. Actions are words. */
@@ -891,8 +1085,37 @@
  @keyframes sigilBeat{0%,100%{transform:scale(1)}14%{transform:scale(1.22)}28%{transform:scale(1.04)}42%{transform:scale(1.14)}}
  @keyframes pulse{8%{transform:scale(1.16);filter:drop-shadow(0 0 22px #ffd58a)}22%{transform:scale(1.04)}30%{transform:scale(1.12)}}
  .thinking p{color:#9d98b8}
- .reflex-card{margin:12px 0 18px 36px;padding:10px 14px;border-left:2px solid #eab958;background:linear-gradient(110deg,#4a321a70,#17112350);border-radius:0 12px 12px 0;color:#ffdfa2;font:13px/1.5 ui-sans-serif,system-ui;box-shadow:0 0 28px #d6a45213}
- .reflex-card strong{font-size:11px;letter-spacing:.13em}.reflex-card code{font-size:10px;color:#d7ba83;overflow-wrap:anywhere}
+ .reflex-card{margin:8px 0 14px 40px;padding:2px 0 2px 14px;border-left:1.5px solid #ffd58acc;color:#ffe4ad;font:13px/1.5 ui-sans-serif,system-ui;text-shadow:0 1px 10px #000}
+ .reflex-card strong{font-size:10.5px;letter-spacing:.15em;text-shadow:0 0 12px #ffb04a88}.reflex-card code{font-size:10px;color:#d7ba83;overflow-wrap:anywhere}
+ .fresh-sparks{display:grid;gap:8px;margin:2px 0 6px 40px;padding-left:14px;border-left:1px solid #b48cff55;animation:fadeup .35s ease-out both}
+ .spark-line{all:unset;cursor:pointer;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;color:#dcd2f8;font-size:13.5px;transition:color .2s,text-shadow .2s}
+ .spark-line:hover,.spark-line:focus-visible{color:#fff;text-shadow:0 0 14px #b48cffaa}
+ .spark-line.guarded:hover,.spark-line.guarded:focus-visible{text-shadow:0 0 14px #ffc95aaa}
+ .spark-glyph{color:#c9b0ff;font-size:11px;text-shadow:0 0 8px #b48cff}
+ .spark-line.guarded .spark-glyph{color:#ffd58a;text-shadow:0 0 10px #ffb04a}
+ .spark-topic{font-weight:560;color:#f5efff;text-decoration:underline;text-decoration-color:#b48cff55;text-underline-offset:3px}
+ .spark-line.guarded .spark-topic{color:#ffe8ba;text-decoration-color:#ffd58a66}
+ .spark-meta{font:500 10px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:#8f84b8}
+ .living-word{all:unset;cursor:pointer;display:inline;color:#f7f1ff;text-decoration:underline;text-decoration-style:dotted;text-decoration-color:#c9b0ffaa;text-underline-offset:4px;text-shadow:0 0 10px #b48cff44;transition:color .2s,text-shadow .2s,text-decoration-color .2s}
+ .living-word:hover,.living-word:focus-visible{color:#fff;text-decoration-style:solid;text-decoration-color:#e6d4ff;text-shadow:0 0 16px #b48cffcc}
+ .living-word.guarded{color:#fff0d1;text-decoration-color:#ffd58aaa;text-shadow:0 0 10px #ffb04a44}
+ .living-word.guarded:hover,.living-word.guarded:focus-visible{color:#fff9eb;text-decoration-color:#ffe2a8;text-shadow:0 0 16px #ffc95acc}
+ .inline-lens{display:grid;gap:3px;margin:4px 0 2px;padding-left:14px;border-left:1px solid #b48cff88;animation:fadeup .2s ease-out}
+ .inline-lens.goldline{border-left-color:#ffd58aaa}
+ .reply-acts{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-top:2px;opacity:.58;transition:opacity .22s}
+ .assistant:hover .reply-acts,.assistant:focus-within .reply-acts{opacity:1}
+ .act-word{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:500 10.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.11em;text-transform:uppercase;color:#988ec0;transition:color .2s,text-shadow .2s}
+ .act-word:hover,.act-word:focus-visible{color:#f2ebff;text-shadow:0 0 12px #b48cffaa}
+ .act-word.gold,.act-word.speaking{color:#ffd98a;text-shadow:0 0 12px #ffc95a99}
+ .voice-bars{display:inline-flex;align-items:flex-end;gap:2px;height:10px}
+ .voice-bars i{display:block;width:1.5px;height:4px;background:#ffd98a;box-shadow:0 0 6px #ffc95a;animation:vbar .55s ease-in-out infinite alternate}
+ .voice-bars i:nth-child(2){animation-delay:.12s}.voice-bars i:nth-child(3){animation-delay:.24s}.voice-bars i:nth-child(4){animation-delay:.36s}
+ @keyframes vbar{from{height:3px}to{height:10px}}
+ .chip.action,.tagword{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;transition:color .18s,text-shadow .18s,text-decoration-color .18s}
+ .chip.action:hover,.chip.action:focus-visible,.tagword:hover,.tagword:focus-visible{color:#fff;text-decoration-color:#ffffff88;text-shadow:0 0 10px #b48cffaa}
+ .saved-lens{display:grid;gap:3px;margin:6px 18px 2px 0;padding-right:12px;border-right:1px solid #b48cff77;text-align:right;animation:fadeup .2s ease-out}
+ .saved-quote{margin:0;font-size:13px;font-style:italic;color:#ece4ff}
+ .saved-meta{margin:0;display:flex;justify-content:flex-end;align-items:baseline;flex-wrap:wrap;gap:6px 12px;font:500 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:#7f78a4}
  .w{animation:word .7s ease-out both;animation-delay:var(--d)}
  @keyframes word{0%{opacity:0;filter:blur(3px);text-shadow:0 0 18px #c9b0ff}45%{opacity:1;filter:none;color:#f6efff;text-shadow:0 0 14px #b48cffbb}100%{color:#efecfa;text-shadow:0 0 0 #b48cff00}}
  .said{display:grid;gap:8px}

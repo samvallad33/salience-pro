@@ -83,6 +83,8 @@ type Events = {
   chatsCleared: true;
   /** Your universe → Talk: a moment was undone there (its receipt id), so Talk shows it undone too. */
   undone: string;
+  /** Talk → Home: replay an RSB moment and capture a 60fps WebGPU video clip of the ignition. */
+  recordMoment: CameBackMoment;
 };
 type Listener<K extends keyof Events> = (v: Events[K]) => void;
 const listeners = new Map<keyof Events, Set<Listener<never>>>();
