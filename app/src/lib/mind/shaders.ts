@@ -79,25 +79,67 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
   var size: f32;
   var col: vec3f;
   if (c.c.w > 0.5 && c.c.w < 1.5) {
-    // The heart: cinematic subsurface lub-dub, dead-air freeze compression, then molten gold + archetype supernova.
-    var lp = c.a.xy;
-    let flowSpd = (1.0 + 2.6 * rsbScene) * motionDamp;
+    // Sculpted living heart: equal-arc-length contour, atrium-to-apex lub-dub wave, keystroke synapses, thinking vortex, and tap echo.
+    var lp: vec2f = c.a.xy;
+    let shellF = clamp(c.b.x, 0.0, 1.0);
+    let arcU = clamp(c.b.y, 0.0, 1.0);
+    let domeZ = c.b.z;
+    let side = c.b.w;
+    let tapAge = U.v[4].x;
+    let period = max(0.5, U.v[4].y);
+    let keyAge = U.v[4].z;
+    let beatPh = U.v[5].z;
+    let thinkLvl = U.v[5].w;
+    let heat = U.v[2].w;
+    let lean: vec2f = U.v[7].xy;
+    let calm = 1.0 - U.v[1].w;
+
+    // 1. Subtle 3D volumetric breathing sway + responsive parallax lean toward typing/cursor.
+    let swayAng = sin(t * 0.58) * 0.13 * calm * motionDamp;
+    lp = vec2f(lp.x * cos(swayAng) + domeZ * sin(swayAng) * 0.028, lp.y) + lean * (0.28 + 0.52 * domeZ) * 0.42;
+
+    // 2. Organic chamber micro-currents + counter-rotating perimeter vortex while thinking/recalling.
+    let flowSpd = (1.0 + 1.4 * thinkLvl + 2.6 * rsbScene) * motionDamp;
     let flow = sin(lp.y * 9.0 + t * 0.85 * flowSpd + c.a.w * 6.28);
     let flow2 = cos(lp.x * 8.0 - t * 0.72 * flowSpd + c.a.w * 4.0);
-    lp = lp + vec2f(flow, flow2) * (0.0042 + 0.002 * surge + 0.012 * rsbScene * motionDamp);
-    let scalePulse = 1.0 + 0.018 * beat + 0.036 * surge - 0.05 * rsbFreeze + 0.055 * rsbScene + 0.035 * rsbPulse + 0.055 * shockKick;
+    let vortexTang: vec2f = normalize(vec2f(-lp.y, lp.x) + vec2f(0.0001, 0.0001)) * side;
+    let vortexAmt = sin(arcU * 20.0 - t * 5.4 * side + c.a.w * 6.28) * 0.0065 * thinkLvl * smoothstep(0.55, 0.96, shellF) * calm;
+    lp = lp + vec2f(flow, flow2) * (0.0034 + 0.002 * surge + 0.011 * rsbScene * motionDamp) + vortexTang * vortexAmt;
+
+    // 3. Traveling atrium-to-apex systolic wave (lub sweeps down lobes->tip; dub expands chamber->rim).
+    let normPh = clamp(beatPh / period, 0.0, 1.0);
+    let lubD = (normPh - (0.03 + arcU * 0.13)) / 0.068;
+    let dubD = (normPh - (0.21 + shellF * 0.07)) / 0.062;
+    let lubWave = step(0.0, beatPh) * exp(-lubD * lubD);
+    let dubWave = step(0.0, beatPh) * 0.72 * exp(-dubD * dubD);
+    let sysPulse = lubWave * 0.028 + dubWave * 0.020;
+
+    // 4. Keystroke listening synapse + interactive tap pulse ring.
+    let keyEnv = step(0.0, keyAge) * exp(-max(0.0, keyAge) * 3.6);
+    let synWave = pow(0.5 + 0.5 * sin(arcU * 16.0 + t * 10.0 + c.a.w * 6.28), 2.0);
+    let keySpark = keyEnv * synWave * (0.35 + 0.65 * (1.0 - shellF));
+    let tapOn = step(0.0, tapAge);
+    let tapD = (shellF - max(0.0, tapAge) * 1.65) * 4.6;
+    let tapKick = tapOn * exp(-max(0.0, tapAge) * 2.3) * (0.38 + 0.85 * exp(-tapD * tapD));
+
+    let scalePulse = 1.0 + sysPulse + 0.036 * surge + 0.038 * tapKick - 0.05 * rsbFreeze + 0.055 * rsbScene + 0.035 * rsbPulse + 0.055 * shockKick;
     px = heart + vec2f(lp.x, -lp.y) * unit * scalePulse;
-    size = (1.05 + 0.34 * beat + 0.38 * surge + 0.22 * rsbScene + 0.14 * rsbPulse + 0.18 * shockKick) * dpr;
-    let rad = length(c.a.xy);
-    let core = 1.0 - smoothstep(0.0, 0.22, rad);
-    let edgeGlow = smoothstep(0.16, 0.28, rad);
-    let baseHeart: vec3f = mix(vec3f(0.76, 0.50, 1.0), vec3f(1.0, 0.38, 0.64), 0.28 + 0.58 * core);
-    let rimHeart: vec3f = vec3f(1.0, 0.72, 0.88) * edgeGlow * 0.055;
+    size = (1.06 + 0.30 * lubWave + 0.24 * dubWave + 0.22 * keySpark + 0.28 * tapKick + 0.38 * surge + 0.22 * rsbScene + 0.14 * rsbPulse + 0.18 * shockKick) * dpr;
+
+    // 5. Contour-true shading (shellF follows exact heart silhouette instead of a circle).
+    let core = 1.0 - smoothstep(0.0, 0.74, shellF);
+    let edgeGlow = smoothstep(0.84, 0.99, shellF);
+    let vortexGlow = pow(0.5 + 0.5 * sin(arcU * 22.0 - t * 5.6 * side + c.a.w * 3.14), 3.0) * smoothstep(0.62, 0.98, shellF) * thinkLvl;
+    let baseHeart: vec3f = mix(vec3f(0.76, 0.48, 1.0), vec3f(1.0, 0.38, 0.66), 0.28 + 0.56 * core);
+    let rimHeart: vec3f = mix(vec3f(1.0, 0.72, 0.90), vec3f(1.0, 0.88, 0.66), 0.35 * heat + 0.45 * thinkLvl) * edgeGlow * (0.085 + 0.045 * lubWave + 0.06 * tapKick);
+    let synCol: vec3f = mix(vec3f(0.88, 0.70, 1.0), vec3f(1.0, 0.84, 0.54), 0.55) * keySpark * 0.16;
+    let thinkCol: vec3f = mix(vec3f(1.0, 0.84, 0.50), vec3f(0.38, 0.95, 0.86), 0.42) * vortexGlow * 0.22;
+    let tapCol: vec3f = vec3f(1.0, 0.86, 0.56) * tapKick * 0.24;
     let goldVein: vec3f = vec3f(1.0, 0.84, 0.50) * surge * U.v[7].z * (0.20 + 0.16 * core);
     let modeTint: vec3f = mix(vec3f(1.0, 0.80, 0.42), rsbAcc, 0.24);
     let goldSuper: vec3f = mix(modeTint, vec3f(1.0, 0.90, 0.66), core * 0.55) * rsbScene * (0.15 + 0.14 * rsbPulse + 0.18 * shockKick) * (0.72 + 0.28 * rsbImp);
-    col = (baseHeart * (0.18 + 0.13 * beat + 0.12 * surge) + rimHeart + goldVein + goldSuper);
-    col = col * smoothstep(0.0, 0.12, wake) * (1.0 + 0.72 * U.v[2].w);
+    col = baseHeart * (0.175 + 0.11 * lubWave + 0.08 * dubWave + 0.12 * surge) + rimHeart + synCol + thinkCol + tapCol + goldVein + goldSuper;
+    col = col * smoothstep(0.0, 0.12, wake) * (1.0 + 0.72 * heat);
   } else {
     var d: f32;
     let depth = c.a.z;
@@ -160,8 +202,15 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     }
     var exc = 0.0;
     let heat = U.v[2].w;
+    let tapAgeDust = U.v[4].x;
+    let periodDust = max(0.5, U.v[4].y);
+    let beatPhDust = U.v[5].z;
+    let beatWaveD = (d - (0.26 + clamp(beatPhDust / periodDust, 0.0, 1.0) * 1.15)) * 4.2;
+    let haloBeatRipple = step(0.0, beatPhDust) * exp(-beatWaveD * beatWaveD) * exp(-d * 1.35) * 0.065;
+    let tapWaveD = (d - (0.24 + max(0.0, tapAgeDust) * 1.85)) * 5.2;
+    let tapHaloRing = step(0.0, tapAgeDust) * exp(-max(0.0, tapAgeDust) * 1.8) * exp(-tapWaveD * tapWaveD) * 0.42;
     let spark = step(0.92, hash21(vec2f(c.a.w * 97.0, floor(t * 9.0 + c.a.w * 7.0))));
-    exc = exc + heat * (0.05 + 0.85 * spark) + surge * 0.10 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.11 * shockKick) * exp(-d * d * 0.55);
+    exc = exc + heat * (0.05 + 0.85 * spark) + haloBeatRipple + tapHaloRing + surge * 0.10 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.11 * shockKick) * exp(-d * d * 0.55);
     let tw = 0.4 + 0.6 * sin(t * (0.6 + c.a.w * 1.7) + c.a.w * 60.0);
     let near = exp(-d * d * 0.85);
     let seen = 1.0 - smoothstep(wake * 3.4 - 0.5, wake * 3.4, d);

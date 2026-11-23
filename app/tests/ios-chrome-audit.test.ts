@@ -57,6 +57,10 @@ describe('Apple iOS Safari + Google Chrome Audit & Cinema Verification', () => {
     expect(WEBGL_SHADER_SOURCES.composite).toContain('softHdr');
     expect(WEBGL_SHADER_SOURCES.cellsVS).toContain('rsbMode');
     expect(WEBGL_SHADER_SOURCES.cellsVS).toContain('rsbFreeze');
+    expect(WEBGL_SHADER_SOURCES.cellsVS).toContain('lubWave');
+    expect(WEBGL_SHADER_SOURCES.cellsVS).toContain('keySpark');
+    expect(WEBGL_SHADER_SOURCES.cellsVS).toContain('vec2 vortexTang');
+    expect(WEBGL_SHADER_SOURCES.cellsVS).toContain('tapKick');
     expect(WEBGL_SHADER_SOURCES.orbsFS).toContain('spikeH');
     expect(WEBGL_SHADER_SOURCES.orbsFS).toContain('fres');
   });

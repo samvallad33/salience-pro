@@ -14,9 +14,26 @@ export class FallbackSky {
  constructor(private canvas:HTMLCanvasElement,private reduced=false){
   this.ctx=canvas.getContext('2d');
   const r=random(0x5eed);
-  for(let i=0;i<(reduced?1100:2400);i++){
-   const t=r()*tau,f=Math.pow(r(),.32);
-   this.heart.push({x:16*Math.sin(t)**3*f*.01625,y:-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*f*.01625-.04,z:(r()-.5)*.15,phase:r()*tau,size:.5+r()*.8});
+  const STEPS=512,xs=new Float32Array(STEPS+1),ys=new Float32Array(STEPS+1),arc=new Float32Array(STEPS+1);
+  for(let s=0;s<=STEPS;s++){
+   const t=(s/STEPS)*Math.PI;
+   xs[s]=16*Math.sin(t)**3;
+   ys[s]=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.55;
+   if(s>0)arc[s]=arc[s-1]+Math.hypot(xs[s]-xs[s-1],ys[s]-ys[s-1]);
+  }
+  const total=arc[STEPS]||1,sample=(u:number):[number,number]=>{
+   const target=Math.min(1,Math.max(0,u))*total;let lo=0,hi=STEPS;
+   while(lo<hi){const mid=(lo+hi)>>1;if(arc[mid]<target)lo=mid+1;else hi=mid;}
+   const idx=Math.max(1,lo),span=arc[idx]-arc[idx-1],f=span>1e-6?(target-arc[idx-1])/span:0;
+   return [xs[idx-1]+(xs[idx]-xs[idx-1])*f,ys[idx-1]+(ys[idx]-ys[idx-1])*f];
+  };
+  const count=reduced?1100:2400,pairs=Math.floor(count/2),rimPairs=Math.max(1,Math.floor(pairs*.3));
+  for(let i=0;i<count;i++){
+   const p=i>>1,side=(i&1)===0?1:-1;
+   const u=p<rimPairs?(p+.5)/rimPairs:(p*.61803398875+.13)%1;
+   const f=p<rimPairs?.95+(r()-.5)*.05:.1+Math.sqrt(((p*.7548776662+.29)%1))*.84;
+   const [hx,hy]=sample(u);
+   this.heart.push({x:side*hx*f*.01625,y:-hy*f*.01625,z:(r()-.5)*.15,phase:r()*tau,size:.5+r()*.8});
   }
   for(let i=0;i<(reduced?450:1000);i++)this.dust.push({x:r(),y:r(),phase:r()*tau,size:.25+r()*.8});
   this.sprite=document.createElement('canvas');this.sprite.width=this.sprite.height=32;

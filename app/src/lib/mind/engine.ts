@@ -101,6 +101,8 @@ export class MindEngine {
   private keyAt = -1e9;
   private keyY = 0;
   private thinking = 0;
+  private thinkLevel = 0;
+  private tapAt = -1e9;
   private idle = false;
   private idleLevel = 0;
   private focusId: string | null = null;
@@ -248,19 +250,80 @@ export class MindEngine {
     return true;
   }
 
+  /** Equal-arc-length half-heart lookup table (t in [0, PI]) centered at the true bounding midpoint so every lobe, cleft, flank, and apex has 100% uniform density and bilateral symmetry. */
+  private buildHeartArcTable() {
+    const STEPS = 1024;
+    const xs = new Float32Array(STEPS + 1);
+    const ys = new Float32Array(STEPS + 1);
+    const arc = new Float32Array(STEPS + 1);
+    for (let s = 0; s <= STEPS; s++) {
+      const t = (s / STEPS) * Math.PI;
+      xs[s] = 16 * Math.sin(t) ** 3;
+      ys[s] = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.55;
+      if (s > 0) arc[s] = arc[s - 1] + Math.hypot(xs[s] - xs[s - 1], ys[s] - ys[s - 1]);
+    }
+    const total = arc[STEPS] || 1;
+    return (u: number): [number, number] => {
+      const target = Math.min(1, Math.max(0, u)) * total;
+      let lo = 0, hi = STEPS;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (arc[mid] < target) lo = mid + 1; else hi = mid;
+      }
+      const idx = Math.max(1, lo);
+      const span = arc[idx] - arc[idx - 1];
+      const f = span > 1e-6 ? (target - arc[idx - 1]) / span : 0;
+      return [xs[idx - 1] + (xs[idx] - xs[idx - 1]) * f, ys[idx - 1] + (ys[idx] - ys[idx - 1]) * f];
+    };
+  }
+
   /** The heart, a halo of dust that turns around it, and dust across the whole window. */
   private seedCells(): Float32Array {
     const data = new Float32Array(this.N * 12);
     const r = rng(0x5eed);
     const halo = this.reduced ? 12000 : 34000;
     const heartFrom = this.N - this.heartCount;
+    const sampleArc = this.buildHeartArcTable();
+    const totalPairs = Math.max(1, Math.floor(this.heartCount / 2));
+    const rimPairs = Math.max(1, Math.floor(totalPairs * 0.30));
+    const midPairs = Math.max(1, Math.floor(totalPairs * 0.50));
+    const corePairs = Math.max(1, totalPairs - rimPairs - midPairs);
+    const S = 0.01625;
     for (let i = 0; i < this.N; i++) {
       const o = i * 12;
       if (i >= heartFrom) {
-        // A filled heart curve, denser at its surface, in local units (1 = the open area's short half-side).
-        const t = r() * TAU, f = Math.pow(r(), 0.32), S = 0.01625;
-        const hx = 16 * Math.sin(t) ** 3, hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-        data[o] = hx * f * S + (r() - 0.5) * 0.005; data[o + 1] = (hy * f + 2.5) * S + (r() - 0.5) * 0.005; data[o + 2] = r(); data[o + 3] = r();
+        const k = i - heartFrom;
+        const pairIdx = k >> 1;
+        const side = (k & 1) === 0 ? 1 : -1;
+        let arcU = 0;
+        let shellF = 1;
+        if (pairIdx < rimPairs) {
+          // Sculpted outer silhouette: strictly equal arc-length around every curve.
+          arcU = (pairIdx + 0.5) / rimPairs;
+          shellF = 0.945 + (r() - 0.5) * 0.055;
+        } else if (pairIdx < rimPairs + midPairs) {
+          // Stratified low-discrepancy Fibonacci chamber fill: zero blotches or lopsidedness.
+          const m = pairIdx - rimPairs;
+          arcU = (m * 0.61803398875 + 0.13) % 1;
+          const uRad = (m * 0.7548776662 + 0.29) % 1;
+          shellF = 0.30 + Math.sqrt(uRad) * 0.635;
+        } else {
+          // Soft concentric inner chamber core.
+          const m = pairIdx - rimPairs - midPairs;
+          arcU = (m * 0.61803398875 + 0.41) % 1;
+          const uRad = (m + 0.5) / corePairs;
+          shellF = 0.04 + Math.pow(uRad, 0.58) * 0.28;
+        }
+        const [hx, hy] = sampleArc(arcU);
+        const domeZ = Math.sqrt(Math.max(0, 1 - shellF * shellF));
+        data[o] = side * hx * shellF * S + (r() - 0.5) * 0.0022;
+        data[o + 1] = hy * shellF * S + (r() - 0.5) * 0.0022;
+        data[o + 2] = r();
+        data[o + 3] = r();
+        data[o + 4] = shellF;
+        data[o + 5] = arcU;
+        data[o + 6] = domeZ;
+        data[o + 7] = side;
         data[o + 11] = 1;
       } else if (i < halo) {
         const g = Math.sqrt(-2 * Math.log(Math.max(r(), 1e-6))) * Math.cos(TAU * r());
@@ -539,6 +602,20 @@ export class MindEngine {
   }
   /** The heart's centre and half-width (CSS px): where your words go in. */
   heart(): OrbView { const g = this.geo(); return { x: g.cx, y: g.cy, r: 0.26 * g.unit }; }
+  /** Interactive Heart Echo: tapping the heart sends a warm golden pulse ring across the sky and illuminates top stored memories. */
+  tapHeart() {
+    const t = this.now();
+    this.tapAt = t;
+    this.beatAt = t;
+    this.surge = { at: t, amp: this.reduced ? 0.18 : 0.48, gold: 1 };
+    if (!this.reduced && this.orbOrder.length) {
+      const top = this.orbOrder.filter(o => !o.hidden && o.alpha > 0.05).slice(0, 3);
+      for (const o of top) {
+        o.flareAt = t + 0.12;
+        this.thread('heart', { id: o.m.id }, 'gold', 1.15, 0.42);
+      }
+    }
+  }
   /** The heart takes something in: one soft beat. */
   takeIn() { this.surge = { at: this.now(), amp: this.reduced ? 0.15 : 0.3, gold: 0 }; }
   /** Vestige saved it: the heart threads the new memory into its place, and the orb is born there. */
@@ -687,6 +764,7 @@ export class MindEngine {
     const wake = this.reduced ? 1 : clamp01((t - this.wakeAt) / 2.4);
     this.heat = Math.max(this.heatFloor, this.heat * Math.exp(-dt / 1.1));
     this.idleLevel += ((this.idle ? 1 : 0) - this.idleLevel) * (1 - Math.exp(-dt / 1.5));
+    this.thinkLevel += (this.thinking - this.thinkLevel) * (1 - Math.exp(-dt * 6.5));
 
     // Heartbeat: calm at rest, quicker while thinking, slow when the person is away.
     const period = this.thinking ? 0.8 : this.idle ? 1.6 : 1.2;
@@ -825,9 +903,9 @@ export class MindEngine {
     u.set([ts, dt, Math.sin(t * 0.6283), this.reduced ? 1 : 0], 4);
     u.set([this.cursor[0] * d, this.cursor[1] * d, this.cursor[2], this.heat], 8);
     u.set([g.cx * d, g.cy * d, g.unit * d, this.idleLevel], 12);
-    const keyPos = this.panelLeft > 0 && !this.narrow ? this.panelLeft : g.w;
-    u.set([keyPos * d, this.keyY * d, kt >= 0 && kt < 1.2 && !this.reduced ? kt : -1, wake], 16);
-    u.set([beat, surge, this.reduced ? -1 : ph, this.thinking], 20);
+    const tapAge = t - this.tapAt;
+    u.set([tapAge >= 0 && tapAge < 1.6 && !this.reduced ? tapAge : -1, period, kt >= 0 && kt < 1.2 && !this.reduced ? kt : -1, wake], 16);
+    u.set([beat, surge, this.reduced ? -1 : ph, this.thinkLevel], 20);
     // Soft trails at rest; while the camera glides between rooms they stay short, so the move
     // reads as a calm glide instead of streaks across the sky.
     const moving = Math.min(1, Math.max(Math.abs((this.room === 'talk' ? 0 : 1) - this.roomK), Math.abs((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK), Math.abs((this.room === 'person' ? 1 : 0) - this.perK)) * 4);

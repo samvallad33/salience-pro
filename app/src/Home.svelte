@@ -342,7 +342,14 @@
    emit('peek',m?{memory:m,pinned:false}:null);
   };
   const click=()=>{const m=hover?memories.get(hover):undefined;if(m)emit('peek',{memory:m,pinned:true});};
+  const onHeartTap=(e:PointerEvent)=>{
+   if(!mind.engine||hover)return;
+   if(e.target instanceof Element&&e.target.closest('button,a,input,textarea,summary,details,nav,article,form,aside,section,ul'))return;
+   const h=mind.engine.heart();
+   if(Math.hypot(e.clientX-h.x,e.clientY-h.y)<=Math.max(44,h.r*1.35))mind.engine.tapHeart();
+  };
   addEventListener('pointermove',move);
+  addEventListener('pointerdown',onHeartTap);
   field.addEventListener('click',click);
 
   // Presence: after a minute without input the heart rests; any input wakes it with a beat.
@@ -407,7 +414,7 @@
    if(idx>=0){ev.preventDefault();previewRsb(RSB_MODES[idx]);}
   };
   addEventListener('keydown',onHotKey);
-  return()=>{stopViewport();offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
+  return()=>{stopViewport();offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
  });
 </script>
 
