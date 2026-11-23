@@ -81,16 +81,14 @@
   if(still)return;
   introTimers.forEach(clearTimeout);introTimers=[];
   introPhase='beats';
-  mind.engine?.startIntroScene(7.2);
+  mind.engine?.startIntroScene(7.5);
   introTimers.push(setTimeout(()=>{
    introPhase='gold';
    primeRsbAudio();
-   playRsbSceneAudio('eureka');
-   const h=mind.engine?.heart();
-   if(h)burst({x:h.x,y:h.y,r:Math.max(28,h.r*0.42)},'gold','big');
-  },2050));
-  introTimers.push(setTimeout(()=>{introPhase='morph';},5300));
-  introTimers.push(setTimeout(()=>{introPhase=null;},7200));
+   playRsbSceneAudio('embrace');
+  },2250));
+  introTimers.push(setTimeout(()=>{introPhase='morph';},5350));
+  introTimers.push(setTimeout(()=>{introPhase=null;},7500));
  }
  const introHold=$derived(introPhase==='beats'||introPhase==='gold');
  const introMorph=$derived(introPhase==='morph');
@@ -592,8 +590,7 @@
 
 {#if introPhase}
  <div class="intro-sky" class:gold={introPhase==='gold'} class:morph={introPhase==='morph'} role="status" aria-live="polite">
-  <p class="intro-title"><span class="intro-star" aria-hidden="true">✦</span> Welcome to STARA</p>
-  <span class="intro-beam" aria-hidden="true"></span>
+  <p class="intro-title"><span class="intro-star" aria-hidden="true">✦</span> Welcome to Stara</p>
   {#if introPhase!=='morph'}
    <button type="button" class="intro-enter" onclick={finishIntroNow}>enter →</button>
   {/if}
@@ -673,8 +670,8 @@
  .field{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;background:#04040a;transition:opacity .32s ease}
  .field.off{opacity:0;pointer-events:none}
  .nebula{position:fixed;inset:0;z-index:0;pointer-events:none;background:
-  radial-gradient(ellipse 60% 45% at 78% 18%,#3a1f6b55,transparent 70%),
-  radial-gradient(ellipse 50% 40% at 12% 85%,#0f4a5a44,transparent 70%)}
+  radial-gradient(ellipse 60% 45% at 78% 18%,#1b142833,transparent 72%),
+  radial-gradient(ellipse 50% 40% at 12% 85%,#0c384433,transparent 72%)}
  .room{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
  .room > :global(*){pointer-events:auto}
  .room[hidden]{display:none}
@@ -724,20 +721,19 @@
  :global(.speaking-star.violet .star-flare){background:radial-gradient(circle,#fff 0,#ffd0e6 28%,transparent 70%);filter:drop-shadow(0 0 12px #ff94c2)}
  :global(.speaking-star .star-voice){max-width:210px;text-align:center;font:italic 400 12.5px/1.32 Georgia,'Times New Roman',serif;color:#fff7e6;text-shadow:0 1px 10px #000,0 0 16px rgba(255,205,112,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
- /* 7.2s "Welcome to STARA" Introduction Scene + Direct Seamless Morph into First Page! */
- .welcome-shell,.talkroom{transition:opacity 1.35s cubic-bezier(.16,1,.3,1),transform 1.45s cubic-bezier(.16,1,.3,1),filter 1.35s cubic-bezier(.16,1,.3,1)}
- .intro-hold{opacity:0!important;transform:translate3d(42px,0,0) scale(.94);filter:blur(12px);pointer-events:none!important}
+ /* 7.5s "Welcome to Stara" Introduction Scene: soft, serene warmth + velvet morph into First Page! */
+ .welcome-shell,.talkroom{transition:opacity 1.85s cubic-bezier(.22,1,.36,1),transform 1.85s cubic-bezier(.22,1,.36,1),filter 1.85s cubic-bezier(.22,1,.36,1)}
+ .intro-hold{opacity:0!important;transform:translate3d(0,10px,0) scale(.985);filter:blur(8px);pointer-events:none!important}
  .intro-morph{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
- .intro-sky{position:fixed;top:max(24px,6.5vh);left:50%;transform:translateX(-50%);z-index:38;display:grid;justify-items:center;gap:8px;text-align:center;pointer-events:none;transition:opacity 1.1s ease,transform 1.3s cubic-bezier(.16,1,.3,1)}
- .intro-sky.morph{opacity:0;transform:translate(-50%,-22px) scale(.94)}
- .intro-title{margin:0;font:650 clamp(18px,2.8vw,28px)/1.15 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#ffd2e4;text-shadow:0 2px 20px #000,0 0 28px rgba(255,130,175,.55);transition:color .7s ease,text-shadow .7s ease,transform .8s cubic-bezier(.16,1,.3,1)}
- .intro-sky.gold .intro-title{color:#fff6de;text-shadow:0 2px 24px #000,0 0 34px #ffd58a,0 0 70px #ffb04a;transform:scale(1.05)}
- .intro-star{color:#ff94bc;transition:color .6s ease,text-shadow .6s ease}
- .intro-sky.gold .intro-star{color:#ffe29a;text-shadow:0 0 18px #ffb04a}
- .intro-beam{display:block;width:min(320px,72vw);height:1.5px;background:linear-gradient(90deg,transparent,#ff94bc 50%,transparent);box-shadow:0 0 14px #ff85b3;transform:scaleX(.35);opacity:.55;transition:transform .9s cubic-bezier(.16,1,.3,1),background .7s ease,box-shadow .7s ease,opacity .7s ease}
- .intro-sky.gold .intro-beam{transform:scaleX(1);opacity:1;background:linear-gradient(90deg,transparent,#ffd58a 50%,transparent);box-shadow:0 0 22px #ffb04a}
- .intro-enter{all:unset;pointer-events:auto;cursor:pointer;margin-top:4px;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,244,224,.72);border-bottom:1px solid rgba(255,213,138,.35);padding-bottom:2px;transition:color .2s}
- .intro-enter:hover{color:#fff}
+ .intro-sky{position:fixed;top:max(28px,7.5vh);left:50%;transform:translateX(-50%);z-index:38;display:grid;justify-items:center;gap:10px;text-align:center;pointer-events:none;animation:introBreathIn 1.4s cubic-bezier(.22,1,.36,1) both;transition:opacity 1.6s ease,transform 1.7s cubic-bezier(.22,1,.36,1)}
+ @keyframes introBreathIn{from{opacity:0;transform:translate(-50%,6px);filter:blur(6px)}to{opacity:1;transform:translate(-50%,0);filter:none}}
+ .intro-sky.morph{opacity:0;transform:translate(-50%,-10px) scale(.98)}
+ .intro-title{margin:0;font:400 clamp(21px,2.8vw,30px)/1.25 'Iowan Old Style','Palatino Linotype',Georgia,serif;letter-spacing:.08em;color:rgba(255,224,232,.88);text-shadow:0 2px 24px rgba(0,0,0,.65),0 0 28px rgba(240,152,175,.28);transition:color 1.8s ease,text-shadow 1.8s ease}
+ .intro-sky.gold .intro-title{color:rgba(255,246,228,.96);text-shadow:0 2px 26px rgba(0,0,0,.65),0 0 32px rgba(255,214,150,.36)}
+ .intro-star{font-size:.78em;color:#f3a8bc;margin-right:4px;transition:color 1.6s ease,text-shadow 1.6s ease}
+ .intro-sky.gold .intro-star{color:#f7d89c;text-shadow:0 0 14px rgba(255,204,128,.45)}
+ .intro-enter{all:unset;pointer-events:auto;cursor:pointer;margin-top:2px;font:500 11px ui-sans-serif,system-ui,sans-serif;letter-spacing:.14em;color:rgba(255,240,228,.52);padding:4px 10px;transition:color .3s ease}
+ .intro-enter:hover{color:rgba(255,248,238,.9)}
  /* The words of a moment, gold light on the sky: no plate behind them. */
  .cameword{all:unset;position:fixed;z-index:6;transform:translate(-50%,-50%);color:#ffe2a8;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 14px #ffb04a,0 0 2px #000;cursor:pointer;animation:wordin .5s cubic-bezier(.2,.7,.2,1) both}
  .cameword:hover,.cameword:focus-visible{color:#fff3d6;text-shadow:0 0 20px #ffb04a}

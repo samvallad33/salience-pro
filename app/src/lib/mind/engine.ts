@@ -379,9 +379,7 @@ export class MindEngine {
     const heartFrom = this.N - this.heartCount;
     const sampleArc = this.buildHeartArcTable();
     const totalPairs = Math.max(1, Math.floor(this.heartCount / 2));
-    const rimPairs = Math.max(1, Math.floor(totalPairs * 0.30));
-    const midPairs = Math.max(1, Math.floor(totalPairs * 0.50));
-    const corePairs = Math.max(1, totalPairs - rimPairs - midPairs);
+    const bodyPairs = Math.max(1, Math.floor(totalPairs * 0.88));
     const S = 0.01625;
     for (let i = 0; i < this.N; i++) {
       const o = i * 12;
@@ -391,27 +389,24 @@ export class MindEngine {
         const side = (k & 1) === 0 ? 1 : -1;
         let arcU = 0;
         let shellF = 1;
-        if (pairIdx < rimPairs) {
-          // Sculpted outer silhouette: strictly equal arc-length around every curve.
-          arcU = (pairIdx + 0.5) / rimPairs;
-          shellF = 0.945 + (r() - 0.5) * 0.055;
-        } else if (pairIdx < rimPairs + midPairs) {
-          // Stratified low-discrepancy Fibonacci chamber fill: zero blotches or lopsidedness.
-          const m = pairIdx - rimPairs;
-          arcU = (m * 0.61803398875 + 0.13) % 1;
-          const uRad = (m * 0.7548776662 + 0.29) % 1;
-          shellF = 0.30 + Math.sqrt(uRad) * 0.635;
+        if (pairIdx < bodyPairs) {
+          // Single continuous velvet 3D volume (0.02..0.96): zero concentric rings, zero hard neon border!
+          arcU = (pairIdx * 0.61803398875 + (r() - 0.5) * 0.04) % 1;
+          if (arcU < 0) arcU += 1;
+          const uRad = (pairIdx * 0.7548776662 + 0.19) % 1;
+          shellF = Math.max(0.02, Math.pow(uRad, 0.56) * 0.94 + (r() - 0.5) * 0.05);
         } else {
-          // Soft concentric inner chamber core.
-          const m = pairIdx - rimPairs - midPairs;
-          arcU = (m * 0.61803398875 + 0.41) % 1;
-          const uRad = (m + 0.5) / corePairs;
-          shellF = 0.04 + Math.pow(uRad, 0.58) * 0.28;
+          // Soft gossamer outer breath-veil (0.86..1.05): gently feathers the silhouette into space.
+          const m = pairIdx - bodyPairs;
+          arcU = (m * 0.61803398875 + (r() - 0.5) * 0.05) % 1;
+          if (arcU < 0) arcU += 1;
+          shellF = 0.86 + Math.pow(r(), 1.35) * 0.19;
         }
         const [hx, hy] = sampleArc(arcU);
-        const domeZ = Math.sqrt(Math.max(0, 1 - shellF * shellF));
-        data[o] = side * hx * shellF * S + (r() - 0.5) * 0.0022;
-        data[o + 1] = hy * shellF * S + (r() - 0.5) * 0.0022;
+        const clampedShell = Math.min(1, shellF);
+        const domeZ = Math.sqrt(Math.max(0, 1 - clampedShell * clampedShell));
+        data[o] = side * hx * shellF * S + (r() - 0.5) * 0.0046;
+        data[o + 1] = hy * shellF * S + (r() - 0.5) * 0.0046;
         data[o + 2] = r();
         data[o + 3] = r();
         data[o + 4] = shellF;
@@ -420,8 +415,7 @@ export class MindEngine {
         data[o + 7] = side;
         data[o + 11] = 1;
       } else if (i < halo) {
-        const g = Math.sqrt(-2 * Math.log(Math.max(r(), 1e-6))) * Math.cos(TAU * r());
-        const rad = 0.3 + Math.abs(g) * 0.75, a = r() * TAU;
+        const rad = Math.sqrt(-2 * Math.log(Math.max(r(), 1e-6))) * 0.68, a = r() * TAU;
         data[o] = Math.cos(a) * rad; data[o + 1] = Math.sin(a) * rad; data[o + 2] = r(); data[o + 3] = r();
         data[o + 11] = 2;
       } else {
@@ -1028,20 +1022,21 @@ export class MindEngine {
     const rsbPulse = rsb > 0.001
       ? (1 - 0.85 * rsbFreeze) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(Math.max(0, rsbElapsed - RSB_TIMING.detonateAt) * 5.4), 2)) * (0.4 + 0.6 * postDet)
       : 0;
-    // 7.2s "Welcome to STARA" Introduction Scene: 0-2.1s pink beats -> 2.1-5.4s molten gold + full universe shine -> 5.4-7.2s seamless morph!
+    // 7.4s "Welcome to Stara" Introduction Scene: calm rose heartbeats -> soft 2.2s warm champagne-gold bloom -> velvet glide into first page!
     const introElapsed = t - this.introAt;
     const introActive = !this.reduced && introElapsed >= 0 && introElapsed < this.introDur;
     if (introActive) {
-      const morphOut = introElapsed > 5.3 ? 1 - ease((introElapsed - 5.3) / (this.introDur - 5.3)) : 1;
+      const fadeIn = ease(introElapsed / 0.9);
+      const morphOut = introElapsed > 5.2 ? 1 - ease((introElapsed - 5.2) / Math.max(0.5, this.introDur - 5.2)) : 1;
       this.introMorph = morphOut;
-      const goldIn = ease((introElapsed - 1.95) / 0.85);
-      this.introGold = goldIn * morphOut;
-      const shineIn = ease((introElapsed - 2.25) / 0.65);
-      this.introShine = shineIn * morphOut;
+      const goldIn = ease((introElapsed - 2.15) / 2.05);
+      this.introGold = goldIn * morphOut * fadeIn;
+      const shineIn = ease((introElapsed - 2.35) / 1.95);
+      this.introShine = shineIn * morphOut * fadeIn * 0.68;
     } else {
-      this.introMorph += (0 - this.introMorph) * (1 - Math.exp(-dt * 6));
-      this.introGold += (0 - this.introGold) * (1 - Math.exp(-dt * 6));
-      this.introShine += (0 - this.introShine) * (1 - Math.exp(-dt * 6));
+      this.introMorph += (0 - this.introMorph) * (1 - Math.exp(-dt * 4.5));
+      this.introGold += (0 - this.introGold) * (1 - Math.exp(-dt * 4.5));
+      this.introShine += (0 - this.introShine) * (1 - Math.exp(-dt * 4.5));
     }
     this.voiceRms *= Math.exp(-dt * 12);
     this.voiceTreble *= Math.exp(-dt * 14);

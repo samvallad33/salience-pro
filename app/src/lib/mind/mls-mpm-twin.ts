@@ -141,7 +141,7 @@ fn gridSolve(@builtin(global_invocation_id) gid: vec3<u32>) {
   let swirl = vec3<f32>(-toCenter.y, toCenter.x, 0.0) * (0.28 * u.rsbEnergy + 0.16 * step(0.5, u.phaseMode));
   let radial = normalize(toCenter + vec3<f32>(1e-4, 1e-4, 1e-4));
   let shatterVec = -radial * (u.shatterImpulse * 1.45);
-  let restore = toCenter * (1.85 + 0.8 * u.beat - 1.2 * u.shatterImpulse);
+  let restore = toCenter * (0.14 + 0.18 * u.beat - 0.9 * u.shatterImpulse);
 
   var nv = (vec3<f32>(vx, vy, vz) + (restore + swirl + shatterVec) * u.dt) * drag;
 
@@ -247,9 +247,10 @@ struct VO {
   let ndc = vec2<f32>(px.x / ru.screenRes.x * 2.0 - 1.0, 1.0 - px.y / ru.screenRes.y * 2.0);
   o.pos = vec4<f32>(ndc + quadPos * sz * 2.0 / ru.screenRes, 0.0, 1.0);
   o.q = quadPos;
-  let liquid = vec3<f32>(0.94, 0.50, 0.66);
-  let crystal = vec3<f32>(1.25, 0.88, 0.50);
-  o.col = mix(liquid, crystal, clamp(speed * 0.52 + ru.rsbEnergy * 0.65, 0.0, 1.0)) * (0.012 + 0.068 * speed) * ru.gain;
+  let liquid = vec3<f32>(0.96, 0.56, 0.70);
+  let crystal = vec3<f32>(1.15, 0.86, 0.54);
+  let motionGlow = smoothstep(0.14, 0.85, speed) * 0.044;
+  o.col = mix(liquid, crystal, clamp(speed * 0.52 + ru.rsbEnergy * 0.65, 0.0, 1.0)) * motionGlow * ru.gain;
   return o;
 }
 
@@ -321,7 +322,7 @@ void main(){
   float drag = mix(0.985, 0.94, step(0.5, uMpm.y) * step(uMpm.y, 1.5));
   vec3 swirl = vec3(-toCenter.y, toCenter.x, 0.0) * (0.28 * uMpm.w + 0.16 * step(0.5, uMpm.y));
   vec3 shatterVec = -normalize(toCenter + vec3(1e-4)) * (uMpm.z * 1.45);
-  vec3 restore = toCenter * (1.85 - 1.2 * uMpm.z);
+  vec3 restore = toCenter * (0.14 - 0.9 * uMpm.z);
   vec3 nv = clamp((vel + (restore + swirl + shatterVec) * uMpm.x) * drag, vec3(-2.5), vec3(2.5));
   fragColor = vec4(nv, cell.w);
 }
@@ -379,7 +380,8 @@ void main(){
   vec2 ndc = vec2(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0);
   gl_Position = vec4(ndc + aQuad * sz * 2.0 / uView.xy, 0.0, 1.0);
   vQ = aQuad;
-  vCol = mix(vec3(0.94, 0.50, 0.66), vec3(1.25, 0.88, 0.50), clamp(speed * 0.52 + uScale.w * 0.65, 0.0, 1.0)) * (0.012 + 0.068 * speed) * uScale.z;
+  float motionGlow = smoothstep(0.14, 0.85, speed) * 0.044;
+  vCol = mix(vec3(0.96, 0.56, 0.70), vec3(1.15, 0.86, 0.54), clamp(speed * 0.52 + uScale.w * 0.65, 0.0, 1.0)) * motionGlow * uScale.z;
 }
 `;
 
