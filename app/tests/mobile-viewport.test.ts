@@ -83,13 +83,13 @@ describe('phone keyboard layout',()=>{
   expect(classes.has('composing')).toBe(false);expect(props.get('--view-top')).toBe('0px');
   stop();
  });
- it('reserves ~35% top sky for the centerpiece heartbeat and ~65% height for visible chat on portrait phones',()=>{
+ it('reserves ~30% top sky for the centerpiece heartbeat and ~70% height for visible chat on portrait phones',()=>{
   for(const [width,height] of [[390,844],[430,932],[375,667]]){
    const view=visibleLayout(width,height,0,height,false);
    const heart=mobileHeart(width,height,false);
    const heartRadius=heart.unit*.26;
-   expect(view.sky/height).toBeCloseTo(0.35,2);
-   expect((height-view.sky)/height).toBeCloseTo(0.65,2);
+   expect(view.sky/height).toBeCloseTo(0.30,2);
+   expect((height-view.sky)/height).toBeCloseTo(0.70,2);
    expect(heart.y-heartRadius).toBeGreaterThan(56);
    expect(heart.y+heartRadius).toBeLessThan(view.sky);
   }

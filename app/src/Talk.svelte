@@ -537,9 +537,20 @@
  {:else}
 
 
+ {#snippet staraSigil(mode:'rest'|'gold'|'pulse')}
+  <button type="button" class="avatar" class:gold={mode==='gold'} class:pulse={mode==='pulse'} aria-label="Pulse Stara's heart"
+   onclick={(ev)=>{const r=ev.currentTarget.getBoundingClientRect();mind.engine?.thread([r.left+r.width/2,r.top+r.height/2],'heart',mode==='gold'?'gold':'violet',0.95,0.38);mind.engine?.tapHeart();}}>
+   <svg viewBox="0 0 28 28" aria-hidden="true">
+    <g class="orb-a"><ellipse cx="14" cy="14" rx="11.6" ry="4.5" transform="rotate(-34 14 14)"/></g>
+    <g class="orb-b"><ellipse cx="14" cy="14" rx="11.6" ry="4.5" transform="rotate(34 14 14)"/></g>
+    <path class="sigil-star" d="M14 3.8 L15.5 12.5 L24.2 14 L15.5 15.5 L14 24.2 L12.5 15.5 L3.8 14 L12.5 12.5 Z"/>
+    <path class="sigil-heart" d="M14 17.6 C14 17.6 10.3 15.1 10.3 12.7 C10.3 11.4 11.3 10.5 12.4 10.5 C13.2 10.5 13.7 11.0 14 11.6 C14.3 11.0 14.8 10.5 15.6 10.5 C16.7 10.5 17.7 11.4 17.7 12.7 C17.7 15.1 14 17.6 14 17.6 Z"/>
+   </svg>
+  </button>
+ {/snippet}
  <section class="thread" bind:this={thread} aria-live="polite">
   <p class="ainotice" role="note">{AI_NOTICE}</p>
-  <article class="assistant"><span class="avatar" aria-hidden="true"></span><p>{OPENER}</p></article>
+  <article class="assistant">{@render staraSigil('rest')}<p>{OPENER}</p></article>
   {#each lines as line, i (i)}
    {#if line.role==='notice'}
     <p class="ainotice" role="note" data-line={i}>{line.text}</p>
@@ -592,7 +603,7 @@
     </article>
    {:else}
     <article class="assistant reply" class:old={i<born}>
-     <span class="avatar" aria-hidden="true"></span>
+     {@render staraSigil(line.turn?.came_back.length?'gold':'rest')}
      <div class="said">
       <p class:found={!!found&&line.text.toLowerCase().includes(found)}>{#if line.reveal!=null && !still}{#each words(line.text) as w}<span class="w" style:--d={`${(line.reveal??0)+w.d}s`}>{w.w}</span>{/each}{:else}{plain(line.text)}{/if}</p>
 
@@ -690,7 +701,7 @@
      <div class="chips"><span class="chip lead">remembered</span><span class="chip">Maya</span><span class="chip personal">peanut allergy</span></div>
     </article>
     <article class="assistant reply">
-     <span class="avatar" aria-hidden="true"></span>
+     {@render staraSigil('gold')}
      <div class="said">
       <p>I remember that dinner with Maya, when she felt off afterwards. It could be worth checking what was in that meal.</p>
       <span class="cameback fresh" style:--d="0.5s"><span class="spark" aria-hidden="true">✦</span>1 memory came back</span>
@@ -710,7 +721,7 @@
   {#if busy&&reflexCard?.came_back.length}<aside class="reflex-card" aria-label="Memory arrived" aria-live="polite">
    {#each reflexCard.came_back as c}<strong>✦ {pretty(c.shared_entity).toUpperCase()||'A MEMORY'} CAME BACK</strong>{#if c.receipt_id}<button class="textlink" disabled={undone.includes(c.receipt_id)} onclick={()=>void undoCame(c.receipt_id!)}>{undone.includes(c.receipt_id)?'Undone ✓':'Undo'}</button> <code>{c.receipt_id}</code>{/if}{/each}
   </aside>{/if}
-  {#if busy}<article class="assistant" class:thinking={!replyDraft}><span class="avatar pulse" aria-hidden="true"></span><p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Downloading ${localProgress.modelLabel??'your model'} · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening ${localProgress.modelLabel??'your model'}…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}{#if __WEB__&&localProgress} <button class="textlink" onclick={()=>void cancelLocal()}>cancel</button>{/if}</p></article>{/if}
+  {#if busy}<article class="assistant" class:thinking={!replyDraft}>{@render staraSigil('pulse')}<p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Downloading ${localProgress.modelLabel??'your model'} · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening ${localProgress.modelLabel??'your model'}…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}{#if __WEB__&&localProgress} <button class="textlink" onclick={()=>void cancelLocal()}>cancel</button>{/if}</p></article>{/if}
  </section>
  {/if}
 
@@ -858,9 +869,27 @@
  article p{margin:0;white-space:pre-wrap}
  .assistant{align-self:flex-start;align-items:flex-start}
  .assistant p{padding:2px 0;font-size:16px;line-height:1.6;color:#efecfa}
- .avatar{flex:none;width:22px;height:22px;margin-top:4px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#b48cff 32%,#2a1650 75%);box-shadow:0 0 18px #9b6bff88}
+ .avatar{all:unset;cursor:pointer;flex:none;width:28px;height:28px;margin-top:1px;display:grid;place-items:center;position:relative;filter:drop-shadow(0 0 10px #b48cffaa);transition:transform .25s ease,filter .25s ease}
+ .avatar:hover,.avatar:focus-visible{transform:scale(1.18);filter:drop-shadow(0 0 16px #e6c6ff)}
+ .avatar svg{width:100%;height:100%;overflow:visible}
+ .avatar .orb-a,.avatar .orb-b{transform-origin:14px 14px;fill:none;stroke-width:1.15;stroke-linecap:round}
+ .avatar .orb-a{stroke:#d7b8ffcc;stroke-dasharray:18 6;animation:sigilSpinA 8s linear infinite}
+ .avatar .orb-b{stroke:#ff8ec6aa;stroke-dasharray:14 8;animation:sigilSpinB 11s linear infinite}
+ .avatar .sigil-star{fill:#efe2ff;opacity:.75;transform-origin:14px 14px;animation:sigilStar 3.2s ease-in-out infinite}
+ .avatar .sigil-heart{fill:#ff7eb8;filter:drop-shadow(0 0 4px #ff7eb8cc);transform-origin:14px 14px;animation:sigilBeat 1.2s ease-in-out infinite}
+ .avatar.gold{filter:drop-shadow(0 0 14px #ffc95acc)}
+ .avatar.gold .orb-a{stroke:#ffe29ee6}
+ .avatar.gold .orb-b{stroke:#ffb347cc}
+ .avatar.gold .sigil-star{fill:#fff5d6;opacity:.92}
+ .avatar.gold .sigil-heart{fill:#ffd56b;filter:drop-shadow(0 0 6px #ffc95a)}
  .pulse{animation:pulse 1.05s ease-in-out infinite}
- @keyframes pulse{8%{transform:scale(1.16);box-shadow:0 0 30px #b48cff}22%{transform:scale(1.04)}30%{transform:scale(1.12)}}
+ .avatar.pulse .orb-a{animation-duration:1.6s;stroke:#fff0ff}
+ .avatar.pulse .orb-b{animation-duration:2.1s;stroke:#ffd58a}
+ @keyframes sigilSpinA{to{transform:rotate(360deg)}}
+ @keyframes sigilSpinB{to{transform:rotate(-360deg)}}
+ @keyframes sigilStar{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1.06);opacity:.95}}
+ @keyframes sigilBeat{0%,100%{transform:scale(1)}14%{transform:scale(1.22)}28%{transform:scale(1.04)}42%{transform:scale(1.14)}}
+ @keyframes pulse{8%{transform:scale(1.16);filter:drop-shadow(0 0 22px #ffd58a)}22%{transform:scale(1.04)}30%{transform:scale(1.12)}}
  .thinking p{color:#9d98b8}
  .reflex-card{margin:12px 0 18px 36px;padding:10px 14px;border-left:2px solid #eab958;background:linear-gradient(110deg,#4a321a70,#17112350);border-radius:0 12px 12px 0;color:#ffdfa2;font:13px/1.5 ui-sans-serif,system-ui;box-shadow:0 0 28px #d6a45213}
  .reflex-card strong{font-size:11px;letter-spacing:.13em}.reflex-card code{font-size:10px;color:#d7ba83;overflow-wrap:anywhere}
@@ -993,8 +1022,8 @@
  .example .cameback{cursor:default}
  .user.old .text::after,.reply.old,.reply.old .pdot{animation:none}
  @media(max-width:767px){
-  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:var(--sky-h,35svh) 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent calc(var(--sky-h,35svh) - 18px),#05040b99 calc(var(--sky-h,35svh) + 34px),#05040bd9);box-shadow:none}
-  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent calc(var(--sky-h,35svh) - 18px),#05040b99 calc(var(--sky-h,35svh) + 34px),#05040bd9)}
+  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:var(--sky-h,30svh) 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent calc(var(--sky-h,30svh) - 18px),#05040b99 calc(var(--sky-h,30svh) + 32px),#05040bd9);box-shadow:none}
+  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent calc(var(--sky-h,30svh) - 18px),#05040b99 calc(var(--sky-h,30svh) + 32px),#05040bd9)}
   header{margin:0 0 2px;padding-bottom:8px}
   .thread{padding:8px 4px 16px;gap:14px}
   .thread,.chats{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -1013,5 +1042,5 @@
   :global(html.composing) .talk .leave-compose{all:unset;box-sizing:border-box;cursor:pointer;display:block;align-self:center;min-height:28px;font-size:12px;line-height:20px;color:#edddff;padding:4px 12px;background:#100b20e8;border-radius:12px}
   textarea,input{font-size:16px}
  }
- @media (prefers-reduced-motion:reduce){.pulse,.reply,.w,.pdot,.user .text::after,.composer.warm::before,.cameback.fresh,.stars{animation:none}}
+ @media (prefers-reduced-motion:reduce){.pulse,.avatar .orb-a,.avatar .orb-b,.avatar .sigil-star,.avatar .sigil-heart,.reply,.w,.pdot,.user .text::after,.composer.warm::before,.cameback.fresh,.stars{animation:none}}
 </style>

@@ -534,7 +534,7 @@ fn aces(x: vec3f) -> vec3f {
   let gt = U.v[8].x;
   if (U.v[6].w > 0.5) {
     // On phones the universe stays luminous above the docked conversation, and full-bright during RSB center-stage.
-    out = out * mix(1.0, 0.62 + 0.38 * rsbScene, smoothstep(0.32, 0.48, uv.y));
+    out = out * mix(1.0, 0.62 + 0.38 * rsbScene, smoothstep(0.27, 0.41, uv.y));
   } else if (px > 0.0 || gt > 0.0) {
     let frost = pow(aces(bloom * 0.92 + hdr * 0.2 + neb), vec3f(1.0 / 2.2));
     let g = min(mix(out, frost, 0.45) * (0.7 + 0.18 * heat) + vec3f(0.046, 0.038, 0.08), vec3f(0.26));
