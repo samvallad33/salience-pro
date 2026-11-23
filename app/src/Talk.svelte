@@ -993,8 +993,10 @@
  .example .cameback{cursor:default}
  .user.old .text::after,.reply.old,.reply.old .pdot{animation:none}
  @media(max-width:767px){
-  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:calc(var(--sky-h,38svh) + 12px) 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent var(--sky-h,38svh),#05040b99 calc(var(--sky-h,38svh) + 90px),#05040bce);box-shadow:none}
-  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent var(--sky-h,38svh),#05040b99 calc(var(--sky-h,38svh) + 90px),#05040bce)}
+  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:var(--sky-h,35svh) 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent calc(var(--sky-h,35svh) - 18px),#05040b99 calc(var(--sky-h,35svh) + 34px),#05040bd9);box-shadow:none}
+  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent calc(var(--sky-h,35svh) - 18px),#05040b99 calc(var(--sky-h,35svh) + 34px),#05040bd9)}
+  header{margin:0 0 2px;padding-bottom:8px}
+  .thread{padding:8px 4px 16px;gap:14px}
   .thread,.chats{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   .composer{flex-shrink:0}
   .choose{position:fixed;top:calc(var(--view-top,0px) + 64px);left:12px;right:12px;z-index:24;max-height:calc(var(--view-h,100dvh) - 88px);box-sizing:border-box;padding:18px;overflow:auto;background:#100b20f5;border:1px solid #b48cff33;border-radius:14px;box-shadow:0 20px 70px #000a}
