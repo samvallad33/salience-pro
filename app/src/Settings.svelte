@@ -12,7 +12,8 @@
  import * as chats from './lib/chats';
  import AiChooser from './AiChooser.svelte';
  import {isBiometricVaultSupported,isBiometricVaultEnrolled,enrollBiometricVault,removeBiometricVault} from './lib/web/vault-prf';
- import {isVoiceSpeechEnabled,setVoiceSpeechEnabled,isKittenPicoCached,downloadKittenPicoPack,unlockSpeechOnGesture} from './lib/web/speech-pico';
+ import {isVoiceSpeechEnabled,setVoiceSpeechEnabled} from './lib/web/speech-pico';
+ import {selectNeuralVoiceSpec,warmupNeuralVoice,isNeuralVoiceWarmed,primeStaraVoiceAudio,getCustomVoiceEndpoint,setCustomVoiceEndpoint} from './lib/web/neural-voice';
 
  let {onDone,recording=true}:{onDone?:()=>void;recording?:boolean}=$props();
  let status=$state<OwnerStatus|null>(null);
@@ -35,8 +36,13 @@
  let vaultEnrolled=$state(__WEB__&&isBiometricVaultEnrolled());
  let vaultSupported=$state(__WEB__&&isBiometricVaultSupported());
  let voiceSpeak=$state(__WEB__&&isVoiceSpeechEnabled());
- let picoCached=$state(false);
+ const voiceSpec=selectNeuralVoiceSpec();
+ let neuralWarmed=$state(__WEB__&&isNeuralVoiceWarmed());
  let picoProgress=$state<number|null>(null);
+ const initialVoiceEp=__WEB__?getCustomVoiceEndpoint():null;
+ let studioVoiceUrl=$state(initialVoiceEp?.url??'');
+ let studioVoiceModel=$state(initialVoiceEp?.model??'orpheus-3b');
+ let showStudioVoice=$state(!!initialVoiceEp);
  async function toggleBiometricVault(){
   error='';
   try{
@@ -46,13 +52,17 @@
  }
  async function toggleOfflineVoice(){
   voiceSpeak=!voiceSpeak;
-  if(voiceSpeak)unlockSpeechOnGesture();
+  if(voiceSpeak)primeStaraVoiceAudio();
   setVoiceSpeechEnabled(voiceSpeak);flash('voice');
-  if(voiceSpeak&&!picoCached){
-   picoProgress=0;
-   await downloadKittenPicoPack((l,t)=>{picoProgress=Math.round((l/Math.max(1,t))*100);}).catch(()=>false);
-   picoCached=await isKittenPicoCached();picoProgress=null;
+  if(voiceSpeak&&!neuralWarmed){
+   picoProgress=1;
+   const ok=await warmupNeuralVoice((pct)=>{picoProgress=pct;}).catch(()=>false);
+   neuralWarmed=ok||isNeuralVoiceWarmed();picoProgress=null;
   }
+ }
+ function saveStudioVoice(){
+  setCustomVoiceEndpoint(studioVoiceUrl,studioVoiceModel);
+  flash('studioVoice');
  }
  async function resetStore(restore=false){
   resetting=true;error='';
@@ -224,7 +234,15 @@
     <p class="acts"><button class="textlink" onclick={()=>void toggleBiometricVault()}>{vaultEnrolled?'Remove FaceID / TouchID Hardware Vault':'Lock Star Universe with FaceID / TouchID (WebAuthn PRF)'}</button>{#if saved==='vault'}<span class="ok">Saved ✓</span>{/if}</p>
     <p class="hint">Derives an AES-256-GCM key directly inside your device Secure Enclave or TPM (0 bytes added). Without your face or thumb, stored OPFS/IndexedDB memories are unreadable.</p>
    {/if}
-   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?'Offline Voice Output: On (Kitten-TTS-2 Pico · 4.0 MB)':'Enable Offline Spoken Voice (Kitten-TTS-2 Pico · 4.0 MB)'}</button>{#if picoProgress!==null}<span class="ok">{picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
+   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`On-Device Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable On-Device Neural Voice (${voiceSpec.modelLabel})`}</button> · <button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Caching {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
+   <p class="hint">100% local neural synthesis in a background worker (Kokoro-82M WebGPU/WASM on desktop · KittenTTS Nano 25 MB on mobile), modulated by RSB emotion cadence and piped live into the Cosmic Heart.</p>
+   {#if showStudioVoice}
+    <form class="fields" onsubmit={(e)=>{e.preventDefault();saveStudioVoice();}}>
+     <label><span>Optional stateless `/v1/audio/speech` endpoint (Orpheus 3B / Chatterbox / vLLM)</span><input bind:value={studioVoiceUrl} placeholder="https://your-stateless-voice.example/v1/audio/speech"/></label>
+     <label><span>Studio voice model</span><input bind:value={studioVoiceModel} placeholder="orpheus-3b"/></label>
+     <p class="acts"><button class="textlink" type="submit">Save voice endpoint</button>{#if studioVoiceUrl}<button class="textlink warn" type="button" onclick={()=>{studioVoiceUrl='';saveStudioVoice();}}>Use on-device neural voice</button>{/if}{#if saved==='studioVoice'}<span class="ok">Saved ✓</span>{/if}</p>
+    </form>
+   {/if}
    <p class="acts"><button class="textlink" disabled={exporting} onclick={()=>void exportCopy()}>{exporting?'Preparing your copy…':'Download my chats and memories'}</button>{#if saved==='export'}<span class="ok" role="status">Download prepared ✓</span>{/if}</p>
    <p class="hint">A JSON copy of saved chats, active memories, receipts and customization from this browser; no license key is included. Source archives are separate files: download their originals and review selections from Import your history. A Stara copy can restore its memories through that import; chat restoration is not available yet.</p>
    <p class="acts"><button class="textlink warn" disabled={resetting||mind.busy} onclick={()=>void resetStore()}>Reset chats and memories</button><button class="textlink" disabled={resetting||mind.busy||!hasRecovery} onclick={()=>void resetStore(true)}>Restore previous store</button></p>

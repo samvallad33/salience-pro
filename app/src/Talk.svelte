@@ -12,7 +12,8 @@
  import {score} from './lib/rsb';
  import {mind,asField,on,emit,cache,supersede,memories,takeCompose,takeEvents,askAbout,ago,panelLeft,type ChatEvent} from './lib/mind/bus';
  import {fly,burst} from './lib/mind/flight';
- import {primeRsbAudio} from './lib/mind/rsb-director';
+ import {primeRsbAudio,selectRsbScene} from './lib/mind/rsb-director';
+ import {speakWithStaraVoice,stopStaraVoice,primeStaraVoiceAudio} from './lib/web/neural-voice';
  import {captureSupported} from './lib/mind/capture';
  import {loadLivingDemoLife,resetLivingDemoLife} from './lib/web/demo-life';
  import {evaluateTimeCapsules} from './lib/web/time-capsules';
@@ -114,7 +115,7 @@
  // The composer's warmth: every key adds heat, focus keeps an ember, and it cools when you stop.
  let heat=$state(0);
  let focused=$state(false);
- $effect(()=>{if(!active){input?.blur();focused=false;detailsOpen=false;mind.engine?.setTyping(false);}});
+ $effect(()=>{if(!active){input?.blur();focused=false;detailsOpen=false;mind.engine?.setTyping(false);stopStaraVoice();speakingLine=null;voiceWarmPct=null;}});
  let detailsOpen=$state(false);
  let localProgress=$state<{phase:string;loaded:number;total:number;detail?:string;modelLabel?:string}|null>(null);
  let replyDraft=$state('');
@@ -128,6 +129,7 @@
  let openLens=$state<{line:number;key:string}|null>(null);
  let heldLines=$state<number[]>([]);
  let speakingLine=$state<number|null>(null);
+ let voiceWarmPct=$state<number|null>(null);
  let demoLoading=$state(false);
  let demoActive=$state(false);
  let demoPrompts=$state<string[]>([]);
@@ -213,16 +215,34 @@
    void fly({from:{x:r.left+r.width/2,y:r.top+r.height/2,r:5},to:()=>{const h=e0.heart();return {x:h.x,y:h.y,r:5};},tone:'gold',duration:760,impact:'small',onDock:()=>e0.tapHeart()});
   }else e0?.tapHeart();
  }
- function speakLine(lineIdx:number,text:string){
-  if(typeof window==='undefined'||!('speechSynthesis' in window))return;
-  if(speakingLine===lineIdx){window.speechSynthesis.cancel();speakingLine=null;return;}
-  window.speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(plain(text));
-  u.rate=1.0;u.pitch=1.04;
-  u.onend=()=>{if(speakingLine===lineIdx)speakingLine=null;};
-  u.onerror=()=>{if(speakingLine===lineIdx)speakingLine=null;};
+ function speakLine(lineIdx:number,line:Line){
+  if(typeof window==='undefined')return;
+  if(speakingLine===lineIdx){stopStaraVoice();speakingLine=null;voiceWarmPct=null;return;}
+  primeStaraVoiceAudio();
+  const cb0=line.turn?.came_back[0];
+  const mem=cb0?memories.get(cb0.memory_id):undefined;
+  const rsbMode=cb0?selectRsbScene({
+   tags:mem?.tags,
+   nodeType:mem?.nodeType,
+   createdAt:mem?.createdAt,
+   hasConstraint:cb0.h2sk?.hasConstraint,
+   hasConflict:cb0.h2sk?.hasConflict,
+   hops:cb0.h2sk?.hops,
+   retrievabilityJump:cb0.h2sk?.retrievabilityJump,
+   surprisal:cb0.h2sk?.surprisal,
+   before:cb0.old_score,
+   after:cb0.new_score,
+   vocalRegister:cb0.h2sk?.vocalRegister,
+   engagementMove:cb0.h2sk?.engagementMove
+  }):'embrace';
   speakingLine=lineIdx;
-  window.speechSynthesis.speak(u);
+  voiceWarmPct=null;
+  void speakWithStaraVoice(plain(line.text),{
+   rsbMode,
+   onProgress:(pct)=>{if(speakingLine===lineIdx)voiceWarmPct=pct;},
+   onStart:()=>{if(speakingLine===lineIdx)voiceWarmPct=null;},
+   onEnd:()=>{if(speakingLine===lineIdx){speakingLine=null;voiceWarmPct=null;}}
+  });
  }
  function pullThread(line:Line){
   const cbEntity=line.turn?.came_back[0]?.shared_entity;
@@ -732,7 +752,7 @@
         <p class="saved-meta">
          <span>{t.saved.id}</span>
          <button type="button" class="textlink gold" onclick={(ev)=>holdInHeart(i,ev.currentTarget,t.saved?.id)}>{heldLines.includes(i)?'✦ held in heart':'✦ hold in heart'}</button>
-         <button type="button" class="textlink" onclick={()=>{if(t.saved){const full=memories.get(t.saved.id)??{id:t.saved.id,content:t.saved.memory,nodeType:'note',tags:t.saved.tags,createdAt:new Date().toISOString()};emit('proofOfCare',full);}}}>✦ proof-of-care</button>
+         <button type="button" class="textlink" onclick={()=>{if(t.saved){const full=memories.get(t.saved.id)??{id:t.saved.id,content:t.saved.memory,nodeType:'note',tags:t.saved.tags,createdAt:new Date().toISOString(),retentionStrength:1};emit('proofOfCare',full);}}}>✦ proof-of-care</button>
          <button type="button" class="textlink" onclick={()=>emit('goto',{tab:'came',memoryId:t.saved?.id})}>show in universe →</button>
         </p>
        </div>
@@ -865,8 +885,8 @@
       {/if}
       <div class="reply-acts">
        <button type="button" class="act-word" class:gold={heldLines.includes(i)} onclick={(ev)=>holdInHeart(i,ev.currentTarget,line.turn?.used[0])}>{heldLines.includes(i)?'✦ held in heart':'✦ hold close'}</button>
-       <button type="button" class="act-word" class:speaking={speakingLine===i} onclick={()=>speakLine(i,line.text)}>
-        {#if speakingLine===i}<span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>speaking{:else}◈ listen{/if}
+       <button type="button" class="act-word" class:speaking={speakingLine===i} onclick={()=>speakLine(i,line)}>
+        {#if speakingLine===i}<span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{voiceWarmPct!==null?`voice ${voiceWarmPct}%`:'speaking'}{:else}◈ listen{/if}
        </button>
        <button type="button" class="act-word" onclick={()=>pullThread(line)}>↳ pull thread</button>
        {#if line.turn?.came_back.length&&captureSupported()}
@@ -1257,24 +1277,19 @@
  .example .cameback{cursor:default}
  .user.old .text::after,.reply.old,.reply.old .pdot{animation:none}
  @media(max-width:767px){
-  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:var(--sky-h,30svh) 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent calc(var(--sky-h,30svh) - 18px),#05040b99 calc(var(--sky-h,30svh) + 32px),#05040bd9);box-shadow:none}
-  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent calc(var(--sky-h,30svh) - 18px),#05040b99 calc(var(--sky-h,30svh) + 32px),#05040bd9)}
+  .talk{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100vh);height:var(--view-h,100dvh);width:100%;min-height:0;overflow:hidden;overflow-anchor:none;padding:30vh 18px max(10px,env(safe-area-inset-bottom));padding:30lvh 18px max(10px,env(safe-area-inset-bottom));border-left:none;background:linear-gradient(180deg,transparent calc(30vh - 18px),#05040b99 calc(30vh + 32px),#05040bd9);background:linear-gradient(180deg,transparent calc(30lvh - 18px),#05040b99 calc(30lvh + 32px),#05040bd9);box-shadow:none}
+  :global(html.gpu) .talk{background:linear-gradient(180deg,transparent calc(30vh - 18px),#05040b99 calc(30vh + 32px),#05040bd9);background:linear-gradient(180deg,transparent calc(30lvh - 18px),#05040b99 calc(30lvh + 32px),#05040bd9)}
   header{margin:0 0 2px;padding-bottom:8px}
   .thread{padding:8px 4px 16px;gap:14px}
   .thread,.chats{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   .composer{flex-shrink:0}
   .choose{position:fixed;top:calc(var(--view-top,0px) + 64px);left:12px;right:12px;z-index:24;max-height:calc(var(--view-h,100dvh) - 88px);box-sizing:border-box;padding:18px;overflow:auto;background:#100b20f5;border:1px solid #b48cff33;border-radius:14px;box-shadow:0 20px 70px #000a}
-  :global(html.composing) .talk > :not(.composer):not(.leave-compose):not(.whisper){display:none}
-  :global(html.composing) .talk .whisper{max-height:86px;margin:0 0 3px}
-  :global(html.keyboard-open) .talk{padding:calc(var(--sky-h,38svh) + 4px) 16px 8px}
+  :global(html.keyboard-open) .talk{padding:min(30vh,calc(var(--view-h,100vh) - 160px)) 16px 8px;padding:min(30lvh,calc(var(--view-h,100dvh) - 160px)) 16px 8px}
   :global(html.keyboard-open) header{margin:0;padding-bottom:4px}
   :global(html.keyboard-open) header .who,:global(html.keyboard-open) header .line:not(.chatline){display:none}
   :global(html.keyboard-open) .thread{padding:6px 2px 10px;gap:12px}
   :global(html.keyboard-open) textarea{min-height:48px;max-height:64px}
   :global(html.keyboard-open) .helpline{display:none}
-  :global(html.composing) .talk{background:transparent!important;box-shadow:none;justify-content:flex-end;gap:4px;padding:8px 14px 6px}
-  :global(html.composing) .talk .composer{flex:0 0 auto;padding:8px 10px;margin:0}
-  :global(html.composing) .talk .leave-compose{all:unset;box-sizing:border-box;cursor:pointer;display:block;align-self:center;min-height:28px;font-size:12px;line-height:20px;color:#edddff;padding:4px 12px;background:#100b20e8;border-radius:12px}
   textarea,input{font-size:16px}
  }
  @media (prefers-reduced-motion:reduce){.pulse,.avatar .orb-a,.avatar .orb-b,.avatar .sigil-star,.avatar .sigil-heart,.reply,.w,.pdot,.user .text::after,.composer.warm::before,.cameback.fresh,.stars{animation:none}}

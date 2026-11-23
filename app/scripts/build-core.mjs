@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,4 +34,26 @@ const wasmFile = resolve(outDir, 'salience_web_core_bg.wasm');
 if (existsSync(wasmFile)) {
   const bytes = statSync(wasmFile).size;
   console.log(`[build-core] salience_web_core_bg.wasm built: ${bytes} bytes (${(bytes / (1024 * 1024)).toFixed(2)} MB)`);
+}
+
+const ortSrcDir = resolve(appDir, 'node_modules/onnxruntime-web/dist');
+const ortDstDir = resolve(appDir, 'public/onnx');
+if (existsSync(ortSrcDir)) {
+  mkdirSync(ortDstDir, { recursive: true });
+  for (const name of [
+    'ort-wasm-simd-threaded.mjs',
+    'ort-wasm-simd-threaded.wasm',
+    'ort-wasm-simd-threaded.jsep.mjs',
+    'ort-wasm-simd-threaded.jsep.wasm',
+  ]) {
+    const src = resolve(ortSrcDir, name);
+    const dst = resolve(ortDstDir, name);
+    if (existsSync(src)) {
+      const sameSize = existsSync(dst) && statSync(dst).size === statSync(src).size;
+      if (!sameSize) {
+        copyFileSync(src, dst);
+        console.log(`[build-core] staged ${name} (${(statSync(dst).size / (1024 * 1024)).toFixed(2)} MB) -> public/onnx/`);
+      }
+    }
+  }
 }

@@ -126,14 +126,21 @@ export function fly(opts: {
 
 
 /**
- * Choreographed 5-archetype DOM comet & orb storm synchronized to the 5.0-second
+ * Choreographed 5-archetype shining Speaking-Star constellation synchronized to the 5.0-second
  * RSB master clock (0.0–1.05s Gather -> 1.05–1.35s Dead-Air Freeze -> 1.35s Detonation!).
- * Guarantees breathtaking flying orbs across the entire viewport even on a brand-new account.
+ * Zero random round spheres: every light is a gleaming diffraction star that speaks a real whisper
+ * from the user's connected memories as it communes with the Heart.
  */
-export function rsbSwarm(center: () => Spot, mode: RsbSceneMode = 'eureka', durationMs = 3700): () => void {
+export function rsbSwarm(
+  center: () => Spot,
+  mode: RsbSceneMode = 'eureka',
+  durationMs = 3700,
+  whispers: string[] = []
+): () => void {
   if (still() || typeof window === 'undefined' || typeof document === 'undefined') return () => {};
   let cancelled = false;
   const timers: ReturnType<typeof setTimeout>[] = [];
+  const liveEls: HTMLElement[] = [];
   const schedule = (fn: () => void, ms: number) => {
     const id = setTimeout(() => { if (!cancelled) fn(); }, ms);
     timers.push(id);
@@ -144,20 +151,57 @@ export function rsbSwarm(center: () => Spot, mode: RsbSceneMode = 'eureka', dura
   const secTone: Tone = RSB_SCENE_META[mode].secondaryTone;
   const detMs = Math.round(RSB_TIMING.detonateAt * 1000); // 1350 ms
 
-  // Phase 1 (140 ms – 820 ms): Graceful inward orbs spiraling into the centered Heart.
+  // Spawn a gleaming 8-point celestial star at (x, y) that speaks its whisper directly on the sky.
+  const spawnSpeakingStar = (x: number, y: number, tone: Tone, text: string, holdMs = 2150) => {
+    if (cancelled) return;
+    const wrap = document.createElement('div');
+    wrap.className = `speaking-star ${tone}`;
+    wrap.setAttribute('aria-hidden', 'true');
+    wrap.style.left = `${Math.round(x)}px`;
+    wrap.style.top = `${Math.round(y)}px`;
+    const core = document.createElement('i');
+    core.className = 'star-flare';
+    wrap.append(core);
+    if (text) {
+      const span = document.createElement('span');
+      span.className = 'star-voice';
+      span.textContent = text;
+      wrap.append(span);
+    }
+    document.body.append(wrap);
+    liveEls.push(wrap);
+    wrap.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(0.45)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: 0.2 },
+        { opacity: 0.96, transform: 'translate(-50%, -52%) scale(1.04)', offset: 0.78 },
+        { opacity: 0, transform: 'translate(-50%, -56%) scale(0.75)' },
+      ],
+      { duration: holdMs, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' }
+    );
+    schedule(() => wrap.remove(), holdMs + 80);
+  };
+
+  const pickWhisper = (idx: number): string => {
+    if (!whispers.length) return '';
+    return whispers[idx % whispers.length] ?? '';
+  };
+
+  // Phase 1 (140 ms – 820 ms): Gleaming diffraction stars converging inward toward the Heart.
   const gatherCount = mode === 'constellation' ? 5 : 4;
   for (let i = 0; i < gatherCount; i++) {
     schedule(() => {
       const w = vw(), h = vh();
       const c = center();
       const ang = (i / gatherCount) * Math.PI * 2 + (mode === 'constellation' ? i * 2.39996 : 0.4);
-      const sx = Math.max(24, Math.min(w - 24, c.x + Math.cos(ang) * w * 0.42));
-      const sy = Math.max(24, Math.min(h - 24, c.y + Math.sin(ang) * h * 0.38));
+      const sx = Math.max(48, Math.min(w - 48, c.x + Math.cos(ang) * w * 0.38));
+      const sy = Math.max(64, Math.min(h - 48, c.y + Math.sin(ang) * h * 0.34));
       void fly({
-        from: { x: sx, y: sy, r: 4.5 },
+        from: { x: sx, y: sy, r: 5 },
         to: () => { const cur = center(); return { x: cur.x, y: cur.y, r: 3.5 }; },
         tone: i % 2 === 0 ? 'gold' : secTone,
         duration: 740,
+        label: i < 2 ? pickWhisper(i) : undefined,
         via: (f, t) => [
           { x: f.x + (t.x - f.x) * 0.4 - Math.sin(ang) * 80, y: f.y + (t.y - f.y) * 0.4 + Math.cos(ang) * 80 },
           { x: t.x + Math.sin(ang) * 40, y: t.y - Math.cos(ang) * 40 },
@@ -166,115 +210,37 @@ export function rsbSwarm(center: () => Spot, mode: RsbSceneMode = 'eureka', dura
     }, 140 + i * 95);
   }
 
-  // Phase 2 (1350 ms IGNITION): 5 poised, refined orb flight choreographies (never blinding or cluttered).
-  if (mode === 'embrace') {
-    for (let i = 0; i < 6; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const side = i % 2 === 0 ? 1 : -1;
-        const tx = Math.max(36, Math.min(w - 36, c.x + side * w * (0.20 + 0.18 * ((i >> 1) / 3))));
-        const ty = Math.max(64, Math.min(h - 48, h * (0.22 + 0.48 * ((i * 0.618) % 1))));
-        void fly({
-          from: { x: c.x, y: c.y, r: 5 },
-          to: () => ({ x: tx, y: ty, r: 5 }),
-          tone: i % 3 === 0 ? 'violet' : 'gold',
-          duration: 1450 + (i % 3) * 140,
-          via: (f, t) => [
-            { x: f.x - side * 120, y: f.y + 90 },
-            { x: t.x + side * 90, y: t.y - 90 },
-          ],
-        });
-      }, detMs + i * 140);
-    }
-  } else if (mode === 'alert') {
-    for (let i = 0; i < 6; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const ang = (i / 6) * Math.PI * 2 + 0.25;
-        const tx = Math.max(28, Math.min(w - 28, c.x + Math.cos(ang) * w * 0.38));
-        const ty = Math.max(48, Math.min(h - 28, c.y + Math.sin(ang) * h * 0.36));
-        void fly({
-          from: { x: c.x, y: c.y, r: 5.5 },
-          to: () => ({ x: tx, y: ty, r: 4 }),
-          tone: 'gold',
-          duration: 840,
-          impact: i % 2 === 0 ? 'small' : undefined,
-          via: (f, t) => [
-            { x: f.x + (t.x - f.x) * 0.35, y: f.y + (t.y - f.y) * 0.35 },
-            { x: f.x + (t.x - f.x) * 0.70, y: f.y + (t.y - f.y) * 0.70 },
-          ],
-        });
-      }, detMs + i * 70);
-    }
-  } else if (mode === 'eureka') {
-    for (let i = 0; i < 8; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const ang = (i / 8) * Math.PI * 2 + 0.2;
-        const tx = Math.max(24, Math.min(w - 24, c.x + Math.cos(ang) * w * 0.40));
-        const ty = Math.max(48, Math.min(h - 24, c.y + Math.sin(ang) * h * 0.38));
-        const swirl = (i % 2 === 0 ? 1 : -1) * 105;
-        const tone: Tone = i % 3 === 2 ? 'teal' : i % 3 === 1 ? 'violet' : 'gold';
-        void fly({
-          from: { x: c.x, y: c.y, r: 5.5 },
-          to: () => ({ x: tx, y: ty, r: 6 }),
-          tone,
-          duration: 1120 + (i % 3) * 120,
-          impact: i % 3 === 0 ? 'small' : undefined,
-          via: (f, t) => [
-            { x: f.x + (t.x - f.x) * 0.35 - Math.sin(ang) * swirl, y: f.y + (t.y - f.y) * 0.35 + Math.cos(ang) * swirl },
-            { x: f.x + (t.x - f.x) * 0.72 + Math.sin(ang) * swirl * 0.45, y: f.y + (t.y - f.y) * 0.72 - Math.cos(ang) * swirl * 0.45 },
-          ],
-        });
-      }, detMs + i * 95);
-    }
-  } else if (mode === 'timebridge') {
-    for (let i = 0; i < 6; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const leftToRight = i % 2 === 0;
-        const laneY = Math.max(96, Math.min(h - 64, h * (0.22 + 0.56 * ((i * 0.618) % 1))));
-        const sx = leftToRight ? 24 : w - 24;
-        const ex = leftToRight ? w - 24 : 24;
-        void fly({
-          from: { x: sx, y: laneY, r: 5 },
-          to: () => ({ x: ex, y: h - laneY * 0.65, r: 5 }),
-          tone: 'gold',
-          duration: 1500 + (i % 3) * 150,
-          via: () => [
-            { x: c.x - (leftToRight ? 110 : -110), y: c.y - 60 },
-            { x: c.x + (leftToRight ? 110 : -110), y: c.y + 60 },
-          ],
-        });
-      }, detMs + i * 165);
-    }
-  } else {
-    for (let i = 0; i < 6; i++) {
-      schedule(() => {
-        const w = vw(), h = vh(), c = center();
-        const ang = i * 2.399963 + 0.5;
-        const rX = w * (0.28 + 0.14 * ((i * 0.618) % 1));
-        const rY = h * (0.24 + 0.14 * (((i + 2) * 0.618) % 1));
-        const sx = Math.max(28, Math.min(w - 28, c.x + Math.cos(ang) * rX));
-        const sy = Math.max(64, Math.min(h - 32, c.y + Math.sin(ang) * rY));
-        void fly({
-          from: { x: sx, y: sy, r: 5.5 },
-          to: () => { const cur = center(); return { x: cur.x, y: cur.y, r: 4 }; },
-          tone: i % 2 === 0 ? 'gold' : 'teal',
-          duration: 980,
-          impact: i === 5 ? 'small' : undefined,
-          via: (f, t) => [
-            { x: f.x + (t.x - f.x) * 0.45 + Math.sin(ang) * 95, y: f.y + (t.y - f.y) * 0.45 - Math.cos(ang) * 95 },
-            { x: t.x - Math.sin(ang) * 50, y: t.y + Math.cos(ang) * 50 },
-          ],
-        });
-      }, detMs + i * 145);
-    }
+  // Phase 2 (1350 ms IGNITION): Shining stars radiate into a balanced constellation and SPEAK!
+  const starCount = Math.min(5, Math.max(3, whispers.length || 4));
+  for (let i = 0; i < starCount; i++) {
+    schedule(() => {
+      const w = vw(), h = vh(), c = center();
+      // Place speaking stars in clean golden-angle constellation arcs safely clear of top sky quote & edges!
+      const side = i % 2 === 0 ? -1 : 1;
+      const tier = Math.floor(i / 2);
+      const tx = Math.max(110, Math.min(w - 110, c.x + side * w * (0.24 + tier * 0.08)));
+      const ty = Math.max(150, Math.min(h - 90, c.y + (tier === 0 ? -h * 0.16 : tier === 1 ? h * 0.18 : 0)));
+      const tone: Tone = mode === 'alert' ? 'gold' : i % 3 === 2 ? 'teal' : i % 2 === 1 ? secTone : 'gold';
+      const words = pickWhisper(i);
+      void fly({
+        from: { x: c.x, y: c.y, r: 5.5 },
+        to: () => ({ x: tx, y: ty, r: 6 }),
+        tone,
+        duration: 860 + i * 70,
+        impact: 'small',
+        onDock: () => spawnSpeakingStar(tx, ty, tone, words, 2250),
+        via: (f, t) => [
+          { x: f.x + (t.x - f.x) * 0.38 - side * 48, y: f.y + (t.y - f.y) * 0.32 - 36 },
+          { x: f.x + (t.x - f.x) * 0.76 + side * 24, y: f.y + (t.y - f.y) * 0.76 },
+        ],
+      });
+    }, detMs + i * 115);
   }
   void durationMs;
 
   return () => {
     cancelled = true;
     for (const id of timers) clearTimeout(id);
+    for (const el of liveEls) el.remove();
   };
 }

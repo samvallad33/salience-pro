@@ -310,27 +310,37 @@
 {/snippet}
 
 {#snippet hud()}
-<div class="hud">
-  <p class="eyebrow">✦ YOUR UNIVERSE</p>
-  <h1>Hi{(persona.user??status?.name)?` ${persona.user??status?.name}`:''}</h1>
-  {#if status?.health}
-   <p class="tally">
-    <button onclick={()=>{view='explore';source=null;query='';}}><b use:countUp={status.health.totalMemories}>0</b> memories</button>
-    <button onclick={()=>view='activity'}><b use:countUp={cameToday}>0</b> came back today</button>
-   </p>
-  {/if}
-  <div class="ways" role="tablist" aria-label="Your universe">
-   {#each [['overview','Universe'],['explore','Explore'],['activity','Activity']] as [id,label] (id)}
-    <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>view=id as View}>{label}</button>
-   {/each}
+ {#if view==='overview'}
+  <div class="atlas-bar" role="navigation" aria-label="Celestial Atlas views">
+   <span class="atlas-eyebrow">✦ CELESTIAL ATLAS</span>
+   {#if status?.health}<span class="atlas-count"><b use:countUp={status.health.totalMemories}>0</b> stars</span>{/if}
+   <span class="atlas-sep" aria-hidden="true">·</span>
+   <div class="ways" role="tablist" aria-label="Your universe">
+    {#each [['overview','Constellations'],['explore','Explore'],['activity','Activity']] as [id,label] (id)}
+     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>view=id as View}>{label}</button>
+    {/each}
+   </div>
   </div>
-  <label class="sr" for="memory-search">Search your memories</label>
-  <input id="memory-search" class="seek" type="search" placeholder="Search people, places, words or an AI" bind:value={query} oninput={search}/>
-  {#if note}<p class="hint" class:bad={note.bad} role="status">{note.text}<button class="x" aria-label="Dismiss" onclick={()=>note=null}>×</button></p>{/if}
-  {#if view==='overview'&&!live.length}
-   <p class="quietline">Nothing has come back yet. It happens on its own when you tell Vestige something new about someone it already knows. <button class="tx" onclick={()=>emit('goto',{tab:'talk'})}>Start in Talk →</button></p>
-  {/if}
- </div>
+ {:else}
+  <div class="hud">
+   <p class="eyebrow">✦ CELESTIAL ATLAS</p>
+   <h1>Hi{(persona.user??status?.name)?` ${persona.user??status?.name}`:''}</h1>
+   {#if status?.health}
+    <p class="tally">
+     <button onclick={()=>{view='explore';source=null;query='';}}><b use:countUp={status.health.totalMemories}>0</b> memories</button>
+     <button onclick={()=>view='activity'}><b use:countUp={cameToday}>0</b> came back today</button>
+    </p>
+   {/if}
+   <div class="ways" role="tablist" aria-label="Your universe">
+    {#each [['overview','Constellations'],['explore','Explore'],['activity','Activity']] as [id,label] (id)}
+     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>view=id as View}>{label}</button>
+    {/each}
+   </div>
+   <label class="sr" for="memory-search">Search your memories</label>
+   <input id="memory-search" class="seek" type="search" placeholder="Search people, places, words or an AI" bind:value={query} oninput={search}/>
+   {#if note}<p class="hint" class:bad={note.bad} role="status">{note.text}<button class="x" aria-label="Dismiss" onclick={()=>note=null}>×</button></p>{/if}
+  </div>
+ {/if}
 {/snippet}
 
 {#snippet sceneControls(m:OwnerMemory,c:Change|null)}
@@ -571,8 +581,16 @@
  .page{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:calc(min(300px,36vh) + 6px) 6vw 14vh}
  .page.inside{max-width:none;margin:0;padding:0;min-height:100vh}
 
- /* The greeting, floating top left, on a soft shade with no edge. */
- .hud{position:fixed;left:36px;top:26px;z-index:5;display:grid;gap:10px;max-width:min(460px,40vw)}
+ /* Compact non-blocking Celestial Atlas top-left bar (never overlaps constellations). */
+ .atlas-bar{position:fixed;left:24px;top:18px;z-index:8;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:6px 14px;border-radius:999px;background:rgba(7,10,24,.68);border:1px solid rgba(155,195,255,.22);backdrop-filter:blur(14px)}
+ .atlas-eyebrow{font:600 10.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;color:#8fd4ff}
+ .atlas-count{font:500 12px ui-sans-serif,system-ui;color:#dce8ff}
+ .atlas-count b{color:#fff;font-weight:650}
+ .atlas-sep{color:rgba(255,255,255,.28)}
+ .atlas-bar .ways{margin:0;gap:4px 14px}
+ @media (max-width:900px){.atlas-bar{top:58px;left:12px;padding:5px 12px}}
+ /* The greeting, floating top left on Explore/Activity/Connections. */
+ .hud{position:fixed;left:36px;top:64px;z-index:5;display:grid;gap:10px;max-width:min(460px,40vw)}
  .hud::before,.drift::before{content:'';position:absolute;inset:-40px -80px -40px -60px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,#05040bc4,#05040b00)}
  .hud h1{margin:0;font:650 34px/1.05 ui-sans-serif,system-ui;letter-spacing:-.03em;color:#fff;text-shadow:0 0 30px #8a5cff66}
  .tally{margin:0;display:flex;flex-wrap:wrap;gap:4px 18px}
@@ -586,7 +604,6 @@
  .seek{box-sizing:border-box;width:min(360px,100%);padding:7px 0;border:0;border-bottom:1px solid #3b2f63;background:transparent;color:#f4f0ff;font:14px ui-sans-serif,system-ui}
  .seek::placeholder{color:#77729a}
  .seek:focus{outline:none;border-color:#b48cff}
- .quietline{margin:0;font-size:13.5px;color:#a9a3c8;line-height:1.5}
 
  /* Actions are words. */
  .tx,.go,.link,.more{all:unset;cursor:pointer;font:600 13px ui-sans-serif,system-ui;color:#cdb8ff;padding:3px 0;text-decoration:underline;text-decoration-color:#cdb8ff44;text-underline-offset:3px;transition:color .2s,text-shadow .2s,text-decoration-color .2s}

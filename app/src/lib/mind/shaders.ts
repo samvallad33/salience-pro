@@ -75,6 +75,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
   let rsbFreeze = U.v[21].z;
   let rsbImp = U.v[21].w;
   let rsbAcc: vec3f = U.v[22].xyz;
+  let introGold = U.v[23].x;
+  let introShine = U.v[23].y;
+  let heartPresence = U.v[23].z;
   let motionDamp = 1.0 - 0.90 * rsbFreeze;
   let shockKick = step(0.0, rsbShock) * exp(-max(0.0, rsbShock) * 3.8);
   var px: vec2f;
@@ -124,24 +127,27 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let tapD = (shellF - max(0.0, tapAge) * 1.65) * 4.6;
     let tapKick = tapOn * exp(-max(0.0, tapAge) * 2.3) * (0.38 + 0.85 * exp(-tapD * tapD));
 
-    let scalePulse = 1.0 + sysPulse + 0.036 * surge + 0.038 * tapKick - 0.05 * rsbFreeze + 0.055 * rsbScene + 0.035 * rsbPulse + 0.055 * shockKick;
+    let uniDissolve = 1.0 - heartPresence;
+    let scalePulse = (1.0 + sysPulse + 0.036 * surge + 0.038 * tapKick - 0.05 * rsbFreeze + 0.055 * rsbScene + 0.035 * rsbPulse + 0.055 * shockKick + 0.06 * introGold) * (1.0 + uniDissolve * 2.35);
     px = heart + vec2f(lp.x, -lp.y) * unit * scalePulse;
-    size = (1.06 + 0.30 * lubWave + 0.24 * dubWave + 0.22 * keySpark + 0.28 * tapKick + 0.38 * surge + 0.22 * rsbScene + 0.14 * rsbPulse + 0.18 * shockKick) * dpr;
+    size = (1.06 + 0.30 * lubWave + 0.24 * dubWave + 0.22 * keySpark + 0.28 * tapKick + 0.38 * surge + 0.22 * rsbScene + 0.14 * rsbPulse + 0.18 * shockKick + 0.26 * introGold) * dpr;
 
-    // 5. Contour-true shading (shellF follows exact heart silhouette instead of a circle).
+    // 5. Contour-true shading: warm organic rose-coral & blush-champagne core (never harsh neon purple), turning molten gold in Intro & RSB!
     let core = 1.0 - smoothstep(0.0, 0.74, shellF);
     let edgeGlow = smoothstep(0.84, 0.99, shellF);
     let vortexGlow = pow(0.5 + 0.5 * sin(arcU * 22.0 - t * 5.6 * side + c.a.w * 3.14), 3.0) * smoothstep(0.62, 0.98, shellF) * thinkLvl;
-    let baseHeart: vec3f = mix(vec3f(0.76, 0.48, 1.0), vec3f(1.0, 0.38, 0.66), 0.28 + 0.56 * core);
-    let rimHeart: vec3f = mix(vec3f(1.0, 0.72, 0.90), vec3f(1.0, 0.88, 0.66), 0.35 * heat + 0.45 * thinkLvl) * edgeGlow * (0.085 + 0.045 * lubWave + 0.06 * tapKick);
-    let synCol: vec3f = mix(vec3f(0.88, 0.70, 1.0), vec3f(1.0, 0.84, 0.54), 0.55) * keySpark * 0.16;
-    let thinkCol: vec3f = mix(vec3f(1.0, 0.84, 0.50), vec3f(0.38, 0.95, 0.86), 0.42) * vortexGlow * 0.22;
-    let tapCol: vec3f = vec3f(1.0, 0.86, 0.56) * tapKick * 0.24;
+    let roseBase: vec3f = mix(vec3f(0.92, 0.44, 0.64), vec3f(1.0, 0.70, 0.78), 0.32 + 0.58 * core);
+    let goldHeart: vec3f = mix(vec3f(1.0, 0.78, 0.36), vec3f(1.0, 0.95, 0.76), 0.38 + 0.56 * core);
+    let baseHeart: vec3f = mix(roseBase, goldHeart, clamp(introGold, 0.0, 1.0));
+    let rimHeart: vec3f = mix(vec3f(1.0, 0.78, 0.86), vec3f(1.0, 0.90, 0.66), max(introGold, 0.35 * heat + 0.45 * thinkLvl)) * edgeGlow * (0.078 + 0.042 * lubWave + 0.055 * tapKick + 0.065 * introGold);
+    let synCol: vec3f = mix(vec3f(0.96, 0.68, 0.82), vec3f(1.0, 0.86, 0.56), 0.60) * keySpark * 0.14;
+    let thinkCol: vec3f = mix(vec3f(1.0, 0.84, 0.50), vec3f(0.38, 0.95, 0.86), 0.42) * vortexGlow * 0.20;
+    let tapCol: vec3f = vec3f(1.0, 0.86, 0.56) * tapKick * 0.22;
     let goldVein: vec3f = vec3f(1.0, 0.84, 0.50) * surge * U.v[7].z * (0.20 + 0.16 * core);
     let modeTint: vec3f = mix(vec3f(1.0, 0.80, 0.42), rsbAcc, 0.24);
     let goldSuper: vec3f = mix(modeTint, vec3f(1.0, 0.90, 0.66), core * 0.55) * rsbScene * (0.15 + 0.14 * rsbPulse + 0.18 * shockKick) * (0.72 + 0.28 * rsbImp);
-    col = baseHeart * (0.175 + 0.11 * lubWave + 0.08 * dubWave + 0.12 * surge) + rimHeart + synCol + thinkCol + tapCol + goldVein + goldSuper;
-    col = col * smoothstep(0.0, 0.12, wake) * (1.0 + 0.72 * heat);
+    col = baseHeart * (0.162 + 0.10 * lubWave + 0.075 * dubWave + 0.11 * surge + 0.12 * introGold) + rimHeart + synCol + thinkCol + tapCol + goldVein + goldSuper;
+    col = col * smoothstep(0.0, 0.12, wake) * (1.0 + 0.24 * heat) * heartPresence * heartPresence;
   } else {
     var d: f32;
     let depth = c.a.z;
@@ -216,11 +222,12 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let tw = 0.4 + 0.6 * sin(t * (0.6 + c.a.w * 1.7) + c.a.w * 60.0);
     let near = exp(-d * d * 0.85);
     let seen = 1.0 - smoothstep(wake * 3.4 - 0.5, wake * 3.4, d);
-    size = (0.6 + 1.15 * depth + 1.05 * exc + (0.28 * near + 0.18 * shockKick) * rsbScene) * dpr;
+    size = (0.6 + 1.15 * depth + 1.05 * exc + 0.85 * introShine + (0.28 * near + 0.18 * shockKick) * rsbScene) * dpr;
     let rsbDustCol: vec3f = mix(vec3f(1.0, 0.82, 0.48), rsbAcc, 0.28);
-    let tint = mix(mix(vec3f(0.56, 0.60, 1.0), vec3f(0.92, 0.76, 1.0), c.a.w), rsbDustCol, 0.76 * rsbScene);
-    let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.06 + rsbScene * (0.045 + 0.075 * rsbPulse + 0.10 * shockKick) * (0.34 + 0.66 * near));
-    col = (tint * (0.028 * tw * (0.4 + 0.6 * depth) + 0.045 * near * (1.0 + 0.38 * beat) + exc * 0.38) + goldDust) * seen;
+    let tint = mix(mix(vec3f(0.56, 0.66, 1.0), vec3f(0.95, 0.78, 0.92), c.a.w), rsbDustCol, max(0.76 * rsbScene, 0.82 * introShine));
+    let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.06 + introShine * (0.16 + 0.28 * depth) + rsbScene * (0.045 + 0.075 * rsbPulse + 0.10 * shockKick) * (0.34 + 0.66 * near));
+    let uniBoost = 1.0 + (1.0 - heartPresence) * 0.85;
+    col = (tint * ((0.028 * tw * (0.4 + 0.6 * depth) + 0.045 * near * heartPresence * (1.0 + 0.38 * beat) + exc * 0.34) * uniBoost) + goldDust) * max(seen, introShine);
     // About one grain in 140 is a luminous firefly wandering on its own orbit.
     let fire = step(0.9928, fract(c.a.w * 7919.0 + depth * 13.0));
     if (fire > 0.5) {
@@ -389,6 +396,9 @@ fn aces(x: vec3f) -> vec3f {
   let rsbFreeze = U.v[21].z;
   let rsbImp = U.v[21].w;
   let rsbAcc: vec3f = U.v[22].xyz;
+  let introGold = U.v[23].x;
+  let introShine = U.v[23].y;
+  let heartPresence = U.v[23].z;
   let rsbDisp = U.v[23].w;
 
   // #1 Relativistic Kerr Event Horizon (a = 0.998) geodesic warp + Lense-Thirring drag + RSB Einstein micro-lens.
@@ -438,14 +448,16 @@ fn aces(x: vec3f) -> vec3f {
   let bB: vec3f = textureSampleLevel(bloomT, smp, uvB, 0.0).rgb;
   let bloom = vec3f(bR.r * 0.62 + bY.r * 0.38, bY.g * 0.30 + bC.g * 0.40 + bCy.g * 0.30, bCy.b * 0.38 + bB.b * 0.62);
 
-  // Dual-layer volumetric cosmic nebula + archetype-colored RSB cosmic ignition.
+  // Dual-layer volumetric cosmic nebula + archetype-colored RSB cosmic ignition + deep cyan-sapphire Universe dimension.
   let warp = vec2f(fbm(uv * 2.2 + t * 0.024), fbm(uv * 2.2 - t * 0.02 + 4.0));
   let n = fbm(uv * 3.1 + warp * 1.65 + vec2f(t * 0.012, 0.0));
   let n2 = fbm(uv * 4.4 - warp * 1.2 + vec2f(-t * 0.015, 7.0));
-  let glow = exp(-dh * dh * 0.30);
-  var neb = mix(vec3f(0.005, 0.003, 0.015), vec3f(0.062, 0.024, 0.125), n * n) * (0.42 + 0.9 * glow) * (1.0 + 0.8 * heat);
-  neb = neb + vec3f(0.014, 0.058, 0.072) * pow(n2, 3.0) * 0.78;
-  neb = neb + vec3f(0.09, 0.028, 0.055) * pow(n * n2, 2.2) * glow * (0.55 + 0.65 * beat);
+  let glow = exp(-dh * dh * 0.30) * heartPresence;
+  let uniDim = 1.0 - heartPresence;
+  var neb = mix(vec3f(0.005, 0.004, 0.016), mix(vec3f(0.052, 0.022, 0.072), vec3f(0.016, 0.046, 0.115), uniDim), n * n) * (0.44 + 0.72 * glow + 0.55 * uniDim) * (1.0 + 0.22 * heat);
+  neb = neb + mix(vec3f(0.014, 0.052, 0.072), vec3f(0.024, 0.088, 0.135), uniDim) * pow(n2, 2.8) * (0.78 + 0.55 * uniDim);
+  neb = neb + vec3f(0.082, 0.032, 0.050) * pow(n * n2, 2.2) * glow * (0.52 + 0.55 * beat);
+  neb = neb + vec3f(0.14, 0.095, 0.032) * (0.35 + 0.65 * n) * introShine;
   // Dramatic dimming in Alert mode for razor clarity; rich golden/accent wash in other modes.
   neb = neb * (1.0 - 0.62 * alertBoost * rsbScene) + mix(vec3f(0.085, 0.052, 0.016), rsbAcc * 0.075, 0.30) * n * glow * rsbScene * (0.55 + 0.35 * rsbPulse);
 
@@ -484,12 +496,12 @@ fn aces(x: vec3f) -> vec3f {
     }
   }
 
-  // The heart's aura glows with each beat, plus refined anamorphic horizontal flares & delicate shockwave pulse.
+  // The heart's aura glows softly with each beat (warm rose-coral at rest, molten gold in Intro/RSB, dissolved to 0 in Universe).
   let heartOff: vec2f = (uv - heartUv - U.v[7].xy) * corr;
   let da = length(heartOff) / (unitUv * 0.62);
-  let aura = exp(-da * da) * (0.10 + 0.06 * beat + 0.08 * surge * (1.0 - 0.6 * reduced) + (0.14 * (0.68 + 0.32 * rsbPulse) - 0.04 * rsbFreeze) * rsbScene) * (1.0 + 0.75 * heat);
-  let anamorphic = exp(-abs(heartOff.y) / (unitUv * (0.042 + 0.022 * rsbScene))) * exp(-abs(heartOff.x) / (unitUv * (1.35 + 1.15 * rsbScene))) * (0.04 + 0.16 * surge + 0.19 * rsbScene * (0.55 + 0.35 * shockOn + 0.25 * rsbPulse)) * (1.0 - 0.5 * reduced);
-  let auraTone: vec3f = mix(vec3f(0.64, 0.34, 0.94), mix(vec3f(1.0, 0.78, 0.42), rsbAcc, 0.24 * rsbScene), max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene));
+  let aura = exp(-da * da) * (0.072 + 0.048 * beat + 0.075 * surge * (1.0 - 0.6 * reduced) + 0.14 * introGold + (0.14 * (0.68 + 0.32 * rsbPulse) - 0.04 * rsbFreeze) * rsbScene) * (1.0 + 0.25 * heat) * heartPresence;
+  let anamorphic = exp(-abs(heartOff.y) / (unitUv * (0.042 + 0.022 * max(rsbScene, introShine)))) * exp(-abs(heartOff.x) / (unitUv * (1.35 + 1.15 * max(rsbScene, introShine)))) * (0.032 + 0.14 * surge + 0.22 * introShine + 0.19 * rsbScene * (0.55 + 0.35 * shockOn + 0.25 * rsbPulse)) * (1.0 - 0.5 * reduced) * heartPresence;
+  let auraTone: vec3f = mix(vec3f(0.88, 0.44, 0.60), mix(vec3f(1.0, 0.80, 0.42), rsbAcc, 0.24 * rsbScene), max(introGold, max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene)));
   let shockCol: vec3f = mix(vec3f(1.0, 0.84, 0.48), rsbAcc, 0.28) * shockBand * (0.16 + 0.10 * rsbImp);
   var col = (neb + phys + modeFx + hdr * (1.0 + U.v[1].z * 0.08 + 0.05 * rsbScene) + bloom * (0.48 + 0.09 * rsbScene)) * kerrShadow
           + kerrGlow + auraTone * (aura + anamorphic * 0.62) + shockCol;

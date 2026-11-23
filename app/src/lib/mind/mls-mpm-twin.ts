@@ -247,9 +247,9 @@ struct VO {
   let ndc = vec2<f32>(px.x / ru.screenRes.x * 2.0 - 1.0, 1.0 - px.y / ru.screenRes.y * 2.0);
   o.pos = vec4<f32>(ndc + quadPos * sz * 2.0 / ru.screenRes, 0.0, 1.0);
   o.q = quadPos;
-  let liquid = vec3<f32>(0.78, 0.46, 1.0);
-  let crystal = vec3<f32>(1.25, 0.86, 0.48);
-  o.col = mix(liquid, crystal, clamp(speed * 0.48 + ru.rsbEnergy * 0.65, 0.0, 1.0)) * (0.045 + 0.055 * speed) * ru.gain;
+  let liquid = vec3<f32>(0.94, 0.50, 0.66);
+  let crystal = vec3<f32>(1.25, 0.88, 0.50);
+  o.col = mix(liquid, crystal, clamp(speed * 0.52 + ru.rsbEnergy * 0.65, 0.0, 1.0)) * (0.012 + 0.068 * speed) * ru.gain;
   return o;
 }
 
@@ -379,7 +379,7 @@ void main(){
   vec2 ndc = vec2(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0);
   gl_Position = vec4(ndc + aQuad * sz * 2.0 / uView.xy, 0.0, 1.0);
   vQ = aQuad;
-  vCol = mix(vec3(0.78, 0.46, 1.0), vec3(1.25, 0.86, 0.48), clamp(speed * 0.48 + uScale.w * 0.65, 0.0, 1.0)) * (0.045 + 0.055 * speed) * uScale.z;
+  vCol = mix(vec3(0.94, 0.50, 0.66), vec3(1.25, 0.88, 0.50), clamp(speed * 0.52 + uScale.w * 0.65, 0.0, 1.0)) * (0.012 + 0.068 * speed) * uScale.z;
 }
 `;
 

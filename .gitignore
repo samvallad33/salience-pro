@@ -18,3 +18,4 @@ app/src-tauri/binaries/
 release/
 .DS_Store
 .sidecars/
+app/public/onnx/

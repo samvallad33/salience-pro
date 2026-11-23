@@ -66,6 +66,9 @@
 
    <div class="actions">
     <button class="primary" onclick={()=>void downloadCard()} disabled={downloading}>{downloading?'Rendering card…':'↓ Save proof card (PNG)'}</button>
+    <a class="ghost" href={`https://x.com/intent/tweet?text=${encodeURIComponent(`✦ Verified Stara Proof-of-Care (${result.receipt.shortHash}): “${p.claim.slice(0,100)}”`)}&url=${encodeURIComponent(location.href)}`} target="_blank" rel="noopener noreferrer">Post on X ↗</a>
+    <a class="ghost" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+    <a class="ghost" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer">TikTok ↗</a>
     <button class="ghost" onclick={openStara}>Meet Stara →</button>
    </div>
   {:else}

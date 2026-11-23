@@ -109,6 +109,8 @@ export class MindEngine {
   // the window
   private panelLeft = 0;
   private narrow = false;
+  private mobileFullH = 0;
+  private mobileLastW = 0;
   // live state
   private cursor: [number, number, number] = [-1e4, -1e4, 0];
   private heat = 0;
@@ -144,6 +146,15 @@ export class MindEngine {
   private driftDays = 0;
   /** #5 Dormant sapphire Time Capsule Stars orbiting the Heart. */
   private capsuleStars: { id: string; angle: number; rho: number }[] = [];
+  /** 7-second "Welcome to STARA" cinematic intro state (pink heartbeats -> molten gold -> universe shines -> seamless morph into first page). */
+  private introAt = -1e9;
+  private introDur = 7.2;
+  private introGold = 0;
+  private introShine = 0;
+  private introMorph = 0;
+  /** Real-time WebAudio AnalyserNode envelope from Kokoro-82M / KittenTTS Nano speech. */
+  private voiceRms = 0;
+  private voiceTreble = 0;
   // One universe, three places to stand: Talk (the open area beside the chat), the overview
   // (a sky band across the top) and Your universe (the whole window). Eased in each frame.
   private room: Room = 'talk';
@@ -467,6 +478,16 @@ export class MindEngine {
   /** Talk's open area and the overview's sky band, blended by how far the camera has moved. */
   private geo(): Geo {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
+    const phone = this.narrow && w < 768;
+    if (phone) {
+      if (w !== this.mobileLastW) {
+        this.mobileLastW = w;
+        this.mobileFullH = h;
+      } else if (h > this.mobileFullH) {
+        this.mobileFullH = h;
+      }
+    }
+    const refH = phone ? Math.max(h, this.mobileFullH) : h;
     const k = ease(this.roomK);
     const lerp = (a: number, b: number) => a + (b - a) * k;
     // Your universe: the overview's sky opens to the whole window, the heart at its centre.
@@ -475,28 +496,27 @@ export class MindEngine {
     const p = ease(this.perK);
     const sink = (a: number, b: number) => a + (b - a) * p;
     const talkW = this.narrow || this.panelLeft <= 0 ? w : this.panelLeft;
-    const phone=this.narrow&&w<768;
-    const heart=mobileHeart(w,h,this.composing);
-    const talkY=phone?heart.y:h/2;
-    const talkUnit=phone?heart.unit:Math.min(talkW,h)/2;
-    const band = Math.min(300, h * 0.36);
+    const heart = mobileHeart(w, refH, false);
+    const talkY = phone ? heart.y : refH / 2;
+    const talkUnit = phone ? heart.unit : Math.min(talkW, refH) / 2;
+    const band = Math.min(300, refH * 0.36);
     const areaW = lerp(talkW, w);
-    const r = ease(this.rsbK);
+    const r = Math.max(ease(this.rsbK), ease(this.introMorph));
     const baseCx = lerp(talkW / 2, w / 2);
-    const baseCy = sink(open(lerp(talkY, band * 0.52), h / 2), h - Math.min(150, h * 0.17));
+    const baseCy = sink(open(lerp(talkY, band * 0.52), refH / 2), refH - Math.min(150, refH * 0.17));
     const baseHx = lerp(Math.max(80, talkW / 2 - 44), Math.max(80, w / 2 - 60));
     const baseHxR = lerp(Math.max(80, w - talkW / 2 - 56), Math.max(80, w / 2 - 60));
-    const baseHy = sink(open(lerp(Math.max(80, h / 2 - 44), Math.max(60, band * 0.5 - 12)), Math.max(80, h / 2 - 70)), Math.max(60, h * 0.2));
-    const baseUnit = sink(open(lerp(talkUnit, band * 0.5), Math.min(w, h) * 0.3), Math.min(w, h) * 0.13);
+    const baseHy = sink(open(lerp(Math.max(80, refH / 2 - 44), Math.max(60, band * 0.5 - 12)), Math.max(80, refH / 2 - 70)), Math.max(60, refH * 0.2));
+    const baseUnit = sink(open(lerp(talkUnit, band * 0.5), Math.min(w, refH) * 0.3), Math.min(w, refH) * 0.13);
     return {
       cx: baseCx + (w / 2 - baseCx) * r,
-      // Dead-center (51% height) cleanly balanced below the compact glowing top card!
-      cy: baseCy + (h * 0.51 - baseCy) * r,
+      // Dead-center (50% height) cleanly balanced during Intro & RSB, morphing directly into baseCx/baseCy as r -> 0!
+      cy: baseCy + (refH * 0.50 - baseCy) * r,
       hx: baseHx + (Math.max(100, w * 0.46) - baseHx) * r,
       // Lights to the right of the heart reach across the chat too, so the sky fills the window.
       hxR: baseHxR + (Math.max(100, w * 0.46) - baseHxR) * r,
-      hy: baseHy + (Math.max(90, h * 0.42) - baseHy) * r,
-      unit: baseUnit + (Math.min(w, h) * 0.45 - baseUnit) * r, w, h, areaW: areaW + (w - areaW) * r, band, k, u,
+      hy: baseHy + (Math.max(90, refH * 0.42) - baseHy) * r,
+      unit: baseUnit + (Math.min(w, refH) * 0.42 - baseUnit) * r, w, h, areaW: areaW + (w - areaW) * r, band, k, u,
     };
   }
   /** Where a swollen memory is held up to be seen: just above the heart. */
@@ -669,7 +689,40 @@ export class MindEngine {
     }
   }
   setReduced(on:boolean){this.reduced=on;}
-  setImmersiveTyping(on:boolean){this.composing=on;}
+  setImmersiveTyping(on:boolean){
+    if(this.composing===on)return;
+    this.composing=on;
+    this.resize();
+  }
+  /** Launch the 7.2-second "Welcome to STARA" Introduction Scene: pink beats -> molten gold -> full universe shine -> direct morph into first page! */
+  startIntroScene(durationSec = 7.2) {
+    if (this.reduced) {
+      this.introAt = -1e9;
+      this.introMorph = 0;
+      this.introGold = 0;
+      this.introShine = 0;
+      return;
+    }
+    const t = this.now();
+    this.introAt = t;
+    this.introDur = durationSec;
+    this.introMorph = 1;
+    this.beatAt = t;
+    this.wakeAt = t - 1.2;
+    this.haptic([24, 90, 18]);
+    this.hapticTimers.push(setTimeout(() => this.haptic([42, 75, 28]), 2300));
+  }
+  skipIntroScene() {
+    const t = this.now();
+    if (this.introAt > -1e8 && t - this.introAt < this.introDur - 1.1) {
+      this.introAt = t - (this.introDur - 1.1);
+    }
+  }
+  /** Real-time Audio-Reactive Heart: pipes neural voice RMS & high-frequency breath into the Heart's beat & shimmer. */
+  setVoiceEnvelope(rms: number, treble = 0) {
+    this.voiceRms = clamp01(rms);
+    this.voiceTreble = clamp01(treble);
+  }
   /** A key in the composer: a soft beat in the heart, and the whole field glows a little more. */
   keystroke(y: number) {
     this.keyY = y;
@@ -745,6 +798,8 @@ export class MindEngine {
   }
   private haptic(pattern: number | number[]) {
     if (this.reduced || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }).userActivation;
+    if (ua && !ua.hasBeenActive) return;
     try { navigator.vibrate(pattern); } catch { /* desktop or iOS Safari without vibrate */ }
   }
   /** Launch one of 5 semantically selected 5-second center-stage RSB supernova scenes. */
@@ -936,8 +991,8 @@ export class MindEngine {
       const targetW = Math.max(1, Math.floor(this.canvas.clientWidth * dpr));
       const targetH = Math.max(1, Math.floor(this.canvas.clientHeight * dpr));
       if (targetW !== this.W || targetH !== this.H) {
-        if (!this.primed) this.resize();
-        else this.scheduleResize();
+        clearTimeout(this.resizeTimer);
+        this.resize();
       }
       this.frame(t, dt);
       this.raf = requestAnimationFrame(tick);
@@ -973,6 +1028,23 @@ export class MindEngine {
     const rsbPulse = rsb > 0.001
       ? (1 - 0.85 * rsbFreeze) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(Math.max(0, rsbElapsed - RSB_TIMING.detonateAt) * 5.4), 2)) * (0.4 + 0.6 * postDet)
       : 0;
+    // 7.2s "Welcome to STARA" Introduction Scene: 0-2.1s pink beats -> 2.1-5.4s molten gold + full universe shine -> 5.4-7.2s seamless morph!
+    const introElapsed = t - this.introAt;
+    const introActive = !this.reduced && introElapsed >= 0 && introElapsed < this.introDur;
+    if (introActive) {
+      const morphOut = introElapsed > 5.3 ? 1 - ease((introElapsed - 5.3) / (this.introDur - 5.3)) : 1;
+      this.introMorph = morphOut;
+      const goldIn = ease((introElapsed - 1.95) / 0.85);
+      this.introGold = goldIn * morphOut;
+      const shineIn = ease((introElapsed - 2.25) / 0.65);
+      this.introShine = shineIn * morphOut;
+    } else {
+      this.introMorph += (0 - this.introMorph) * (1 - Math.exp(-dt * 6));
+      this.introGold += (0 - this.introGold) * (1 - Math.exp(-dt * 6));
+      this.introShine += (0 - this.introShine) * (1 - Math.exp(-dt * 6));
+    }
+    this.voiceRms *= Math.exp(-dt * 12);
+    this.voiceTreble *= Math.exp(-dt * 14);
     const g = this.geo();
     const d = this.dpr;
     const u = this.uniforms;
@@ -999,10 +1071,10 @@ export class MindEngine {
     }
     let beat = Math.exp(-(((ph - 0.03) / 0.04) ** 2)) + 0.55 * Math.exp(-(((ph - 0.22) / 0.05) ** 2));
     const kt = t - this.keyAt;
-    beat += (kt >= 0 && kt < 1 ? 0.3 * Math.exp(-kt / 0.12) : 0) + 0.55 * rsb * rsbPulse;
+    beat += (kt >= 0 && kt < 1 ? 0.3 * Math.exp(-kt / 0.12) : 0) + 0.55 * rsb * rsbPulse + 0.62 * this.voiceRms + 0.32 * this.introShine;
     if (this.reduced) beat *= 0.4;
     const sd = t - this.surge.at;
-    const surge = sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45);
+    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
 
     // The heart leans toward the chat while you type, toward your cursor, and shifts in 3D parallax with phone gyroscope tilt.
     const target: [number, number] = [this.heat * 0.03 + this.tilt[0] * 0.055, this.tilt[1] * 0.045];
@@ -1163,21 +1235,22 @@ export class MindEngine {
     const moving = Math.min(1, Math.max(Math.abs((this.room === 'talk' ? 0 : 1) - this.roomK), Math.abs((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK), Math.abs((this.room === 'person' ? 1 : 0) - this.perK)) * 4);
     const baseTrail = Math.min(0.9, Math.pow(0.7 - 0.45 * moving, dt * 60));
     const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.74, dt * 60)) : baseTrail;
-    // The chat's glass slides off to the right as the camera rises or during the 5s RSB center-stage scene.
+    const centerStage = Math.max(rsb, ease(this.introMorph));
+    const heartPresence = clamp01(1 - g.u);
     const basePanelX = this.narrow || this.panelLeft <= 0 ? 0 : this.panelLeft / g.w + (1.02 - this.panelLeft / g.w) * g.k;
-    const panelX = basePanelX > 0 ? basePanelX + (1.05 - basePanelX) * rsb : 0;
+    const panelX = basePanelX > 0 ? basePanelX + (1.05 - basePanelX) * centerStage : 0;
     // In Your universe the glass slides back down out of sight: the sky is the whole interface.
     const glassTop = g.k > 0.005 ? 1.02 + (g.band / g.h - 1.02) * g.k * (1 - g.u) : 0;
     // A freshly cleared target (first frame, or any resize) takes the light at full strength.
-    u.set([panelX, 0.3, this.primed ? 1 - trail : 1, this.narrow && g.k < 0.5 && !this.composing ? 1 : 0], 24);
+    u.set([panelX, 0.3, this.primed ? 1 - trail : 1, this.narrow && g.k < 0.5 && centerStage < 0.5 ? 1 : 0], 24);
     const rsbMeta = RSB_SCENE_META[this.rsbMode];
     u.set([glassTop, rsb, rsbPulse, rsbPhase], 32);
     u.set([rsbMeta.id, rsbShockAge, rsbFreeze * rsb, this.rsbImp], 84);
     u.set([rsbMeta.accent[0], rsbMeta.accent[1], rsbMeta.accent[2], rsb * (0.6 + 0.4 * rsbPulse)], 88);
-    u.set([g.cx / g.w, g.cy / g.h, rsbPhase, this.rsbMode === 'eureka' ? 1.0 : this.rsbMode === 'alert' ? 0.68 : 0.42], 92);
+    u.set([this.introGold, this.introShine, heartPresence, this.rsbMode === 'eureka' ? 1.0 : this.rsbMode === 'alert' ? 0.68 : 0.42], 92);
     u.set([this.kerr.xUv, this.kerr.yUv, this.kerr.radiusUv, this.kerr.spin], 96);
-    u.set([this.kerr.mass, this.edrPeak, this.reduced ? 0 : this.physarumMix, this.counterfactualDisabled.size > 0 ? 1 : 0], 100);
-    u.set([this.lean[0], this.lean[1], this.surge.gold, n], 28);
+    u.set([this.kerr.mass, this.edrPeak, this.reduced ? 0 : this.physarumMix * (1 + (1 - heartPresence) * 0.65), this.counterfactualDisabled.size > 0 ? 1 : 0], 100);
+    u.set([this.lean[0], this.lean[1], Math.max(this.surge.gold, this.introGold), n], 28);
     this.threads = this.threads.filter(th => t - th.at < th.dur);
     this.threads.forEach((th, i) => {
       const a = this.resolve(th.from), b = this.resolve(th.to);
@@ -1196,20 +1269,22 @@ export class MindEngine {
       u.set([m.a[0] / g.w, m.a[1] / g.h, m.b[0] / g.w, m.b[1] / g.h], 68 + i * 8);
       u.set([age / m.dur * 1.35, alpha, 0, 0], 72 + i * 8);
     });
-    const rsbEnergy = Math.min(1, rsb * (0.6 + 0.4 * rsbPulse) + surge * 0.4);
+    const rsbEnergy = Math.min(1, rsb * (0.6 + 0.4 * rsbPulse) + surge * 0.4 + this.voiceRms * 0.55 + this.introShine * 0.65);
     if (this.webgl) {
       if (!this.reduced) {
         this.physarum?.step(null, dt, rsbEnergy, this.counterfactualDisabled.size > 0);
         this.mpm?.step(null, dt, beat, rsbEnergy, t);
       }
-      const glMpmGain = this.webgl.halfFloatBlend ? 1.0 : 0.45;
+      const glMpmGain = (this.webgl.halfFloatBlend ? 1.0 : 0.45) * heartPresence * heartPresence;
       this.webgl.draw(
         u,
         od,
         n,
         this.N,
         this.physarum?.currentWebGLTrailTexture() ?? null,
-        () => this.mpm?.drawWebGL2(this.W, this.H, g.cx, g.cy, g.unit, d, glMpmGain * u[26], rsbEnergy)
+        heartPresence > 0.02
+          ? () => this.mpm?.drawWebGL2(this.W, this.H, g.cx * d, g.cy * d, g.unit * d, d, glMpmGain * u[26], rsbEnergy)
+          : undefined
       );
       this.primed = true;
       return;
@@ -1226,7 +1301,9 @@ export class MindEngine {
     this.primed = true;
     scene.setPipeline(this.pipes.fade); scene.setBlendConstant([trail, trail, trail, trail]); scene.draw(3);
     scene.setPipeline(this.pipes.cells); scene.setBindGroup(0, this.groups.cells); scene.draw(6, this.N);
-    this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx, g.cy, g.unit, d, u[26], rsbEnergy);
+    if (heartPresence > 0.02) {
+      this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx * d, g.cy * d, g.unit * d, d, u[26] * heartPresence * heartPresence, rsbEnergy);
+    }
     if (n) { scene.setPipeline(this.pipes.orbs); scene.setBindGroup(0, this.groups.orbs); scene.draw(6, n); }
     scene.end();
     for (let m = 0; m < 5; m++) {

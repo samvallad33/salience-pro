@@ -4,6 +4,7 @@
 // gesture-unlocked Web Speech API fallback so Stara speaks aloud on iPhone & Chrome.
 
 import { loadVoicePackBinary, saveVoicePackBinary } from './opfs-wal';
+import type { RsbSceneMode } from '../mind/rsb-director';
 
 const PICO_PACK_BYTES = 4_000_000;
 const VOICE_ENABLED_KEY = 'stara.voice.speak.enabled';
@@ -123,9 +124,17 @@ export async function downloadKittenPicoPack(
   }
 }
 
-export function speakOfflineReply(text: string): void {
+export function speakOfflineReply(text: string, rsbMode?: RsbSceneMode): void {
   if (!text.trim() || !isVoiceSpeechEnabled()) return;
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (typeof window === 'undefined') return;
+  const hasRealAudioWorker =
+    typeof Worker !== 'undefined' &&
+    Boolean(window.AudioContext || (window as Window & { webkitAudioContext?: unknown }).webkitAudioContext);
+  if (hasRealAudioWorker) {
+    void import('./neural-voice').then(m => m.speakWithStaraVoice(text, { rsbMode })).catch(() => {});
+    return;
+  }
+  if (!('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);

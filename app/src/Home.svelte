@@ -68,6 +68,32 @@
  let capsulesOpen=$state(false);
  let capsuleReveal=$state<{id:string;title:string;message:string;unlockedBy:string}|null>(null);
  let cachedChanges=$state<Change[]>([]);
+ // 7.2s "Welcome to STARA" Introduction Scene: 'beats' (pink heartbeats) -> 'gold' (pink->gold + universe shines + "Welcome to STARA") -> 'morph' (transforms directly into first page!) -> null.
+ let introPhase=$state<'beats'|'gold'|'morph'|null>(null);
+ let introTimers:ReturnType<typeof setTimeout>[]=[];
+ function finishIntroNow(){
+  introTimers.forEach(clearTimeout);introTimers=[];
+  mind.engine?.skipIntroScene();
+  introPhase='morph';
+  setTimeout(()=>{if(introPhase==='morph')introPhase=null;},1100);
+ }
+ function launchIntro(){
+  if(still)return;
+  introTimers.forEach(clearTimeout);introTimers=[];
+  introPhase='beats';
+  mind.engine?.startIntroScene(7.2);
+  introTimers.push(setTimeout(()=>{
+   introPhase='gold';
+   primeRsbAudio();
+   playRsbSceneAudio('eureka');
+   const h=mind.engine?.heart();
+   if(h)burst({x:h.x,y:h.y,r:Math.max(28,h.r*0.42)},'gold','big');
+  },2050));
+  introTimers.push(setTimeout(()=>{introPhase='morph';},5300));
+  introTimers.push(setTimeout(()=>{introPhase=null;},7200));
+ }
+ const introHold=$derived(introPhase==='beats'||introPhase==='gold');
+ const introMorph=$derived(introPhase==='morph');
  // The small gold words of a moment ("✦ Tessa came back"), sitting on the orb until its light flies.
  let tag=$state<{key:number;m:CameBackMoment;text:string;x:number;y:number}|null>(null);
  let rsbCinema=$state<{key:number;memoryId:string;entity:string;quote:string;rsbType:string;mode:RsbSceneMode;sceneLabel:string;glowHex:string;borderHex:string;oldScore:number;newScore:number;receiptId:string}|null>(null);
@@ -234,7 +260,15 @@
   }
   e.startRsbScene({mode,importance,durationSec:RSB_TIMING.totalSec});
   const stopAudio=playRsbSceneAudio(mode);
-  const stopSwarm=rsbSwarm(()=>e.heart(),mode,3650);
+  const peerMems=[...memories.values()].filter(x=>!x.supersededBy&&x.id!==m.memoryId&&x.tags?.includes(m.entity)).slice(0,3);
+  const clipWhisper=(s:string)=>s.length>42?`${s.slice(0,41)}…`:s;
+  const starWhispers:string[]=[
+   `✦ ${came(m.entity)}`,
+   ...(quoteText?[`“${clipWhisper(quoteText)}”`]:[]),
+   ...peerMems.map(pm=>`“${clipWhisper(pm.content)}”`),
+   meta.label.toLowerCase(),
+  ].filter(Boolean);
+  const stopSwarm=rsbSwarm(()=>e.heart(),mode,3650,starWhispers);
   const sceneTimers:ReturnType<typeof setTimeout>[]=[];
   let skipped=false;
   const finishWait=new Promise<void>(resolve=>{
@@ -397,6 +431,12 @@
    syncCapsulePhysics(listTimeCapsules().filter(c=>c.status==='sealed'));
    void evaluateTimeCapsules({nowMs:Date.now()}).then(hits=>{if(hits[0])emit('capsuleUnlocked',{id:hits[0].id,title:hits[0].title,message:hits[0].message,unlockedBy:hits[0].unlockedBy||'Calendar gate reached'});}).catch(()=>{});
    engine.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');engine.wake();engine.loop();
+   const params=new URLSearchParams(location.search);
+   const introSeen=typeof sessionStorage!=='undefined'&&sessionStorage.getItem('stara.intro.v2')==='1';
+   if(params.get('nointro')!=='1'&&(params.get('intro')==='1'||!introSeen)){
+    try{sessionStorage.setItem('stara.intro.v2','1');}catch{/* private mode */}
+    launchIntro();
+   }
    // Welcome back: what came back while the person was away wears gold and is waiting on the tab.
    seedSeen(raises.map(keyOf));
    const away=raises.filter(c=>!isSeen(keyOf(c)));
@@ -515,7 +555,7 @@
    if(idx>=0){ev.preventDefault();previewRsb(RSB_MODES[idx]);}
   };
   addEventListener('keydown',onHotKey);
-  return()=>{stopViewport();offs.forEach(off=>off());alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('deviceorientation',onOrient);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
+  return()=>{stopViewport();offs.forEach(off=>off());introTimers.forEach(clearTimeout);alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('deviceorientation',onOrient);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
  });
 </script>
 
@@ -525,7 +565,7 @@
 <div class="nebula" aria-hidden="true"></div>
 <canvas class="field" class:off={!gpu} bind:this={field} aria-hidden="true"></canvas>
 
-<nav aria-label="Vestige" class:hidden={welcome} class:rsb-dim={rsbTakeover} inert={welcome||rsbTakeover}>
+<nav aria-label="Vestige" class:hidden={welcome} class:rsb-dim={rsbTakeover||introPhase==='beats'||introPhase==='gold'} inert={welcome||rsbTakeover||introPhase==='beats'||introPhase==='gold'}>
  <Menu bind:offRecord/>
  <button class="tab-came" class:calling={unseen.length>0} class:on={room.tab==='came'} aria-current={room.tab==='came'?'page':undefined}
   aria-label={unseen.length?`Universe, ${unseen.length} came back`:'Universe'} onclick={()=>goto({tab:'came'})}>
@@ -544,11 +584,21 @@
 </nav>
 
 <!-- Talk stays mounted so a turn in flight keeps its reply while the person looks at What came back. -->
-<div class="room talkroom" class:rsb-dim={rsbTakeover} hidden={room.tab!=='talk'||welcome} inert={room.tab!=='talk'||welcome||bring||pro||settings||rsbTakeover}><Talk active={room.tab==='talk'&&!welcome&&!bring&&!pro&&!settings&&!rsbTakeover}/></div>
+<div class="room talkroom" class:rsb-dim={rsbTakeover} class:intro-hold={introHold} class:intro-morph={introMorph} hidden={room.tab!=='talk'||welcome} inert={room.tab!=='talk'||welcome||bring||pro||settings||rsbTakeover||introHold}><Talk active={room.tab==='talk'&&!welcome&&!bring&&!pro&&!settings&&!rsbTakeover&&!introPhase}/></div>
 {#if bring&&!welcome}<div class="bringroom" role="dialog" aria-modal="true" aria-label="Bring your memories home" transition:fade={{duration:still?0:220}}><button class="x" aria-label="Close" onclick={()=>bring=false}>×</button><div class="roomscroll"><Import onDone={()=>bring=false}/></div></div>{/if}
  {#if settings&&!welcome}<div class="bringroom" role="dialog" aria-modal="true" aria-label="Settings" transition:fade={{duration:still?0:220}}><button class="x" aria-label="Close" onclick={()=>settings=false}>×</button><div class="roomscroll"><Settings recording={!offRecord} onDone={()=>settings=false}/></div></div>{/if}
  {#if pro&&!welcome}<div class="bringroom" role="dialog" aria-modal="true" aria-label="Salience Pro" transition:fade={{duration:still?0:220}}><button class="x" aria-label="Close" onclick={()=>pro=false}>×</button><div class="roomscroll"><Pro onDone={()=>pro=false}/></div></div>{/if}
-{#if welcome}<div out:fade={{duration:still?0:400}}><Onboarding/></div>{/if}
+{#if welcome}<div class="welcome-shell" class:intro-hold={introHold} class:intro-morph={introMorph} out:fade={{duration:still?0:400}}><Onboarding/></div>{/if}
+
+{#if introPhase}
+ <div class="intro-sky" class:gold={introPhase==='gold'} class:morph={introPhase==='morph'} role="status" aria-live="polite">
+  <p class="intro-title"><span class="intro-star" aria-hidden="true">✦</span> Welcome to STARA</p>
+  <span class="intro-beam" aria-hidden="true"></span>
+  {#if introPhase!=='morph'}
+   <button type="button" class="intro-enter" onclick={finishIntroNow}>enter →</button>
+  {/if}
+ </div>
+{/if}
 <!-- Once, after the welcome: what the heart, Your universe and Talk are, each pointed at by a thread of light. -->
 {#if !welcome&&!persona.oriented&&room.tab==='talk'&&!narrow&&!bring&&!pro&&!settings&&!rsbTakeover}<Orientation/>{/if}
 {#if room.tab==='came'}
@@ -607,10 +657,10 @@
 {/if}
 
 {#if beliefTreeOpen&&!welcome}
- <BeliefTreeModal memories={[...memories.values()]} changes={cachedChanges} initialTopic={beliefTreeTopic} onClose={()=>beliefTreeOpen=false}/>
+ <BeliefTreeModal memories={[...memories.values()]} changes={cachedChanges} initialTopic={beliefTreeTopic} onClose={()=>{beliefTreeOpen=false;mind.engine?.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');}}/>
 {/if}
 {#if capsulesOpen&&!welcome}
- <TimeCapsuleDrawer onClose={()=>capsulesOpen=false} onCapsulesChanged={sealed=>{syncCapsulePhysics(sealed);if(!sealed.length)mind.engine?.setKerrState({mass:0,radiusUv:0});}} onDetonate={cap=>{capsulesOpen=false;emit('capsuleUnlocked',{id:cap.id,title:cap.title,message:cap.message,unlockedBy:cap.unlockedBy||'Deterministic trigger'});}}/>
+ <TimeCapsuleDrawer onClose={()=>{capsulesOpen=false;mind.engine?.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');}} onCapsulesChanged={sealed=>{syncCapsulePhysics(sealed);if(!sealed.length)mind.engine?.setKerrState({mass:0,radiusUv:0});}} onDetonate={cap=>{capsulesOpen=false;mind.engine?.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');emit('capsuleUnlocked',{id:cap.id,title:cap.title,message:cap.message,unlockedBy:cap.unlockedBy||'Deterministic trigger'});}}/>
 {/if}
 {#if proofMemory&&!welcome}
  <ProofOfCareModal memory={proofMemory} onClose={()=>proofMemory=null}/>
@@ -657,13 +707,37 @@
  @keyframes ignite{40%{transform:scale(1.8);box-shadow:0 0 26px #ffd58a,0 0 60px #ffb04a88}}
  .badge{margin-left:8px;color:#ffd58a;font:700 10px/16px ui-monospace,Menlo,monospace;text-shadow:0 0 10px #ffb04a;animation:pop .3s cubic-bezier(.3,1.6,.5,1)}
  @keyframes pop{from{transform:scale(0)}}
- /* Light that travels between field and chat (lib/mind/flight.ts). */
- :global(.flight){position:fixed;left:0;top:0;z-index:40;border-radius:50%;pointer-events:none;will-change:transform}
- :global(.flight.gold){background:radial-gradient(circle at 35% 30%,#fff 0,#ffd58a 30%,#ffb04a00 72%);box-shadow:0 0 18px #ffd58a,0 0 40px #ffb04a55}
- :global(.flight.violet){background:radial-gradient(circle at 35% 30%,#fff 0,#c9b0ff 32%,#8a5cff00 72%);box-shadow:0 0 16px #b48cff}
- :global(.flight.teal){background:radial-gradient(circle at 35% 30%,#fff 0,#6ff3d6 32%,#0b2e2800 72%);box-shadow:0 0 16px #6ff3d6}
- :global(.flight.ghost){box-shadow:none}
- :global(.flight-label){position:fixed;left:0;top:0;z-index:41;pointer-events:none;white-space:nowrap;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#ffe2a8;text-shadow:0 0 12px #ffb04a,0 0 2px #000;will-change:transform,opacity}
+ /* Light that travels between field and chat: gleaming 4-point celestial diffraction stars, NEVER generic round balls! */
+ :global(.flight){position:fixed;left:0;top:0;z-index:40;pointer-events:none;will-change:transform;clip-path:polygon(50% 0%,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0% 50%,40% 40%)}
+ :global(.flight.gold){background:radial-gradient(circle,#fff 0,#ffe8ad 38%,#ffb04a 100%);filter:drop-shadow(0 0 8px #ffd58a) drop-shadow(0 0 20px #ffb04a)}
+ :global(.flight.violet){background:radial-gradient(circle,#fff 0,#f6c8e4 38%,#d875a8 100%);filter:drop-shadow(0 0 8px #f6b8dc) drop-shadow(0 0 18px #c8649a)}
+ :global(.flight.teal){background:radial-gradient(circle,#fff 0,#8ff9e2 38%,#2bc4a8 100%);filter:drop-shadow(0 0 8px #6ff3d6) drop-shadow(0 0 18px #2bc4a8)}
+ :global(.flight.ghost){border-radius:50%;clip-path:none;filter:blur(2px)}
+ :global(.flight-label){position:fixed;left:0;top:0;z-index:41;pointer-events:none;white-space:nowrap;font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#ffe7b5;text-shadow:0 0 12px #ffb04a,0 0 2px #000;will-change:transform,opacity}
+ /* Magical Speaking Stars during RSB: gleaming 8-ray celestial star + whispered memory fragment! */
+ :global(.speaking-star){position:fixed;z-index:39;pointer-events:none;display:grid;justify-items:center;gap:5px;transform:translate(-50%,-50%);will-change:transform,opacity}
+ :global(.speaking-star .star-flare){position:relative;display:block;width:22px;height:22px;background:radial-gradient(circle,#fff 0,#ffe7b0 28%,transparent 70%);filter:drop-shadow(0 0 12px #ffd58a) drop-shadow(0 0 24px #ffb04a)}
+ :global(.speaking-star .star-flare::before),:global(.speaking-star .star-flare::after){content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,#fff8e3 50%,transparent)}
+ :global(.speaking-star .star-flare::before){height:1.5px;top:10.25px;left:-9px;right:-9px;box-shadow:0 0 8px #ffd58a}
+ :global(.speaking-star .star-flare::after){width:1.5px;left:10.25px;top:-9px;bottom:-9px;background:linear-gradient(180deg,transparent,#fff8e3 50%,transparent);box-shadow:0 0 8px #ffd58a}
+ :global(.speaking-star.teal .star-flare){background:radial-gradient(circle,#fff 0,#98f9e5 28%,transparent 70%);filter:drop-shadow(0 0 12px #6ff3d6)}
+ :global(.speaking-star.violet .star-flare){background:radial-gradient(circle,#fff 0,#ffd0e6 28%,transparent 70%);filter:drop-shadow(0 0 12px #ff94c2)}
+ :global(.speaking-star .star-voice){max-width:210px;text-align:center;font:italic 400 12.5px/1.32 Georgia,'Times New Roman',serif;color:#fff7e6;text-shadow:0 1px 10px #000,0 0 16px rgba(255,205,112,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+ /* 7.2s "Welcome to STARA" Introduction Scene + Direct Seamless Morph into First Page! */
+ .welcome-shell,.talkroom{transition:opacity 1.35s cubic-bezier(.16,1,.3,1),transform 1.45s cubic-bezier(.16,1,.3,1),filter 1.35s cubic-bezier(.16,1,.3,1)}
+ .intro-hold{opacity:0!important;transform:translate3d(42px,0,0) scale(.94);filter:blur(12px);pointer-events:none!important}
+ .intro-morph{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
+ .intro-sky{position:fixed;top:max(24px,6.5vh);left:50%;transform:translateX(-50%);z-index:38;display:grid;justify-items:center;gap:8px;text-align:center;pointer-events:none;transition:opacity 1.1s ease,transform 1.3s cubic-bezier(.16,1,.3,1)}
+ .intro-sky.morph{opacity:0;transform:translate(-50%,-22px) scale(.94)}
+ .intro-title{margin:0;font:650 clamp(18px,2.8vw,28px)/1.15 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#ffd2e4;text-shadow:0 2px 20px #000,0 0 28px rgba(255,130,175,.55);transition:color .7s ease,text-shadow .7s ease,transform .8s cubic-bezier(.16,1,.3,1)}
+ .intro-sky.gold .intro-title{color:#fff6de;text-shadow:0 2px 24px #000,0 0 34px #ffd58a,0 0 70px #ffb04a;transform:scale(1.05)}
+ .intro-star{color:#ff94bc;transition:color .6s ease,text-shadow .6s ease}
+ .intro-sky.gold .intro-star{color:#ffe29a;text-shadow:0 0 18px #ffb04a}
+ .intro-beam{display:block;width:min(320px,72vw);height:1.5px;background:linear-gradient(90deg,transparent,#ff94bc 50%,transparent);box-shadow:0 0 14px #ff85b3;transform:scaleX(.35);opacity:.55;transition:transform .9s cubic-bezier(.16,1,.3,1),background .7s ease,box-shadow .7s ease,opacity .7s ease}
+ .intro-sky.gold .intro-beam{transform:scaleX(1);opacity:1;background:linear-gradient(90deg,transparent,#ffd58a 50%,transparent);box-shadow:0 0 22px #ffb04a}
+ .intro-enter{all:unset;pointer-events:auto;cursor:pointer;margin-top:4px;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,244,224,.72);border-bottom:1px solid rgba(255,213,138,.35);padding-bottom:2px;transition:color .2s}
+ .intro-enter:hover{color:#fff}
  /* The words of a moment, gold light on the sky: no plate behind them. */
  .cameword{all:unset;position:fixed;z-index:6;transform:translate(-50%,-50%);color:#ffe2a8;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 14px #ffb04a,0 0 2px #000;cursor:pointer;animation:wordin .5s cubic-bezier(.2,.7,.2,1) both}
  .cameword:hover,.cameword:focus-visible{color:#fff3d6;text-shadow:0 0 20px #ffb04a}
@@ -671,12 +745,11 @@
   :global(html){height:100%;overflow:hidden;overscroll-behavior:none}
   :global(body){position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
   :global(#app){position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
-  .field,.sky,.nebula{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh)}
+  .field,.sky,.nebula{top:var(--view-top,0px);bottom:auto;height:100vh;height:100lvh}
   nav{top:calc(var(--view-top,0px) + 8px);max-width:calc(100vw - 16px);box-sizing:border-box;padding:4px}
   nav button{padding:8px 6px}
   nav :global(.trigger){padding:8px 6px}
   nav .live{margin-left:4px}
-  :global(html.composing) nav{opacity:0;pointer-events:none}
   .bringroom{top:var(--view-top,0px);bottom:auto;height:var(--view-h,100dvh)}
  }
  @keyframes wordin{from{opacity:0;transform:translate(-50%,-30%) scale(.9)}}

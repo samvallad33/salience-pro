@@ -2,10 +2,11 @@
 // Keep the field and the composer in the same visible coordinate space.
 export const mobileSkyHeight=(height:number)=>Math.min(Math.max(0,height-160),Math.max(110,height*(height>520?.30:.38)));
 export const TYPING_DOCK_HEIGHT=136;
-export function mobileHeart(width:number,height:number,composing=false){
+export function mobileHeart(width:number,height:number,openOrComposing:number|boolean=false,composingArg?:boolean){
+ const composing=typeof openOrComposing==='boolean'?openOrComposing:(composingArg??false);
  const sky=mobileSkyHeight(height);
- const open=Math.max(0,height-TYPING_DOCK_HEIGHT);
- return {y:composing?open*.5:sky*(sky<150?.7:height>520?.61:.62),unit:composing?Math.min(width*.95,open*.95):Math.min(width*(height>520?.72:.7),sky*(height>520?.80:.85))};
+ const open=typeof openOrComposing==='number'?Math.max(0,openOrComposing):Math.max(0,height-TYPING_DOCK_HEIGHT);
+ return {x:width*.5,y:composing?open*.52:sky*(sky<150?.7:height>520?.61:.62),unit:composing?Math.min(width*.64,open*.68):Math.min(width*(height>520?.72:.7),sky*(height>520?.80:.85))};
 }
 export function visibleLayout(width:number,height:number,offsetTop:number,layoutHeight:number,editing:boolean){
  const phone=width<768;

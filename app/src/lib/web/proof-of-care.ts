@@ -271,25 +271,63 @@ export async function renderProofCard(receipt: ProofOfCareReceipt): Promise<Blob
     ctx.fill();
   }
 
-  // Symmetrical particle heart watermark on the right
-  const hx = W * 0.80, hy = H * 0.46, hs = 9.2;
-  const hGlow = ctx.createRadialGradient(hx, hy, 10, hx, hy, 190);
-  hGlow.addColorStop(0, 'rgba(255,195,120,0.26)');
-  hGlow.addColorStop(0.5, 'rgba(180,115,255,0.14)');
+  // Brilliant, iconic Cosmic Particle Heart on the right (vivid rose-gold silhouette + dual astrolabe rings!)
+  const hx = W * 0.80, hy = H * 0.45, hs = 9.8;
+  const hGlow = ctx.createRadialGradient(hx, hy, 8, hx, hy, 225);
+  hGlow.addColorStop(0, 'rgba(255,214,150,0.62)');
+  hGlow.addColorStop(0.32, 'rgba(255,112,166,0.44)');
+  hGlow.addColorStop(0.68, 'rgba(138,105,255,0.18)');
   hGlow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = hGlow;
   ctx.beginPath();
-  ctx.arc(hx, hy, 190, 0, Math.PI * 2);
+  ctx.arc(hx, hy, 225, 0, Math.PI * 2);
   ctx.fill();
 
-  for (let i = 0; i < 420; i++) {
-    const a = (i / 420) * Math.PI * 2;
+  // Dual celestial astrolabe rings around the Heart
+  for (let ring = 0; ring < 2; ring++) {
+    ctx.save();
+    ctx.translate(hx, hy + 8);
+    ctx.rotate(ring === 0 ? -0.34 : 0.42);
+    ctx.scale(1, ring === 0 ? 0.36 : 0.46);
+    ctx.strokeStyle = ring === 0 ? 'rgba(255,222,150,0.48)' : 'rgba(255,155,198,0.38)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 178 + ring * 20, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Crisp glowing heart contour trace
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,225,180,0.72)';
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = '#ff85b3';
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  for (let i = 0; i <= 240; i++) {
+    const a = (i / 240) * Math.PI * 2;
     const px = 16 * Math.pow(Math.sin(a), 3);
     const py = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) + 2.55;
-    const shell = 0.84 + nextRand() * 0.19;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,222,160,0.65)' : 'rgba(226,184,255,0.52)';
+    const sx = hx + px * hs, sy = hy + py * hs;
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // 1,100 multi-shell luminous particles filling the Heart
+  for (let i = 0; i < 1100; i++) {
+    const a = (i / 1100) * Math.PI * 2 + nextRand() * 0.02;
+    const px = 16 * Math.pow(Math.sin(a), 3);
+    const py = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) + 2.55;
+    const shell = i < 420 ? 0.92 + nextRand() * 0.11 : Math.sqrt(nextRand()) * 0.92;
+    ctx.fillStyle = shell > 0.86
+      ? 'rgba(255,244,214,0.92)'
+      : i % 2 === 0
+        ? 'rgba(255,158,196,0.78)'
+        : 'rgba(255,214,138,0.82)';
     ctx.beginPath();
-    ctx.arc(hx + px * shell * hs, hy + py * shell * hs, 1.15 + nextRand() * 1.1, 0, Math.PI * 2);
+    ctx.arc(hx + px * shell * hs, hy + py * shell * hs, shell > 0.86 ? 1.85 : 1.1 + nextRand() * 1.1, 0, Math.PI * 2);
     ctx.fill();
   }
 
