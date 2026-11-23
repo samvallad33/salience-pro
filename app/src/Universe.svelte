@@ -20,6 +20,7 @@
  import IdentityGlyph from './IdentityGlyph.svelte';
  import {identityGlyph} from './lib/identity-glyph';
  import {computeCounterfactualRipple,computeOrbitDrift} from './lib/causal-studio';
+ import {deriveKerrSingularity} from './lib/mind/kerr-composite';
 
  let {
   all,changes,lookup,born=null,rail=true,counts=[],clearLeft=0,
@@ -65,15 +66,54 @@
  // toward the cold violet rim as time passes (or when scrubbed forward +45d..+180d).
  let driftDays=$state(0);
  const driftReport=$derived(computeOrbitDrift(all,changes,driftDays));
- $effect(()=>{const d=driftDays;untrack(()=>mind.engine?.setOrbitDriftDays(d));});
- $effect(()=>()=>{mind.engine?.setOrbitDriftDays(0);mind.engine?.setCounterfactualDim(null,null);});
+ $effect(()=>{
+  const d=driftDays;
+  const driftingCount=driftReport.driftingAnchors.length;
+  const reduced=still;
+  const topDrift=driftReport.driftingAnchors[0];
+  const anchorPos=topDrift?anchors.find(a=>a.tag===topDrift.tag):undefined;
+  untrack(()=>{
+   mind.engine?.setOrbitDriftDays(d);
+   // #3 MLS-MPM emotional phase: viscoelastic tension under heavy orbit drift, liquid at calm rest.
+   mind.engine?.setEmotionalPhase(d>=45&&driftingCount>0?'viscoelastic':'liquid');
+   // #1 Relativistic Kerr Event Horizon: bends stars & Physarum around drifted outer-rim voids (0 when reduced motion).
+   if(reduced){
+    mind.engine?.setKerrState({mass:0,radiusUv:0});
+   }else if(d>0&&driftingCount>0){
+    const ux=anchorPos&&W>0?anchorPos.x/W:0.32;
+    const uy=anchorPos&&H>0?anchorPos.y/H:0.46;
+    mind.engine?.setKerrState(deriveKerrSingularity({
+     unspokenCount:Math.max(5,driftingCount*2+3),
+     conflictWeight:Math.min(1,d/90),
+     anchorUv:[ux,uy],
+    }));
+   }else{
+    const unspoken=all.filter(m=>m.tags.some(tg=>/constraint|boundary|fear|unspoken/i.test(tg))).length;
+    if(unspoken>=4){
+     mind.engine?.setKerrState(deriveKerrSingularity({unspokenCount:unspoken,conflictWeight:Math.min(0.6,unspoken/12)}));
+    }else{
+     mind.engine?.setKerrState({mass:0,radiusUv:0});
+    }
+   }
+  });
+ });
+ $effect(()=>()=>{
+  mind.engine?.setOrbitDriftDays(0);
+  mind.engine?.setCounterfactualDim(null,null);
+  mind.engine?.setCounterfactualDisabled([]);
+  mind.engine?.setEmotionalPhase('liquid');
+  mind.engine?.setKerrState({mass:0,radiusUv:0});
+ });
 
- // #4 Counterfactual "What If?" Ripple Map: toggle any memory to dim every downstream causal star & arc.
+ // #4 Counterfactual "What If?" Ripple Map + #5 Physarum Causal Mycelium starvation/rerouting.
  let counterfactualId=$state<string|null>(null);
  const ripple=$derived(counterfactualId?computeCounterfactualRipple(counterfactualId,all,changes):null);
  $effect(()=>{
   const r=ripple;
-  untrack(()=>mind.engine?.setCounterfactualDim(r?r.affectedIds:null,r?r.originId:null));
+  untrack(()=>{
+   mind.engine?.setCounterfactualDim(r?r.affectedIds:null,r?r.originId:null);
+   mind.engine?.setCounterfactualDisabled(r?[r.originId,...r.affectedIds]:[]);
+  });
  });
  function toggleCounterfactual(id:string){
   counterfactualId=counterfactualId===id?null:id;

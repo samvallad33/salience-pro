@@ -7,7 +7,7 @@
  import type {Change} from './lib/rsb';
  import {owner} from './lib/desktop/runtime';
  import {buildBeliefEvolutionTrees,type BeliefTree,type BeliefNode} from './lib/causal-studio';
- import {supersede,cache} from './lib/mind/bus';
+ import {supersede,cache,mind} from './lib/mind/bus';
 
  let {
   memories,changes,initialTopic=null,onClose,onChanged
@@ -61,6 +61,7 @@
   try{
    const done=await owner.correct(latest.id,evolveText.trim());
    supersede(latest.id,done.nodeId);
+   mind.engine?.triggerSupersedesShatter(1.0);
    const created=await owner.memory(done.nodeId).catch(()=>null);
    if(created)cache([created]);
    evolving=false;evolveText='';
@@ -211,7 +212,7 @@
 
     <div class="versions" role="tablist" aria-label="Versions">
      {#each currentTree.nodes as node,idx (node.memory.id)}
-      <button role="tab" aria-selected={activeNodeIdx===idx} class:on={activeNodeIdx===idx} onclick={()=>{activeNodeIdx=idx;evolving=false;}}>
+      <button role="tab" aria-selected={activeNodeIdx===idx} class:on={activeNodeIdx===idx} onclick={()=>{activeNodeIdx=idx;evolving=false;if(currentTree?.verifiedSupersession)mind.engine?.triggerSupersedesShatter(0.55);}}>
        v{node.versionIndex} · {node.dateLabel}{node.isCurrent?' · current':''}
       </button>
      {/each}

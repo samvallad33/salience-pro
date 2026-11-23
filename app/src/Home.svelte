@@ -28,6 +28,7 @@
  import {fly,burst,rsbSwarm} from './lib/mind/flight';
  import {captureSupported,captureCinemaClip} from './lib/mind/capture';
  import {openGuardianOrb} from './lib/mind/guardian-orb';
+ import {deriveKerrSingularity} from './lib/mind/kerr-composite';
  import {listTimeCapsules,evaluateTimeCapsules} from './lib/web/time-capsules';
  import {previewDraft} from './lib/web/reflex-preview';
  import {selectRsbScene,rsbImportanceOf,playRsbSceneAudio,primeRsbAudio,RSB_SCENE_META,RSB_MODES,RSB_TIMING,type RsbSceneMode} from './lib/mind/rsb-director';
@@ -87,7 +88,14 @@
  let lastFullRsbMode:RsbSceneMode|null=null;
  let recentRsbModes:RsbSceneMode[]=[];
  const still=$derived(motion.reduced);
- $effect(()=>{const reduced=still;document.documentElement.classList.toggle('reduced-motion',reduced);mind.engine?.setReduced(reduced);});
+ $effect(()=>{const reduced=still;document.documentElement.classList.toggle('reduced-motion',reduced);mind.engine?.setReduced(reduced);if(reduced)mind.engine?.setKerrState({mass:0,radiusUv:0});});
+ function syncCapsulePhysics(sealed:{id:string}[]){
+  mind.engine?.setCapsuleStars(sealed);
+  if(still){mind.engine?.setKerrState({mass:0,radiusUv:0});return;}
+  if(sealed.length>0){
+   mind.engine?.setKerrState(deriveKerrSingularity({unspokenCount:Math.max(5,sealed.length+4),conflictWeight:Math.min(0.65,0.2+sealed.length*0.14),anchorUv:[0.28,0.44]}));
+  }
+ }
  const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  const keyOf=(c:{receiptId:string|null;memoryId:string;triggerId:string})=>c.receiptId??`${c.memoryId}:${c.triggerId}`;
  const pretty=(tag:string)=>tag.includes(':')?tag.slice(tag.indexOf(':')+1):tag;
@@ -218,6 +226,12 @@
   if(!m.previewMode){lastFullRsbAt=nowMs;lastFullRsbMode=mode;}
   // ── 5-SECOND CENTER-STAGE RSB SCENE (FRAMELESS CELESTIAL SKY WORDS + HEART DEAD-CENTER + FLYING ORBS) ──
   rsbTakeover=true;
+  if(mode==='alert'){
+   e.setEmotionalPhase('viscoelastic');
+   if(!still)e.setKerrState(deriveKerrSingularity({unspokenCount:8,conflictWeight:0.85,isAlertMode:true,anchorUv:[0.34,0.46]}));
+  }else{
+   e.setEmotionalPhase('liquid');
+  }
   e.startRsbScene({mode,importance,durationSec:RSB_TIMING.totalSec});
   const stopAudio=playRsbSceneAudio(mode);
   const stopSwarm=rsbSwarm(()=>e.heart(),mode,3650);
@@ -231,6 +245,7 @@
   const detMs=Math.round(RSB_TIMING.detonateAt*1000);
   sceneTimers.push(setTimeout(()=>{
    if(skipped)return;
+   if(mode==='alert')e.triggerSupersedesShatter(0.92);
    const h=e.heart();
    burst({x:h.x,y:h.y,r:Math.max(24,h.r*0.36)},'gold','small');
    e.thread('heart',{id:m.memoryId},'gold',2.2,0.5);
@@ -254,6 +269,11 @@
   stopSwarm();
   if(skipped)stopAudio();
   e.endRsbScene();
+  if(mode==='alert'){
+   e.setEmotionalPhase('liquid');
+   const sealed=listTimeCapsules().filter(c=>c.status==='sealed');
+   if(sealed.length&&!still)syncCapsulePhysics(sealed);else e.setKerrState({mass:0,radiusUv:0});
+  }
   const from=e.release(m.memoryId);
   if(tag?.key===key)tag=null;
   if(rsbCinema?.key===key)rsbCinema=null;
@@ -325,7 +345,10 @@
    on('capsules',()=>{capsulesOpen=true;proofMemory=null;beliefTreeOpen=false;}),
    on('capsuleUnlocked',cap=>{
     capsuleReveal=cap;
-    mind.engine?.setCapsuleStars(listTimeCapsules().filter(c=>c.status==='sealed'));
+    const rem=listTimeCapsules().filter(c=>c.status==='sealed');
+    syncCapsulePhysics(rem);
+    if(!rem.length)mind.engine?.setKerrState({mass:0,radiusUv:0});
+    mind.engine?.triggerSupersedesShatter(0.75);
     mind.engine?.tapHeart();
     primeRsbAudio();
     playRsbSceneAudio('timebridge');
@@ -371,7 +394,7 @@
    const raises=rows.filter(c=>c.direction==='raise');
    engine.setMemories(list.memories.map(asField));
    engine.setBoosts(boostsOf(rows));
-   engine.setCapsuleStars(listTimeCapsules().filter(c=>c.status==='sealed'));
+   syncCapsulePhysics(listTimeCapsules().filter(c=>c.status==='sealed'));
    void evaluateTimeCapsules({nowMs:Date.now()}).then(hits=>{if(hits[0])emit('capsuleUnlocked',{id:hits[0].id,title:hits[0].title,message:hits[0].message,unlockedBy:hits[0].unlockedBy||'Calendar gate reached'});}).catch(()=>{});
    engine.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');engine.wake();engine.loop();
    // Welcome back: what came back while the person was away wears gold and is waiting on the tab.
@@ -587,7 +610,7 @@
  <BeliefTreeModal memories={[...memories.values()]} changes={cachedChanges} initialTopic={beliefTreeTopic} onClose={()=>beliefTreeOpen=false}/>
 {/if}
 {#if capsulesOpen&&!welcome}
- <TimeCapsuleDrawer onClose={()=>capsulesOpen=false} onCapsulesChanged={sealed=>mind.engine?.setCapsuleStars(sealed)} onDetonate={cap=>{capsulesOpen=false;emit('capsuleUnlocked',{id:cap.id,title:cap.title,message:cap.message,unlockedBy:cap.unlockedBy||'Deterministic trigger'});}}/>
+ <TimeCapsuleDrawer onClose={()=>capsulesOpen=false} onCapsulesChanged={sealed=>{syncCapsulePhysics(sealed);if(!sealed.length)mind.engine?.setKerrState({mass:0,radiusUv:0});}} onDetonate={cap=>{capsulesOpen=false;emit('capsuleUnlocked',{id:cap.id,title:cap.title,message:cap.message,unlockedBy:cap.unlockedBy||'Deterministic trigger'});}}/>
 {/if}
 {#if proofMemory&&!welcome}
  <ProofOfCareModal memory={proofMemory} onClose={()=>proofMemory=null}/>

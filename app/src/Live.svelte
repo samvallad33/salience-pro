@@ -120,6 +120,7 @@
    const was=editing.id;
    const done=await owner.correct(editing.id,editing.text);
    supersede(was,done.nodeId);
+   mind.engine?.triggerSupersedesShatter(1.0);
    editing=null;
    if(picked===was)picked=done.nodeId;
    note={text:'Saved as a new version. The earlier wording stays in your history.'};
