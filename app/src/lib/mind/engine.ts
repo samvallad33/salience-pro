@@ -24,7 +24,7 @@ export type Tone = 'violet' | 'gold' | 'teal';
 const MAX_ORB = 200;
 const THREADS = 4;
 const TONE: Record<Tone, number> = { violet: 0, gold: 1, teal: 2 };
-const LILAC: [number, number, number] = [0.8, 0.72, 1.0];
+const LILAC: [number, number, number] = [0.78, 0.44, 1.0];
 const TAU = Math.PI * 2;
 
 function hashStr(s: string): number {
@@ -379,8 +379,8 @@ export class MindEngine {
     const heartFrom = this.N - this.heartCount;
     const sampleArc = this.buildHeartArcTable();
     const totalPairs = Math.max(1, Math.floor(this.heartCount / 2));
-    const bodyPairs = Math.max(1, Math.floor(totalPairs * 0.88));
-    const S = 0.01625;
+    const bodyPairs = Math.max(1, Math.floor(totalPairs * 0.80));
+    const S = 0.0175;
     for (let i = 0; i < this.N; i++) {
       const o = i * 12;
       if (i >= heartFrom) {
@@ -390,23 +390,23 @@ export class MindEngine {
         let arcU = 0;
         let shellF = 1;
         if (pairIdx < bodyPairs) {
-          // Single continuous velvet 3D volume (0.02..0.96): zero concentric rings, zero hard neon border!
-          arcU = (pairIdx * 0.61803398875 + (r() - 0.5) * 0.04) % 1;
+          // Single continuous velvet 3D volume (0.02..0.94): zero concentric rings, zero hard neon border!
+          arcU = (pairIdx * 0.61803398875 + (r() - 0.5) * 0.05) % 1;
           if (arcU < 0) arcU += 1;
           const uRad = (pairIdx * 0.7548776662 + 0.19) % 1;
-          shellF = Math.max(0.02, Math.pow(uRad, 0.56) * 0.94 + (r() - 0.5) * 0.05);
+          shellF = Math.max(0.02, Math.pow(uRad, 0.58) * 0.92 + (r() - 0.5) * 0.06);
         } else {
-          // Soft gossamer outer breath-veil (0.86..1.05): gently feathers the silhouette into space.
+          // Wide dreamy gossamer outer mist (0.82..1.14): melts the silhouette smoothly into the purple nebula.
           const m = pairIdx - bodyPairs;
-          arcU = (m * 0.61803398875 + (r() - 0.5) * 0.05) % 1;
+          arcU = (m * 0.61803398875 + (r() - 0.5) * 0.06) % 1;
           if (arcU < 0) arcU += 1;
-          shellF = 0.86 + Math.pow(r(), 1.35) * 0.19;
+          shellF = 0.82 + Math.pow(r(), 1.15) * 0.32;
         }
         const [hx, hy] = sampleArc(arcU);
         const clampedShell = Math.min(1, shellF);
         const domeZ = Math.sqrt(Math.max(0, 1 - clampedShell * clampedShell));
-        data[o] = side * hx * shellF * S + (r() - 0.5) * 0.0046;
-        data[o + 1] = hy * shellF * S + (r() - 0.5) * 0.0046;
+        data[o] = side * hx * shellF * S + (r() - 0.5) * 0.0075;
+        data[o + 1] = hy * shellF * S + (r() - 0.5) * 0.0075;
         data[o + 2] = r();
         data[o + 3] = r();
         data[o + 4] = shellF;
@@ -575,8 +575,8 @@ export class MindEngine {
         const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1e-6;
         if (d < gap) { const push = (gap - d) / 2 / d; p.x -= dx * push; p.y -= dy * push; q.x += dx * push; q.y += dy * push; }
       }
-      // Keep clear of the heart.
-      for (const p of pts) { const d = Math.hypot(p.x, p.y); if (d < 0.44) { p.x *= 0.44 / d; p.y *= 0.44 / d; } }
+      // Keep clear of the heart so orbiting crystal gems frame it cleanly.
+      for (const p of pts) { const d = Math.hypot(p.x, p.y); if (d < 0.54) { p.x *= 0.54 / d; p.y *= 0.54 / d; } }
     }
     const next = new Map<string, Orb>();
     for (const p of pts) {
@@ -909,7 +909,8 @@ export class MindEngine {
     const g = this.geo();
     // Aim from the orb's own place (a new orb has not moved there yet), entering from the
     // field edge nearest it, so the light never crosses the heart.
-    const th = o.theta + this.spin;
+    const orbVel = this.reduced ? 0 : (0.068 / (0.40 + o.rho)) * (o.h > 0.28 ? 1 : -0.82);
+    const th = o.theta + this.spin + this.now() * orbVel;
     const cos = Math.cos(th);
     const tx = g.cx + cos * o.rho * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * o.rho * g.hy;
     if (o.r === 0) { o.x = tx; o.y = ty; o.r = 1; }
@@ -1049,13 +1050,13 @@ export class MindEngine {
     this.idleLevel += ((this.idle ? 1 : 0) - this.idleLevel) * (1 - Math.exp(-dt / 1.5));
     this.thinkLevel += (this.thinking - this.thinkLevel) * (1 - Math.exp(-dt * 6.5));
 
-    // Heartbeat: calm at rest, quicker while thinking, slow when the person is away.
-    const period = this.thinking ? 0.8 : this.idle ? 1.6 : 1.2;
+    // Heartbeat: calm and poised at rest, quicker while thinking, slow when the person is away.
+    const period = this.thinking ? 0.95 : this.idle ? 2.1 : 1.75;
     if (t - this.beatAt >= period) this.beatAt = t;
     const ph = t - this.beatAt;
     if (!this.reduced) {
-      // About one full turn every twenty minutes: slow enough to read as drift, never as motion to follow.
-      this.spin = (this.spin + dt * 0.005 * (1 - 0.6 * this.idleLevel)) % TAU;
+      // Graceful continuous galactic drift around the Heart so the sky is visibly alive.
+      this.spin = (this.spin + dt * 0.022 * (1 - 0.5 * this.idleLevel)) % TAU;
       if (t >= this.nextGlim && this.orbOrder.length) {
         const pool = this.orbOrder.filter(o => !o.hidden && o.alpha > 0.05);
         const o = pool[Math.floor(this.sky() * pool.length)];
@@ -1064,9 +1065,9 @@ export class MindEngine {
       }
       if (t >= this.nextMeteor) { this.spawnMeteor(g, t); this.nextMeteor = t + 2.2 + this.sky() * 3.8; }
     }
-    let beat = Math.exp(-(((ph - 0.03) / 0.04) ** 2)) + 0.55 * Math.exp(-(((ph - 0.22) / 0.05) ** 2));
+    let beat = 0.52 * Math.exp(-(((ph - 0.04) / 0.055) ** 2)) + 0.30 * Math.exp(-(((ph - 0.24) / 0.065) ** 2));
     const kt = t - this.keyAt;
-    beat += (kt >= 0 && kt < 1 ? 0.3 * Math.exp(-kt / 0.12) : 0) + 0.55 * rsb * rsbPulse + 0.62 * this.voiceRms + 0.32 * this.introShine;
+    beat += (kt >= 0 && kt < 1 ? 0.24 * Math.exp(-kt / 0.14) : 0) + 0.48 * rsb * rsbPulse + 0.55 * this.voiceRms + 0.26 * this.introShine;
     if (this.reduced) beat *= 0.4;
     const sd = t - this.surge.at;
     const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
@@ -1077,9 +1078,8 @@ export class MindEngine {
     const kl = 1 - Math.exp(-dt * 3);
     this.lean = [this.lean[0] + (target[0] - this.lean[0]) * kl, this.lean[1] + (target[1] - this.lean[1]) * kl];
 
-    // Lights glide to their places on a damped spring and stay dim, so the heart leads.
-    // The cursor brings out the ones near it; typing wakes them all.
-    const k = 1 - Math.exp(-dt * 4.5);
+    // Crystal star-gems orbit gracefully on differential Keplerian rings around the Heart.
+    const k = 1 - Math.exp(-dt * 5.2);
     const kf = 1 - Math.exp(-dt * 8);
     const ka = 1 - Math.exp(-dt * 5);
     const rs = this.stageRadius(g);
@@ -1092,7 +1092,8 @@ export class MindEngine {
     const maxMemOrbs = Math.max(1, MAX_ORB - this.capsuleStars.length);
     for (const o of this.orbOrder) {
       if (n >= maxMemOrbs) break;
-      const th = o.theta + this.spin;
+      const orbVel = this.reduced ? 0 : (0.068 / (0.40 + o.rho)) * (o.h > 0.28 ? 1 : -0.82);
+      const th = o.theta + this.spin + t * orbVel;
       const cos = Math.cos(th);
       // #10 Orbit Drift Seismograph: physical FSRS-6 retrievability shifts rho outward & cools color to twilight violet.
       let rhoEff = o.rho;
@@ -1148,7 +1149,7 @@ export class MindEngine {
         tx = tx + (flyX - tx) * rsb;
         ty = ty + (flyY - ty) * rsb;
       }
-      if (!this.reduced) { tx += Math.sin(t * TAU / (7 + 4 * o.h) + o.h * 9) * 1.5; ty += Math.cos(t * TAU / (8 + 3 * o.h) + o.h * 5) * 1.5; }
+      if (!this.reduced) { tx += Math.sin(t * 1.05 + o.h * 9) * 6.5; ty += Math.cos(t * 0.88 + o.h * 5) * 5.5; }
       if (o.r === 0 || this.reduced) { o.x = o.r === 0 ? g.cx : tx; o.y = o.r === 0 ? g.cy : ty; }
       const kOrb = rsb > 0.05 ? 1 - Math.exp(-dt * 9.5) : k;
       o.x += (tx - o.x) * kOrb; o.y += (ty - o.y) * kOrb;
@@ -1172,20 +1173,18 @@ export class MindEngine {
       // Neighbours of the stage hush so the memory that came back is the only thing up there.
       const near = staged && staged !== o && Math.hypot(o.x - sp[0], o.y - sp[1]) < rs + o.r + 24 ? 1 : 0;
       o.hush += (near - o.hush) * ka;
-      // Small and dim at rest. A light comes up only while you type, or when its memory is new,
-      // referenced by a reply (flare), hovered (that one light) or just arrived from another AI.
-      // Each light twinkles on its own slow rhythm, so the sky is never a still photograph.
-      const twinkle = this.reduced ? 0 : 0.08 * Math.sin(t * (0.5 + 0.6 * o.h) + o.h * 40);
-      const rest = (boost > 0 ? 0.42 : 0.32) + twinkle;
+      // Crisp sparkling crystal gems orbiting the Heart: vivid clarity at rest and lively prism twinkle.
+      const twinkle = this.reduced ? 0 : 0.14 * Math.sin(t * (1.2 + 1.4 * o.h) + o.h * 40);
+      const rest = (boost > 0 ? 0.94 : 0.82) + twinkle;
       const rsbGold = rsb > 0.01 ? rsb * (0.45 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4.0 + o.h * 23))) : 0;
-      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.65 * this.heat + 0.75 * focus + teal + glim + 0.45 * rsb);
+      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.45 * this.heat + 0.65 * focus + teal + glim + 0.45 * rsb);
       const disabledStar = this.counterfactualDisabled.has(o.m.id);
       const wakeK = this.reduced ? 1 : ease((t - this.wakeAt - 0.5 - o.rank) / 0.6);
       const targetAlpha = o.hidden ? 0 : wakeK * lit * (disabledStar ? 0.14 : 1);
       o.alpha += (targetAlpha - o.alpha) * ka;
 
-      const breathe = this.reduced ? 1 : 1 + 0.06 * Math.sin(t * TAU / 4.5 + o.h * TAU);
-      const star = (2.6 + 1.8 * clamp01(o.m.retention)) * (1 - 0.3 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * (1 + 0.9 * focus + 0.35 * glim + 0.32 * rsb) * (1 - 0.45 * o.hush);
+      const breathe = this.reduced ? 1 : 1 + 0.08 * Math.sin(t * TAU / 3.8 + o.h * TAU);
+      const star = (5.8 + 3.0 * clamp01(o.m.retention)) * (1 - 0.22 * o.rank) * (boost > 0 ? 1.18 : 1) * breathe * (1 + 0.72 * focus + 0.30 * glim + 0.28 * rsb) * (1 - 0.45 * o.hush);
       o.r = star + (rs - star) * Math.max(0, sw);
       const cfDimmed = this.cfDimIds ? this.cfDimIds.has(o.m.id) : false;
       const cfOrigin = this.cfOriginId === o.m.id;
@@ -1198,19 +1197,19 @@ export class MindEngine {
       const j = n * 12;
       od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = (o.r * (cfDimmed ? 0.65 : cfOrigin ? 1.35 : 1 - 0.18 * driftCold)) * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush) * cfAlpha;
       od[j + 4] = orbRgb[0]; od[j + 5] = orbRgb[1]; od[j + 6] = orbRgb[2];
-      od[j + 7] = (0.25 + 0.6 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb + (cfOrigin ? 0.65 : 0)) * (cfDimmed ? 0.18 : 1);
+      od[j + 7] = (0.55 + 0.55 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb + (cfOrigin ? 0.65 : 0)) * (cfDimmed ? 0.18 : 1);
       od[j + 8] = cfDimmed ? 0 : Math.max(o.gold, rsbGold, cfOrigin ? 0.85 : 0); od[j + 9] = clamp01(sw); od[j + 10] = cfOrigin ? 1 : focus; od[j + 11] = teal;
       n++;
     }
     // #5 Event-Locked Time Capsule Stars: dormant luminous sapphire stars orbiting the Heart.
     for (let ci = 0; ci < this.capsuleStars.length && n < MAX_ORB; ci++) {
       const cap = this.capsuleStars[ci];
-      const ang = cap.angle - this.spin * 1.4 + t * (this.reduced ? 0 : 0.045);
+      const ang = cap.angle - this.spin * 1.4 + t * (this.reduced ? 0 : 0.065);
       const cxp = g.cx + Math.cos(ang) * cap.rho * (Math.cos(ang) > 0 ? g.hxR : g.hx);
       const cyp = g.cy + Math.sin(ang) * cap.rho * g.hy;
-      const pulse = this.reduced ? 0.85 : 0.72 + 0.28 * Math.sin(t * 2.1 + ci * 1.7);
+      const pulse = this.reduced ? 0.85 : 0.78 + 0.22 * Math.sin(t * 2.1 + ci * 1.7);
       const j = n * 12;
-      od[j] = cxp * d; od[j + 1] = cyp * d; od[j + 2] = (5.4 + 1.4 * pulse) * d; od[j + 3] = 0.88 * pulse;
+      od[j] = cxp * d; od[j + 1] = cyp * d; od[j + 2] = (5.8 + 1.4 * pulse) * d; od[j + 3] = 0.92 * pulse;
       od[j + 4] = 0.22; od[j + 5] = 0.62; od[j + 6] = 1.0;
       od[j + 7] = 0.85 * pulse;
       od[j + 8] = 0; od[j + 9] = 0; od[j + 10] = 0.55; od[j + 11] = 0.65;
@@ -1225,10 +1224,9 @@ export class MindEngine {
     const tapAge = t - this.tapAt;
     u.set([tapAge >= 0 && tapAge < 1.6 && !this.reduced ? tapAge : -1, period, kt >= 0 && kt < 1.2 && !this.reduced ? kt : -1, wake], 16);
     u.set([beat, surge, this.reduced ? -1 : ph, this.thinkLevel], 20);
-    // Soft trails at rest; while the camera glides between rooms they stay short, so the move
-    // reads as a calm glide instead of streaks across the sky.
+    // Crisp low persistence at rest so orbiting crystal gems stay razor-sharp without motion-blur smudge.
     const moving = Math.min(1, Math.max(Math.abs((this.room === 'talk' ? 0 : 1) - this.roomK), Math.abs((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK), Math.abs((this.room === 'person' ? 1 : 0) - this.perK)) * 4);
-    const baseTrail = Math.min(0.9, Math.pow(0.7 - 0.45 * moving, dt * 60));
+    const baseTrail = Math.min(0.45, Math.pow(0.34 - 0.24 * moving, dt * 60));
     const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.74, dt * 60)) : baseTrail;
     const centerStage = Math.max(rsb, ease(this.introMorph));
     const heartPresence = clamp01(1 - g.u);

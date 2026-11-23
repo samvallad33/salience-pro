@@ -66,7 +66,7 @@ export class WebGLField{
  draw(u:Float32Array,orbs:Float32Array,count:number,cells:number,physarumTex?:WebGLTexture|null,drawExtraHdr?:()=>void){
   const g=this.gl;this.resize(u[0],u[1]);g.bindFramebuffer(g.FRAMEBUFFER,this.hdr.framebuffer);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE);
   // Fresh target, so the original gain uses full light rather than a trail attenuation.
-  const gain=u[26];u[26]=this.hdrFloat?1:.45;
+  const gain=u[26];u[26]=this.hdrFloat?1:.85;
   this.use('cells',u,this.hdr);g.bindVertexArray(this.cells);g.drawArraysInstanced(g.TRIANGLES,0,6,cells);
   if(drawExtraHdr)drawExtraHdr();
   if(count){this.use('orbs',u,this.hdr);g.bindVertexArray(this.orbs);g.bindBuffer(g.ARRAY_BUFFER,this.orbBuffer);g.bufferSubData(g.ARRAY_BUFFER,0,orbs);g.drawArraysInstanced(g.TRIANGLES,0,6,count);}

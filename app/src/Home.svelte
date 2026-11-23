@@ -670,8 +670,8 @@
  .field{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;background:#04040a;transition:opacity .32s ease}
  .field.off{opacity:0;pointer-events:none}
  .nebula{position:fixed;inset:0;z-index:0;pointer-events:none;background:
-  radial-gradient(ellipse 60% 45% at 78% 18%,#1b142833,transparent 72%),
-  radial-gradient(ellipse 50% 40% at 12% 85%,#0c384433,transparent 72%)}
+  radial-gradient(ellipse 65% 52% at 76% 20%,#5a24a655,transparent 72%),
+  radial-gradient(ellipse 58% 48% at 18% 82%,#38187d4d,transparent 72%)}
  .room{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
  .room > :global(*){pointer-events:auto}
  .room[hidden]{display:none}

@@ -40,6 +40,7 @@ describe('Apple iOS Safari + Google Chrome Audit & Cinema Verification', () => {
       expect(src, `${name} leaked U.v`).not.toContain('U.v');
       expect(src, `${name} leaked atan2`).not.toContain('atan2(');
       expect(src, `${name} leaked textureSampleLevel`).not.toContain('textureSampleLevel(');
+      expect(src, `${name} leaked WGSL input struct field i.*`).not.toMatch(/\bi\.[A-Za-z_]/);
       expect(src, `${name} must assign fragColor or gl_Position`).toMatch(/fragColor\s*=|gl_Position\s*=/);
     }
     // Verify WebGPU retains full 8-octave turb + 6-band rygcbv, while iOS WebGL2 caps cleanly to 4-octave + 3-band RGB!
