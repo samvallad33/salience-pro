@@ -15,6 +15,16 @@ interface Env {
 }
 type Context = { request: Request; env: Env };
 
+type RsbTier = 'quiet' | 'whisper' | 'remembered';
+type RsbTone = 'heads-up' | 'gentle';
+interface RsbSignal {
+  tier?: RsbTier;
+  tone?: RsbTone;
+}
+
+const VALID_RSB_TIERS = new Set<RsbTier>(['quiet', 'whisper', 'remembered']);
+const VALID_RSB_TONES = new Set<RsbTone>(['heads-up', 'gentle']);
+
 const headers = {
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store',
@@ -24,6 +34,128 @@ const headers = {
 };
 const error = (message: string, status: number, code?: string) =>
   Response.json({ error: message, ...(code ? { code } : {}) }, { status, headers });
+
+function unwrapSchemaRoot(schema: unknown): Record<string, any> | null {
+  if (!schema || typeof schema !== 'object') return null;
+  const obj = schema as Record<string, any>;
+  if (obj.schema && typeof obj.schema === 'object') return obj.schema as Record<string, any>;
+  if (obj.json_schema && typeof obj.json_schema === 'object') {
+    const inner = obj.json_schema as Record<string, any>;
+    return (inner.schema && typeof inner.schema === 'object' ? inner.schema : inner) as Record<string, any>;
+  }
+  return obj;
+}
+
+function defaultForSchemaProp(prop: Record<string, any> | undefined): unknown {
+  if (!prop || typeof prop !== 'object') return null;
+  if (Array.isArray(prop.enum) && prop.enum.length > 0) return prop.enum[0];
+  switch (prop.type) {
+    case 'array':
+      return [];
+    case 'string':
+      return '';
+    case 'boolean':
+      return false;
+    case 'integer':
+    case 'number':
+      return 0;
+    case 'object':
+      return {};
+    default:
+      return null;
+  }
+}
+
+/**
+ * Compact deterministic JSON repair & schema guard used when Workers AI `json_schema`
+ * constrained decoding times out or wraps JSON in fences/truncated tails.
+ * Returns canonical serialized JSON if repair succeeds, or `null` if unrecoverable.
+ */
+function repairAndGuardJson(raw: string, rawSchema: unknown): string | null {
+  const schemaRoot = unwrapSchemaRoot(rawSchema);
+  let candidate = raw.trim();
+  if (!candidate) return null;
+
+  // Strip Markdown ```json ... ``` fences if present.
+  const fenceMatch = candidate.match(/```(?:json)?\s*([\s\S]*?)(?:```|$)/i);
+  if (fenceMatch && fenceMatch[1]?.trim()) {
+    candidate = fenceMatch[1].trim();
+  }
+
+  const firstBrace = candidate.indexOf('{');
+  if (firstBrace === -1) return null;
+  const lastBrace = candidate.lastIndexOf('}');
+  let slice = lastBrace > firstBrace ? candidate.slice(firstBrace, lastBrace + 1) : candidate.slice(firstBrace);
+
+  const tryParse = (txt: string): Record<string, unknown> | null => {
+    try {
+      const val = JSON.parse(txt);
+      return val && typeof val === 'object' && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  let parsed = tryParse(slice);
+  if (!parsed) {
+    // Deterministic structural repair: strip trailing commas and close unclosed strings/brackets/braces.
+    let cleaned = slice.replace(/,\s*([}\]])/g, '$1');
+    const stack: ('}' | ']')[] = [];
+    let inStr = false;
+    let esc = false;
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (inStr) {
+        if (esc) {
+          esc = false;
+        } else if (ch === '\\') {
+          esc = true;
+        } else if (ch === '"') {
+          inStr = false;
+        }
+      } else if (ch === '"') {
+        inStr = true;
+      } else if (ch === '{') {
+        stack.push('}');
+      } else if (ch === '[') {
+        stack.push(']');
+      } else if ((ch === '}' || ch === ']') && stack.at(-1) === ch) {
+        stack.pop();
+      }
+    }
+    if (inStr) cleaned += '"';
+    cleaned = cleaned.replace(/[,:\s]+$/, '');
+    while (stack.length > 0) {
+      cleaned += stack.pop();
+    }
+    cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
+    parsed = tryParse(cleaned);
+  }
+
+  if (!parsed) return null;
+
+  if (schemaRoot) {
+    const props =
+      schemaRoot.properties && typeof schemaRoot.properties === 'object'
+        ? (schemaRoot.properties as Record<string, Record<string, any>>)
+        : {};
+    const required = Array.isArray(schemaRoot.required)
+      ? (schemaRoot.required.filter((k: unknown) => typeof k === 'string') as string[])
+      : [];
+    for (const key of required) {
+      if (!(key in parsed) || parsed[key] === undefined) {
+        parsed[key] = defaultForSchemaProp(props[key]);
+      }
+    }
+    if (schemaRoot.additionalProperties === false && Object.keys(props).length > 0) {
+      for (const key of Object.keys(parsed)) {
+        if (!(key in props)) delete parsed[key];
+      }
+    }
+  }
+
+  return JSON.stringify(parsed);
+}
 
 export async function onRequestPost({ request, env }: Context) {
   if (env.AI_FREE_CONFIRMED !== 'true') {
@@ -54,6 +186,7 @@ export async function onRequestPost({ request, env }: Context) {
     model?: string;
     max_tokens?: number;
     thinking?: boolean;
+    rsb?: RsbSignal;
   };
   try {
     body = JSON.parse(raw);
@@ -71,6 +204,31 @@ export async function onRequestPost({ request, env }: Context) {
     )
   ) {
     return error('That message could not be read.', 400);
+  }
+
+  // Strict zero-PII validation on optional `rsb` cadence/tone signal: only closed enum tokens allowed.
+  let rsbTier: RsbTier = 'quiet';
+  let rsbTone: RsbTone | undefined;
+  if (body.rsb !== undefined) {
+    if (!body.rsb || typeof body.rsb !== 'object' || Array.isArray(body.rsb)) {
+      return error('That message could not be read.', 400);
+    }
+    const rsbKeys = Object.keys(body.rsb);
+    if (rsbKeys.some(k => k !== 'tier' && k !== 'tone')) {
+      return error('That message could not be read.', 400);
+    }
+    if (body.rsb.tier !== undefined) {
+      if (!VALID_RSB_TIERS.has(body.rsb.tier)) {
+        return error('That message could not be read.', 400);
+      }
+      rsbTier = body.rsb.tier;
+    }
+    if (body.rsb.tone !== undefined) {
+      if (!VALID_RSB_TONES.has(body.rsb.tone)) {
+        return error('That message could not be read.', 400);
+      }
+      rsbTone = body.rsb.tone;
+    }
   }
 
   // Verify optional cryptographic ECDSA P-256 Pro lease token before checking quotas.
@@ -130,10 +288,20 @@ export async function onRequestPost({ request, env }: Context) {
     }
 
     const start = Date.now();
+    // Calibrate default temperature by zero-PII RSB tone/tier:
+    // - `0.56` for `heads-up` safety/constraint turns,
+    // - `0.64` for `gentle` + `remembered` turns,
+    // - `0.72` otherwise.
+    const calibratedDefaultTemp =
+      rsbTone === 'heads-up'
+        ? 0.56
+        : rsbTier === 'remembered' && rsbTone === 'gentle'
+          ? 0.64
+          : 0.72;
     const temp =
       typeof body.temperature === 'number' && Number.isFinite(body.temperature)
         ? Math.max(0.05, Math.min(0.9, body.temperature))
-        : 0.72;
+        : calibratedDefaultTemp;
     const enableThinking = body.thinking === true;
     const baseMaxTokens =
       typeof body.max_tokens === 'number' && Number.isFinite(body.max_tokens)
@@ -168,16 +336,34 @@ export async function onRequestPost({ request, env }: Context) {
     let lastError: unknown;
 
     const hasSchema = Boolean(body.schema && typeof body.schema === 'object');
+    const schemaRoot = hasSchema ? unwrapSchemaRoot(body.schema) : null;
+    const schemaKeys =
+      schemaRoot?.properties && typeof schemaRoot.properties === 'object'
+        ? Object.keys(schemaRoot.properties as Record<string, unknown>).slice(0, 12)
+        : [];
     const attempts = hasSchema ? [true, false] : [false];
 
     for (const useSchema of attempts) {
       try {
         // Never combine json_schema constrained decoding with <think> tokens; keep fallback fast too.
         const useThinking = !useSchema && enableThinking && attempts.length === 1;
+        const effectiveMessages =
+          hasSchema && !useSchema
+            ? [
+                {
+                  role: 'system',
+                  content: `Output ONLY a single valid JSON object${
+                    schemaKeys.length ? ` with keys (${schemaKeys.join(', ')})` : ''
+                  }. Do not include markdown fences or extra commentary.`,
+                },
+                ...body.messages,
+              ]
+            : body.messages;
+        const effectiveTemp = hasSchema && !useSchema ? Math.min(temp, 0.25) : temp;
         const input: Record<string, unknown> = {
-          messages: body.messages,
+          messages: effectiveMessages,
           max_tokens: maxTokens,
-          temperature: temp,
+          temperature: effectiveTemp,
           chat_template_kwargs: { enable_thinking: useThinking },
           ...(useSchema ? { response_format: { type: 'json_schema', json_schema: body.schema } } : {}),
         };
@@ -186,6 +372,18 @@ export async function onRequestPost({ request, env }: Context) {
         if (extracted !== undefined) {
           const cleaned = stripThink(extracted);
           if (cleaned) {
+            if (hasSchema) {
+              const repaired = repairAndGuardJson(cleaned, body.schema);
+              if (repaired !== null) {
+                rawText = repaired;
+                usedModel = primaryModel;
+                break;
+              }
+              if (useSchema) {
+                // Trigger compact deterministic retry before falling back to raw free text.
+                continue;
+              }
+            }
             rawText = cleaned;
             usedModel = primaryModel;
             break;
@@ -210,6 +408,7 @@ export async function onRequestPost({ request, env }: Context) {
         text: rawText,
         model: usedModel,
         max_tokens: maxTokens,
+        cadence: rsbTier,
         ms: Date.now() - start,
       },
       { headers }

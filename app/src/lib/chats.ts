@@ -1,6 +1,6 @@
-// Your chats, kept on this Mac only. Each conversation is stored the way Talk keeps its thread:
+// Your chats, kept on this device only. Each conversation is stored the way Talk keeps its thread:
 // your words and Stara's replies, but memories only by id (read again from the store, which honors
-// a suppress). Deleting a chat removes it from this Mac; what Vestige remembered stays in Vestige.
+// a suppress). Deleting a chat removes it from this device; what Vestige remembered stays in Vestige.
 
 export type Chat<L> = { id: string; title: string; named: boolean; pinned: boolean; startedAt: number; updatedAt: number; lines: L[] };
 export type Library<L> = { current: string; chats: Chat<L>[] };
@@ -10,6 +10,7 @@ const KEY = 'vestige.chats.v2';
 const LEGACY = 'vestige.talk.v1';
 export const MAX_CHATS = 200;
 export const MAX_LINES = 200;
+const MIN_EMERGENCY_LINES = 40;
 
 type Said = { role: string; text: string };
 
@@ -66,34 +67,107 @@ export function prune<L extends Said>(lib: Library<L>): Library<L> {
   return { current: lib.current, chats: kept.map(c => ({ ...c, lines: c.lines.slice(-MAX_LINES) })) };
 }
 
+function tryWrite<L extends Said>(storage: Storage, lib: Library<L>): boolean {
+  try {
+    storage.setItem(KEY, JSON.stringify(lib));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Save library to localStorage with deterministic quota-overflow recovery:
+ * 1. Write pruned library directly.
+ * 2. On QuotaExceededError, clear legacy key, then drop oldest unpinned archived threads one by one.
+ * 3. If still over quota, drop oldest pinned archived threads, and finally cap line count on the active thread
+ *    so the person's active conversation is never silently lost.
+ */
 export function save<L extends Said>(lib: Library<L>, storage: Storage | undefined = globalThis.localStorage): void {
-  try { storage?.setItem(KEY, JSON.stringify(prune(lib))); } catch { /* per-viewer convenience only */ }
+  if (!storage) return;
+  const base = prune(lib);
+  if (tryWrite(storage, base)) {
+    try { storage.removeItem(LEGACY); } catch { /* ignore */ }
+    return;
+  }
+
+  try { storage.removeItem(LEGACY); } catch { /* ignore */ }
+  if (tryWrite(storage, base)) return;
+
+  const working = [...base.chats];
+  // Step 1: Drop oldest unpinned archived threads first (working is sorted newest-first by prune).
+  while (working.length > 1) {
+    let dropIdx = -1;
+    for (let i = working.length - 1; i >= 0; i--) {
+      if (working[i].id !== base.current && !working[i].pinned) {
+        dropIdx = i;
+        break;
+      }
+    }
+    if (dropIdx < 0) break;
+    working.splice(dropIdx, 1);
+    if (tryWrite(storage, { current: base.current, chats: working })) return;
+  }
+
+  // Step 2: Drop oldest pinned non-current threads if storage is still completely full.
+  while (working.length > 1) {
+    let dropIdx = -1;
+    for (let i = working.length - 1; i >= 0; i--) {
+      if (working[i].id !== base.current) {
+        dropIdx = i;
+        break;
+      }
+    }
+    if (dropIdx < 0) break;
+    working.splice(dropIdx, 1);
+    if (tryWrite(storage, { current: base.current, chats: working })) return;
+  }
+
+  // Step 3: Trim active thread's oldest lines down to MIN_EMERGENCY_LINES so recent turns survive.
+  const active = working[0];
+  if (active && active.lines.length > MIN_EMERGENCY_LINES) {
+    const trimmed = { ...active, lines: active.lines.slice(-MIN_EMERGENCY_LINES) };
+    tryWrite(storage, { current: base.current, chats: [trimmed] });
+  }
 }
 
 /** Snapshot already on disk, never the unsaved continuation visible in Talk. */
-export function savedChat<L extends Said>(id:string,storage:Storage|undefined=globalThis.localStorage):Chat<L>|null{
-  const saved=read(storage,KEY);
-  return valid<L>(saved)?saved.chats.find(c=>c.id===id)??null:null;
+export function savedChat<L extends Said>(id: string, storage: Storage | undefined = globalThis.localStorage): Chat<L> | null {
+  const saved = read(storage, KEY);
+  return valid<L>(saved) ? saved.chats.find(c => c.id === id) ?? null : null;
 }
 
 /** Rename, pin, delete and undo-delete must not turn saving back on. With
  * saving off, apply those actions only to the previously saved transcript. */
-export function saveManagement<L extends Said>(lib:Library<L>,keepNew:boolean,restored?:Chat<L>,storage:Storage|undefined=globalThis.localStorage):void{
-  if(keepNew){save(lib,storage);return;}
-  const saved=read(storage,KEY);
-  const previous=new Map((valid<L>(saved)?saved.chats:[]).map(c=>[c.id,c]));
-  if(restored)previous.set(restored.id,restored);
-  if(!previous.size)return;
-  const kept=lib.chats.filter(c=>previous.has(c.id)).map(c=>{
-    const before=previous.get(c.id)!;
-    return {...before,title:c.named?c.title:titleOf(before.lines),named:c.named,pinned:c.pinned};
-  });
-  if(!kept.length){clear(storage);return;}
-  const current=kept.some(c=>c.id===lib.current)?lib.current:kept[0].id;
-  save({current,chats:kept},storage);
+export function saveManagement<L extends Said>(
+  lib: Library<L>,
+  keepNew: boolean,
+  restored?: Chat<L>,
+  storage: Storage | undefined = globalThis.localStorage
+): void {
+  if (keepNew) {
+    save(lib, storage);
+    return;
+  }
+  const saved = read(storage, KEY);
+  const previous = new Map((valid<L>(saved) ? saved.chats : []).map(c => [c.id, c]));
+  if (restored) previous.set(restored.id, restored);
+  if (!previous.size) return;
+  const kept = lib.chats
+    .filter(c => previous.has(c.id))
+    .map(c => {
+      const before = previous.get(c.id)!;
+      return { ...before, title: c.named ? c.title : titleOf(before.lines), named: c.named, pinned: c.pinned };
+    });
+  if (!kept.length) {
+    clear(storage);
+    return;
+  }
+  const current = kept.some(c => c.id === lib.current) ? lib.current : kept[0].id;
+  save({ current, chats: kept }, storage);
 }
 
-/** Forget every chat on this Mac (memories stay in Vestige). */
+/** Forget every chat on this device (memories stay in Vestige). */
 export function clear(storage: Storage | undefined = globalThis.localStorage): void {
   try { storage?.removeItem(KEY); storage?.removeItem(LEGACY); } catch { /* nothing kept */ }
 }
