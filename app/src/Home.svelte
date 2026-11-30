@@ -223,15 +223,14 @@
   const importance=rsbImportanceOf(m.before,m.after);
   const rsbType=old?.tags?.find(t=>t.startsWith("rsb:")&&!t.startsWith("rsb:mode="))?.slice(4)||meta.label;
   const nowMs=Date.now();
-  const fullTakeover=false;
+  const fullTakeover=Boolean(m.previewMode)||(nowMs-lastFullRsbAt>=45_000);
 
   if(!fullTakeover){
-   // In-place live gold Heart + Universe reaction (no separate 5-second takeover screen).
-   e.swell(m.memoryId);
+   // In-place live gold Heart + Universe reaction between full 5-second takeovers.
    e.flare([m.memoryId]);
    e.thread('heart',{id:m.memoryId},'gold',2.4,0.5);
    const spot=e.where(m.memoryId);
-   if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
+   if(spot)tag={key,m,text:words,x:spot.x,y:Math.max(16,spot.y-spot.r-26)};
    await wait(RSB_TIMING.quickMs);
    const from=e.release(m.memoryId);
    if(tag?.key===key)tag=null;

@@ -232,7 +232,7 @@
   {#if __WEB__}
    {#if vaultSupported}
     <p class="acts"><button class="textlink" onclick={()=>void toggleBiometricVault()}>{vaultEnrolled?'Remove FaceID / TouchID Hardware Vault':'Lock Star Universe with FaceID / TouchID (WebAuthn PRF)'}</button>{#if saved==='vault'}<span class="ok">Saved ✓</span>{/if}</p>
-    <p class="hint">Derives an AES-256-GCM key directly inside your device Secure Enclave or TPM (0 bytes added). Without your face or thumb, stored OPFS/IndexedDB memories are unreadable.</p>
+    <p class="hint">Derives an AES-256-GCM key directly inside your device Secure Enclave or TPM (0 bytes added) to encrypt the OPFS Write-Ahead Log and gate WebMCP access.</p>
    {/if}
    <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`On-Device Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable On-Device Neural Voice (${voiceSpec.modelLabel})`}</button> · <button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Caching {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
    <p class="hint">100% local neural synthesis in a background worker (Kokoro-82M WebGPU/WASM on desktop · KittenTTS Nano 25 MB on mobile), modulated by RSB emotion cadence and piped live into the Cosmic Heart.</p>

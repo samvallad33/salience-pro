@@ -151,7 +151,9 @@ export async function initMindGraphics(canvas: HTMLCanvasElement): Promise<MindG
       if (adapter) {
         // Explicit baseline-conservative requestDevice (maxWorkgroupSize <= 256, zero Tier-2 requirement)
         const device = await adapter.requestDevice();
-        const ctx = canvas.getContext('webgpu') as GPUCanvasContext | null;
+        const probe = document.createElement('canvas');
+        const probeCtx = probe.getContext('webgpu') as GPUCanvasContext | null;
+        const ctx = probeCtx ? (canvas.getContext('webgpu') as GPUCanvasContext | null) : null;
         if (ctx) {
           let hdrActive = false;
           let format: GPUTextureFormat = 'rgba16float';

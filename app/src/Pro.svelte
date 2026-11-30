@@ -62,7 +62,7 @@
   {#if unlocked}<p class="lede" role="status">{unlocked}</p>{/if}
   <p class="soft">Lifelong external working memory is active without limits{plan.displayKey?` (key ${plan.displayKey})`:''}{plan.email?` for ${plan.email}`:''}. Vestige checks it with Polar twice a day; away from the internet, Pro keeps working for a week.</p>
   {#if __WEB__}
-   <p class="soft"><b>35,000-Foot Flight Pack:</b> Cache the local WebGPU voice model (Gemma / Qwen INT4) + Kitten-TTS-2 Pico (4.0 MB) in OPFS for full Airplane-Mode generative voice.</p>
+   <p class="soft"><b>Unlimited RSB Moments + 400 daily hosted turns</b> are active, with optional on-device neural voice (Kokoro-82M / KittenTTS Nano) cached in your browser.</p>
    <div class="row">
     <button class="ghost small" onclick={()=>{onDone?.(plan);emit('settings',true);}}>Open Settings to enable Offline Voice Pack</button>
    </div>

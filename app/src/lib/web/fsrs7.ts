@@ -85,9 +85,9 @@ export function fsrs7Retrievability(state: Fsrs7State, nowMs = Date.now()): {
 
 export function fsrs7SInc(a: number, s: number, d: number, r: number, g: 1 | 2 | 3 | 4 = 3): number {
   const W = FSRS7_W;
-  const hardPenalty = g === 2 ? W[15] : 1;
-  const easyBonus = g === 4 ? W[16] : 1;
-  return 1 + Math.exp(W[a]) * (11 - d) * Math.pow(Math.max(1e-4, s), -W[a + 1]) * (Math.exp((1 - r) * W[a + 2]) - 1) * hardPenalty * easyBonus;
+  const hardPenalty = g === 2 ? W[a + 6] : 1;
+  const easyBonus = g === 4 ? W[a + 7] : 1;
+  return 1 + Math.exp(W[a] - 1.5) * (11 - d) * Math.pow(Math.max(1e-4, s), -W[a + 1]) * (Math.exp((1 - r) * W[a + 2]) - 1) * hardPenalty * easyBonus;
 }
 
 export function fsrs7Review(
@@ -104,12 +104,16 @@ export function fsrs7Review(
   const W = FSRS7_W;
   const { R, rShort } = fsrs7Retrievability(state, nowMs);
   const D = clamp(state.difficulty, 1, 10);
+  const dInit4 = clamp(W[4] - Math.exp(W[5] * 3) + 1, 1, 10);
+  const L = grade === 1 ? R + 0.1 : 1;
+  const deltaD = -W[6] * (grade - 3) * ((10 - D) / 9) * L;
+  const dNext = clamp(0.01 * dInit4 + 0.99 * (D + deltaD), 1, 10);
 
   if (grade === 1) {
-    const sFailLong = W[11] * Math.pow(D, -W[12]) * (Math.pow(state.sLong + 1, W[13]) - 1) * Math.exp((1 - R) * W[14]);
+    const sFailLong = W[10] * (Math.pow(state.sLong + 1, W[11]) - 1) * Math.exp((1 - R) * W[12]);
     const sLongNext = Math.max(0.01, Math.min(state.sLong, sFailLong));
-    const sShortNext = Math.max(0.008, Math.min(state.sShort, 0.8 * sLongNext));
-    const dNext = clamp(D + W[6] * (3 - 1), 1, 10);
+    const sFailShort = W[18] * (Math.pow(state.sShort + 1, W[19]) - 1) * Math.exp((1 - rShort) * W[20]);
+    const sShortNext = Math.max(0.008, Math.min(state.sShort, sFailShort, 0.8 * sLongNext));
     return {
       next: {
         sLong: sLongNext,
@@ -129,14 +133,14 @@ export function fsrs7Review(
   const sLongNext = state.reviewCount === 0
     ? Math.max(W[2], state.sLong * incLong)
     : state.sLong * incLong;
-  const sShortNext = Math.max(0.8 * sLongNext, state.sShort * incShort);
+  const sShortNext = Math.min(0.8 * sLongNext, state.sShort * incShort);
   const ratio = sLongNext / Math.max(1e-4, state.sLong);
 
   return {
     next: {
       sLong: sLongNext,
       sShort: sShortNext,
-      difficulty: D,
+      difficulty: dNext,
       lastReviewedMs: nowMs,
       reviewCount: state.reviewCount + 1,
     },

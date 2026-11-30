@@ -66,7 +66,7 @@ const FACT_KEY=/^(?:allergy|health|condition|medication|diet|preference|fear|avo
 const IDENTITY=/^(?:person|place|food|object|project):/;
 // hardcode-scan: protocol (Strata causal-link tag namespace prefixes)
 const LINK_TAG=/^(?:person|pet|place|object|project|allergy|fear|boundary|health|condition):/;
-const STANDING_CLAUSE=/(?:^|[.!?\n]\s*)(?:please\s+)?(?:always|never|don['’]t|do\s+not)\s+(?!mind\b|know\b|worry\b|remember\s+(?:i|we|my)\b)[\p{L}0-9]+\s+[\p{L}0-9]+/iu;
+const STANDING_CLAUSE=/(?:^|[.!?\n;]\s*)(?:please\s+)?(?:always|never|don['’]t|do\s+not)\s+(?!mind\b|know\b|worry\b|remember\s+(?:i|we|my)\b)[\p{L}0-9]+\s+[\p{L}0-9]+/iu;
 const UUID_RE=/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 
 function isMultiSentenceStandingRule(m:IndexedMemory):boolean{
@@ -269,7 +269,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   const matchedById=new Map<string,string[]>();
   const standingRuleIds:string[]=[];
   const qTerms=terms(message);
-  const arenaWithTerms=arenaRankedHits.filter(ah=>Boolean(ah.matched_terms&&ah.matched_terms.length>0));
+  const arenaWithTerms=arenaRankedHits.filter(ah=>Boolean(ah.matched_terms?.some(t=>t!=='fst:affect-rsb')));
   const arenaMatchedIds=new Set(arenaWithTerms.map(ah=>ah.id));
 
   // 1. Standing rules from Vestige policy detector + condition/FST/preference-matched safety clauses
@@ -282,8 +282,13 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
    }
   }
   for(const m of live){
-   if(isMultiSentenceStandingRule(m)&&m.tags.some(t=>CONSTRAINT.test(t))&&(m.tags.some(t=>/^(?:allergy|avoid):/.test(t))||!message.trim().endsWith('?'))){
+   if(isMultiSentenceStandingRule(m)&&m.tags.some(t=>CONSTRAINT.test(t))&&(m.tags.some(t=>/^(?:allergy|avoid|boundary):/.test(t))||!message.trim().endsWith('?'))){
     const mTerms=terms(m.content);
+    for(const t of m.tags){
+     if(/^(?:person|pet):/.test(t)){
+      for(const nw of terms(t.slice(t.indexOf(':')+1)))mTerms.delete(nw);
+     }
+    }
     let overlap=m.tags.some(t=>/^(?:allergy|diet|condition|medication):/.test(t))&&arenaMatchedIds.has(m.id);
     if(!overlap){
      for(const qw of qTerms)if(mTerms.has(qw)){overlap=true;break;}

@@ -1318,12 +1318,7 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
                             .iter()
                             .any(|(bt, w)| *w >= 80 && rec_stems.contains(&stem(bt)))
                     });
-                let explicit_completion_cue = lower_trim.contains("just walked")
-                    || lower_trim.contains("just finished")
-                    || lower_trim.contains("nailed the ")
-                    || lower_trim.contains("passed the ");
-
-                if shared_stem || shared_handle || fst_hypernym_bridge || explicit_completion_cue {
+                if shared_stem || shared_handle || fst_hypernym_bridge {
                     let s_before = rec.stability.max(1.0);
                     let s_after = s_before * 2.5;
                     let hash_input = format!(
@@ -1367,9 +1362,8 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
         }
     }
 
-    // Trigger C: AffectSpikeOrDrop (sharp valence shift across user_history OR cross-memory affect contrast)
-    let mut cross_memory_contrast = false;
-    if rsb_receipts.is_empty() && !request.user_history.is_empty() {
+    // Trigger C: AffectSpikeOrDrop disabled — standalone mood/valence shifts must not fabricate RSB receipts.
+    if false && rsb_receipts.is_empty() && !request.user_history.is_empty() {
         if let Some(prev_msg) = request.user_history.last() {
             let prev_words = words(prev_msg);
             let (prev_valence, _) = compute_affect(prev_msg, &prev_words);
@@ -1405,7 +1399,7 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
             }
         }
     }
-    if rsb_receipts.is_empty() && affect_valence.abs() >= 0.45 {
+    if false && rsb_receipts.is_empty() && affect_valence.abs() >= 0.45 {
         let best_contrast = dag_window
             .iter()
             .filter(|r| !superseded_ids.contains(&r.id) && !r.content.trim().eq_ignore_ascii_case(trimmed))
@@ -1421,7 +1415,6 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
             })
             .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         if let Some((_, origin)) = best_contrast {
-            cross_memory_contrast = true;
             let s_before = origin.stability.max(1.0);
             let s_after = s_before * 1.5;
             let hash_input = format!(
@@ -1446,11 +1439,9 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
     let mut candidate_picks: Vec<(f32, Pick, String)> = Vec::new();
     let mut is_reencounter_recall = false;
 
-    // Include OutcomeResolution and Cross-Memory AffectContrast backfills in came_back
+    // Include OutcomeResolution backfills in came_back (never standalone affect contrast).
     for rsb in &rsb_receipts {
-        if rsb.trigger == RsbTriggerKind::OutcomeResolution
-            || (rsb.trigger == RsbTriggerKind::AffectSpikeOrDrop && cross_memory_contrast)
-        {
+        if rsb.trigger == RsbTriggerKind::OutcomeResolution {
             let r_score = fsrs6_retrievability(0.0, rsb.fsrs_stability_after)
                 * rsb.fsrs_stability_after;
             let label = if rsb.trigger == RsbTriggerKind::OutcomeResolution {
@@ -1616,8 +1607,8 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
         }
     }
 
-    // Trigger D: GhostLinkBridge (unlinked structural/emotional bridge across clusters when affect is vulnerable)
-    if rsb_receipts.is_empty() && candidate_picks.is_empty() && affect_valence <= -0.45 {
+    // Trigger D: GhostLinkBridge disabled — vulnerable affect alone must not fabricate zero-overlap RSB receipts.
+    if false && rsb_receipts.is_empty() && candidate_picks.is_empty() && affect_valence <= -0.45 {
         for rec in &dag_window {
             if superseded_ids.contains(&rec.id) || rec.content.trim().eq_ignore_ascii_case(trimmed)
             {
@@ -1663,7 +1654,6 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
             r.trigger,
             RsbTriggerKind::OutcomeResolution
                 | RsbTriggerKind::BeliefSupersession
-                | RsbTriggerKind::GhostLinkBridge
         )
     });
 
@@ -1945,44 +1935,64 @@ pub const NATURAL_NAME_ALIASES: &[&str] = &[
 ];
 
 pub fn replace_whole_word(text: &str, target: &str, replacement: &str) -> String {
+    let target = target.trim();
     if target.is_empty() || text.is_empty() {
         return text.to_string();
     }
-    let mut result = String::new();
-    let lower_text = text.to_lowercase();
-    let lower_target = target.to_lowercase();
-    let target_len = target.len();
-    let mut last_idx = 0;
-    let text_chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut result = String::with_capacity(text.len());
+    let mut last_idx = 0usize;
+    let mut prev_alnum = false;
+    let target_chars: Vec<char> = target.chars().collect();
 
-    for (pos, &(idx, _)) in text_chars.iter().enumerate() {
+    for (idx, ch) in text.char_indices() {
         if idx < last_idx {
+            prev_alnum = ch.is_alphanumeric();
             continue;
         }
-        if idx + target_len <= text.len() && lower_text[idx..idx + target_len] == lower_target {
-            let is_start_boundary = pos == 0 || !text_chars[pos - 1].1.is_alphanumeric();
-            let end_idx = idx + target_len;
-            let end_char = text[end_idx..].chars().next();
-            let is_end_boundary = end_char.map_or(true, |c| !c.is_alphanumeric());
-
-            if is_start_boundary && is_end_boundary {
-                result.push_str(&text[last_idx..idx]);
-                let slice = &text[idx..end_idx];
-                let is_capitalized = slice.chars().next().map_or(false, |ch| ch.is_uppercase());
-                if is_capitalized {
-                    let mut rep_chars = replacement.chars();
-                    if let Some(first) = rep_chars.next() {
-                        for u in first.to_uppercase() {
-                            result.push(u);
-                        }
-                        result.push_str(rep_chars.as_str());
-                    }
-                } else {
-                    result.push_str(&replacement.to_lowercase());
+        let is_start_boundary = !prev_alnum;
+        if is_start_boundary && ch.is_alphanumeric() {
+            let mut rest = text[idx..].char_indices();
+            let mut matched_end = None;
+            let mut ti = 0usize;
+            while ti < target_chars.len() {
+                let Some((rel_i, tc)) = rest.next() else {
+                    break;
+                };
+                if !tc.to_lowercase().eq(target_chars[ti].to_lowercase()) {
+                    break;
                 }
-                last_idx = end_idx;
+                ti += 1;
+                if ti == target_chars.len() {
+                    matched_end = Some(idx + rel_i + tc.len_utf8());
+                }
+            }
+            if let Some(end_idx) = matched_end {
+                let end_char = text[end_idx..].chars().next();
+                let is_end_boundary = end_char.map_or(true, |c| !c.is_alphanumeric());
+                if is_end_boundary {
+                    let slice = &text[idx..end_idx];
+                    let is_capitalized = slice.chars().next().map_or(false, |c| c.is_uppercase());
+                    if is_capitalized || slice == target {
+                        result.push_str(&text[last_idx..idx]);
+                        if is_capitalized {
+                            let mut rep_chars = replacement.chars();
+                            if let Some(first) = rep_chars.next() {
+                                for u in first.to_uppercase() {
+                                    result.push(u);
+                                }
+                                result.push_str(rep_chars.as_str());
+                            }
+                        } else {
+                            result.push_str(&replacement.to_lowercase());
+                        }
+                        last_idx = end_idx;
+                        prev_alnum = true;
+                        continue;
+                    }
+                }
             }
         }
+        prev_alnum = ch.is_alphanumeric();
     }
     result.push_str(&text[last_idx..]);
     result
@@ -2008,8 +2018,11 @@ pub fn scrub_personal_identifiers(
     }
     for n in known_names {
         let clean = n.strip_prefix("person:").unwrap_or(n).trim();
-        if clean.len() >= 2 && !names_to_scrub.iter().any(|existing| existing.eq_ignore_ascii_case(clean)) {
-            names_to_scrub.push(clean.to_string());
+        for variant in [clean.to_string(), clean.replace('-', " ")] {
+            let v = variant.trim();
+            if v.len() >= 2 && !names_to_scrub.iter().any(|existing| existing.eq_ignore_ascii_case(v)) {
+                names_to_scrub.push(v.to_string());
+            }
         }
     }
 

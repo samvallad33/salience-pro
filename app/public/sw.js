@@ -1,8 +1,8 @@
-const CACHE='stara-shell-v16-final-audit';
+const CACHE='stara-shell-v17-launch';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),
- caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key!=='vestige-lexicons-v2').map(key=>caches.delete(key)))),
+ caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('stara-shell-')&&key!==CACHE).map(key=>caches.delete(key)))),
 ])));
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);

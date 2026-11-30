@@ -1,4 +1,4 @@
-import init, { init_lexicon_v2 } from './instant-core/salience_web_core';
+import init, { init_lexicon_v2, init_vestige_lexicon, init_vestige_roget } from './instant-core/salience_web_core';
 import { gunzipSync } from 'fflate';
 
 let coreInitPromise: Promise<unknown> | undefined;
@@ -47,8 +47,8 @@ async function gunzipResponse(response: Response): Promise<Uint8Array> {
   return raw;
 }
 
-async function fetchSingleLexiconBytes(): Promise<Uint8Array> {
-  const url = `${self.location.origin}/data/stara-lexicon-v2.bin.gz`;
+async function fetchCachedGunzipped(path: string): Promise<Uint8Array> {
+  const url = `${self.location.origin}${path}`;
   let response: Response | undefined;
   let cache: Cache | undefined;
   try {
@@ -62,7 +62,7 @@ async function fetchSingleLexiconBytes(): Promise<Uint8Array> {
   if (!response) {
     response = await fetch(url);
     if (!response.ok) {
-      throw new Error(`Lexicon archive fetch failed (${response.status})`);
+      throw new Error(`Lexicon archive fetch failed (${response.status}): ${path}`);
     }
     if (cache) {
       try {
@@ -81,8 +81,21 @@ export function hydrateVestigeLexicons(): Promise<void> {
   if (!lexiconPromise) {
     lexiconPromise = (async () => {
       await initCoreOnly();
-      const bytes = await fetchSingleLexiconBytes();
+      const bytes = await fetchCachedGunzipped('/data/stara-lexicon-v2.bin.gz');
       init_lexicon_v2(bytes);
+      const decoder = new TextDecoder();
+      const rogetPromise = fetchCachedGunzipped('/data/lexicons/roget.gz')
+        .then(b => init_vestige_roget(b))
+        .catch(() => {});
+      const kinds = ['conceptnet', 'wikidata', 'geo_country', 'geo_admin1', 'geo_cities', 'wn_noun', 'wn_verb', 'wn_adj', 'wn_adv'] as const;
+      await Promise.all([
+        rogetPromise,
+        ...kinds.map(kind =>
+          fetchCachedGunzipped(`/data/lexicons/${kind}.gz`)
+            .then(b => init_vestige_lexicon(kind, decoder.decode(b)))
+            .catch(() => {})
+        ),
+      ]);
       lexiconsReady = true;
     })().catch(() => {
       lexiconPromise = undefined;

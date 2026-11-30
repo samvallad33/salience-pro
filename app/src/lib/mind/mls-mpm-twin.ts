@@ -786,7 +786,7 @@ export class MlsMpmTwin {
 
   drawWebGPU(pass: GPURenderPassEncoder, resX: number, resY: number, cx: number, cy: number, unitPx: number, dpr: number, gain: number, rsbEnergy: number) {
     if (!this.device || !this.renderPipe || !this.renderUniformBuf || !this.renderBg || !this.quadBuf || !this.renderBuf) return;
-    this.device.queue.writeBuffer(this.renderUniformBuf, 0, new Float32Array([resX, resY, cx * dpr, cy * dpr, unitPx * dpr, dpr, gain, rsbEnergy]));
+    this.device.queue.writeBuffer(this.renderUniformBuf, 0, new Float32Array([resX, resY, cx, cy, unitPx, dpr, gain, rsbEnergy]));
     pass.setPipeline(this.renderPipe);
     pass.setBindGroup(0, this.renderBg);
     pass.setVertexBuffer(0, this.quadBuf);
@@ -798,8 +798,8 @@ export class MlsMpmTwin {
     if (!this.gl || !this.glSplatProg || !this.glHalfFloat) return;
     const gl = this.gl;
     gl.useProgram(this.glSplatProg);
-    gl.uniform4f(gl.getUniformLocation(this.glSplatProg, 'uView'), resX, resY, cx * dpr, cy * dpr);
-    gl.uniform4f(gl.getUniformLocation(this.glSplatProg, 'uScale'), unitPx * dpr, dpr, gain, rsbEnergy);
+    gl.uniform4f(gl.getUniformLocation(this.glSplatProg, 'uView'), resX, resY, cx, cy);
+    gl.uniform4f(gl.getUniformLocation(this.glSplatProg, 'uScale'), unitPx, dpr, gain, rsbEnergy);
     gl.bindVertexArray(this.glSplatVao[this.glPing]);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.particleCount);
     gl.bindVertexArray(null);

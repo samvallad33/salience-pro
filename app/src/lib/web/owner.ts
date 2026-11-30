@@ -170,7 +170,7 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
  for(const pick of picked){
   const old=state.memories.find(m=>m.id===pick.id);if(!old||old.supersededBy)continue;
   const isConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
-  const createdMs=Date.parse(old.createdAt||'');
+  const createdMs=Date.parse((old as {sourceDate?:string;validFrom?:string}).sourceDate||(old as {validFrom?:string}).validFrom||old.createdAt||'');
   if(!isConstraint&&Number.isFinite(createdMs)&&(nowMs-createdMs)<300_000)continue;
   const activeThreadRaised=state.receipts.some(r=>r.memory_id===old.id&&r.direction==='raise'&&!r.undo_of&&(nowMs-Number(r.timestamp_ms??0))<120_000);
   if(activeThreadRaised)continue;
@@ -344,7 +344,23 @@ TODAY: ${today}`:fullInstruction;
   if(!fits([],[]))throw new Error('That message is too long for the on-device context. Try a shorter message or choose hosted AI. Your memories have not changed.');
   for(const record of ranked){if(candidates.length===16)break;if(fits([...candidates,record],context))candidates.push(record);}
   for(let i=recent.length-1;i>=0;i--)if(fits(candidates,[recent[i],...context]))context.unshift(recent[i]);
- }else{candidates=ranked.slice(0,16);context=recent;}
+ }else{
+  const enc=new TextEncoder();
+  let bytes=enc.encode(render([])+user.content).length+256;
+  for(const record of ranked){
+   if(candidates.length===16)break;
+   const nextBytes=enc.encode(render([...candidates,record])+user.content).length+256;
+   if(candidates.length>0&&nextBytes>26_000)break;
+   candidates.push(record);
+   bytes=nextBytes;
+  }
+  for(let i=recent.length-1;i>=0;i--){
+   const add=enc.encode(recent[i].content).length+32;
+   if(bytes+add>26_000)break;
+   context.unshift(recent[i]);
+   bytes+=add;
+  }
+ }
  const msgLower=message.toLowerCase();
  const chatterTurn=isNonMemoryChatter(message);
  const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
@@ -402,7 +418,7 @@ TODAY: ${today}`:fullInstruction;
  const asksIdentityOrContinuity=/\b(?:who\s+(?:am\s+i|i\s+am)|do\s+you\s+(?:know|remember)\s+(?:me|who\s+i\s+am)|what\s+do\s+you\s+(?:know|remember)|what['’]?s\s+my\s+name)\b/i.test(msgLower);
  const ownerIdentityMems=allActive.filter(m=>!m.supersededBy&&(m.tags.includes('identity:owner')||/\b(?:my name is|call me)\b/i.test(m.content))).slice(0,2);
  if(!compact&&!isLocalModel()){
-  const hasHighSurprisal=(!vestigeRanked.silent&&(envelope?.initial_surprisal_s0??0)>=0.40)||(envelope?.rsb_receipts?.length??0)>0;
+  const hasHighSurprisal=((envelope?.initial_surprisal_s0??0)>=0.40)||(envelope?.rsb_receipts?.length??0)>0;
   if(matchedCandidates.length===0&&analyzePool.length>0&&!chatterTurn&&turnWords.length>=4&&hasHighSurprisal){
    const rankedSalience=[...analyzePool]
     .filter(m=>!m.supersededBy)
@@ -443,10 +459,17 @@ TODAY: ${today}`:fullInstruction;
   const mentionedOtherScopedEntity=(m:Memory)=>{
    const scoped=m.tags.filter(t=>/^(?:person|pet|object):/.test(t)&&!t.startsWith('identity:'));
    if(!scoped.length)return false;
-   return !scoped.some(t=>{
+   const namedMatch=scoped.some(t=>{
     const label=t.slice(t.indexOf(':')+1).replace(/-/g,' ').trim().toLowerCase();
     return label.length>=2&&msgLower.includes(label);
    });
+   if(namedMatch)return false;
+   // hardcode-scan: closed-class (English kinship nouns for person-scoped standing rule matching)
+   const KINSHIP_RE=/\b(?:sister|brother|mom|mother|dad|father|wife|husband|partner|son|daughter|grandma|grandpa)\b/gi;
+   const mLow=m.content.toLowerCase();
+   const msgKin=msgLower.match(KINSHIP_RE)??[];
+   if(msgKin.some(k=>new RegExp(`\\b${k.toLowerCase()}\\b`).test(mLow)))return false;
+   return true;
   };
   const missingBoundary=promptCandidates.filter(m=>
    vestigeRanked.standingRuleIds.includes(m.id)&&
@@ -608,17 +631,16 @@ LAWS FOR THIS REPLY:
      ...(envelope?envelope.exact_handles.filter(h=>h.startsWith('person:')).map(h=>h.replace('person:','')):[]),
      ...(candidates.flatMap(c=>c.tags.filter(t=>t.startsWith('person:')).map(t=>t.replace('person:',''))))
     ];
-    const scrubbedUser=await scrubPersonalIdentifiers(user.content,knownNames,names.user);
-    const scrubbedSys=await scrubPersonalIdentifiers(system,knownNames,names.user);
-    coatMappings=[...scrubbedUser.mappings,...scrubbedSys.mappings];
-    const seenTerms=new Set<string>();
-    coatMappings=coatMappings.filter(m=>{if(seenTerms.has(m.real_term))return false;seenTerms.add(m.real_term);return true;});
-    transitUser={role:'user',content:scrubbedUser.scrubbed_text};
-    transitSystem=scrubbedSys.scrubbed_text;
-    transitContext=await Promise.all(context.map(async c=>{
-     const s=await scrubPersonalIdentifiers(c.content,knownNames,names.user);
-     return {role:c.role,content:s.scrubbed_text};
-    }));
+    const SEP='\n<<<STARA_COAT_SEP>>>\n';
+    const parts=[user.content,system,...context.map(c=>c.content)];
+    const scrubbedAll=await scrubPersonalIdentifiers(parts.join(SEP),knownNames,names.user);
+    coatMappings=scrubbedAll.mappings;
+    const splitParts=scrubbedAll.scrubbed_text.split(SEP);
+    if(splitParts.length===parts.length){
+     transitUser={role:'user',content:splitParts[0]};
+     transitSystem=splitParts[1];
+     transitContext=context.map((c,i)=>({role:c.role,content:splitParts[2+i]}));
+    }
    }catch{}
   }
 

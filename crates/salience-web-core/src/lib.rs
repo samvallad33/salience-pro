@@ -8,9 +8,8 @@ pub mod arena;
 pub mod instant;
 #[path = "../../salience-core/src/reflex.rs"]
 pub mod reflex;
-// Stara Total-Recall Engine: zero-LLM, zero-vector deterministic retrieval.
-#[path = "../../salience-core/src/retrieval.rs"]
-pub mod retrieval;
+// Stara Total-Recall Engine v7.1.0: zero-LLM, zero-vector deterministic retrieval directly from vestige-core.
+pub use vestige_core::retrieval;
 // Source snapshot of samvallad33/vestige H²SK receipt core (PR #671).
 // Native and browser adapters compile this same pure source; no native daemon.
 #[path = "../../salience-core/src/h2sk/mod.rs"]

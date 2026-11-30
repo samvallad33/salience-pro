@@ -26,7 +26,10 @@ interface GoldenBundle {
   person?: string;
   records?: GoldenRecord[];
   queries?: GoldenQuery[];
+  cases?: GoldenQuery[];
 }
+
+let savedPriorPrefs: { adult?: boolean; health?: boolean } | null = null;
 
 async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
@@ -54,6 +57,14 @@ export async function loadLivingDemoLife(): Promise<{
   const records = (bundle.records ?? []).filter(r => (r.content ?? r.text)?.trim());
   if (!records.length) throw new Error('Demo universe contained no memories.');
 
+  if (!savedPriorPrefs) {
+    try {
+      const cur = await owner.prefs();
+      savedPriorPrefs = { adult: cur.adult ?? undefined, health: cur.health ?? undefined };
+    } catch {
+      savedPriorPrefs = null;
+    }
+  }
   await owner.setPrefs({ adult: true, health: true });
 
   const jobId = 'demo-life-golden:run1';
@@ -100,7 +111,7 @@ export async function loadLivingDemoLife(): Promise<{
     cursor = r.cursor;
   }
 
-  const samplePrompts = (bundle.queries ?? [])
+  const samplePrompts = (bundle.cases ?? bundle.queries ?? [])
     .filter(q => q.expectedRecall === 'gold' && typeof q.prompt === 'string' && q.prompt.trim().length > 10)
     .map(q => q.prompt!.trim())
     .slice(0, 4);
@@ -114,4 +125,8 @@ export async function loadLivingDemoLife(): Promise<{
 
 export async function resetLivingDemoLife(): Promise<void> {
   await invoke('store_reset', { request: { ui: {} } });
+  if (savedPriorPrefs) {
+    await owner.setPrefs(savedPriorPrefs).catch(() => {});
+    savedPriorPrefs = null;
+  }
 }

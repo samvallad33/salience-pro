@@ -19,3 +19,4 @@ release/
 .DS_Store
 .sidecars/
 app/public/onnx/
+_worker.bundle
