@@ -104,10 +104,9 @@ export function getVoiceProvider(): VoiceProviderKind {
   if (legacy === 'hosted') return 'stara-cloud';
   if (legacy === 'quote') return 'quote';
   if (legacy === 'qwen') return 'browser-webgpu';
-  if (!legacy) return 'quote';
-  return 'stara-cloud';
+  return 'browser-webgpu';
  } catch {
-  return 'quote';
+  return 'browser-webgpu';
  }
 }
 
@@ -449,10 +448,10 @@ export async function generate(
 if(typeof location!=='undefined'){
  if(typeof localStorage!=='undefined'&&location.hostname!=='stara.test'&&!new URLSearchParams(location.search).has('model')&&!new URLSearchParams(location.search).has('provider')&&!new URLSearchParams(location.search).has('mode')){
   try{
-   if(!localStorage.getItem('stara.web.v62-hosted')&&!localStorage.getItem('stara.voice.provider')){
-    localStorage.setItem('stara.web.provider','hosted');
-    localStorage.setItem('stara.web.v62-hosted','1');
-    selected=false;
+   if(!localStorage.getItem('stara.voice.provider')){
+    localStorage.setItem('stara.web.provider','qwen');
+    localStorage.setItem('stara.voice.provider','browser-webgpu');
+    selected=true;
     quoteSelected=false;
    }
   }catch{}

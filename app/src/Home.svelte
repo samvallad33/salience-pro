@@ -336,7 +336,8 @@
   if(__WEB__){
    void import('./lib/web/instant').then(m=>m.prepareInstant()).catch(()=>{});
    void import('./lib/web/h2sk').then(m=>m.prepareH2sk()).catch(()=>{});
-   void Promise.all([import('./lib/web/model'),import('./lib/web/local-model'),import('./lib/web/qwen')]).then(([model,library,runtime])=>{
+   void Promise.all([import('./lib/web/model'),import('./lib/web/local-model'),import('./lib/web/qwen'),import('./lib/web/chunk-loader')]).then(([model,library,runtime,loader])=>{
+    void loader.prefetchStaraModel();
     if(model.isLocalModel()&&!model.isQuoteMode()&&library.activeModelId()===library.DEFAULT_MODEL.id)void runtime.loadQwen().catch(()=>{});
    });
   }

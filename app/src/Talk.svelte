@@ -927,7 +927,7 @@
   {#if busy&&reflexCard?.came_back.length}<aside class="reflex-card" aria-label="Memory arrived" aria-live="polite">
    {#each reflexCard.came_back as c}<strong>✦ {pretty(c.shared_entity).toUpperCase()||'A MEMORY'} CAME BACK</strong>{#if c.receipt_id}<button class="textlink" disabled={undone.includes(c.receipt_id)} onclick={()=>void undoCame(c.receipt_id!)}>{undone.includes(c.receipt_id)?'Undone ✓':'Undo'}</button> <code>{c.receipt_id}</code>{/if}{/each}
   </aside>{/if}
-  {#if busy}<article class="assistant" class:thinking={!replyDraft}>{@render staraSigil('pulse')}<p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Downloading ${localProgress.modelLabel??'your model'} · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening ${localProgress.modelLabel??'your model'}…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}{#if __WEB__&&localProgress} <button class="textlink" onclick={()=>void cancelLocal()}>cancel</button>{/if}</p></article>{/if}
+  {#if busy}<article class="assistant" class:thinking={!replyDraft}>{@render staraSigil('pulse')}<p aria-live="polite" aria-atomic="false">{replyDraft||(localProgress?.phase==='download'?`Warming sovereign neural engine · ${Math.min(100,Math.round(localProgress.loaded/Math.max(1,localProgress.total)*100))}%`:localProgress?.phase==='loading'?`Opening Stara 350M…`:localProgress?.phase==='generating'?localProgress.detail||'Writing your reply…':'Remembering…')}{#if __WEB__&&localProgress} <button class="textlink" onclick={()=>void cancelLocal()}>cancel</button>{/if}</p></article>{/if}
  </section>
  {/if}
 
