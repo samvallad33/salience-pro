@@ -169,6 +169,9 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
  }
  for(const pick of picked){
   const old=state.memories.find(m=>m.id===pick.id);if(!old||old.supersededBy)continue;
+  const isConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
+  const createdMs=Date.parse(old.createdAt||'');
+  if(!isConstraint&&Number.isFinite(createdMs)&&(nowMs-createdMs)<300_000)continue;
   const activeThreadRaised=state.receipts.some(r=>r.memory_id===old.id&&r.direction==='raise'&&!r.undo_of&&(nowMs-Number(r.timestamp_ms??0))<120_000);
   if(activeThreadRaised)continue;
   const curState=fsrs7FromRecord(old,nowMs);
@@ -345,7 +348,13 @@ TODAY: ${today}`:fullInstruction;
  const msgLower=message.toLowerCase();
  const chatterTurn=isNonMemoryChatter(message);
  const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
- const analyzePool=candidates.length>0?candidates:(!compact&&!isLocalModel()&&!chatterTurn&&turnWords.length>=4?allActive.slice(0,16):candidates);
+ const nonConstraintSubtextPool=allActive.filter(m=>!m.tags.some(t=>/^(?:allergy|medication|condition):/.test(t))).slice(0,16);
+ const analyzePool=candidates.length>0?candidates:(!compact&&!isLocalModel()&&!chatterTurn&&turnWords.length>=4?nonConstraintSubtextPool:candidates);
+ const hasNonAffectVestigeBridge=(nodeId:string):boolean=>{
+  if(vestigeRanked.standingRuleIds.includes(nodeId))return true;
+  const matched=vestigeRanked.matchedById.get(nodeId)??[];
+  return matched.some(t=>t!=='fst:affect-rsb');
+ };
  try{
   const {analyzeTurn}=await import('./instant');
   envelope=await analyzeTurn(message,analyzePool,{
@@ -358,7 +367,22 @@ TODAY: ${today}`:fullInstruction;
    assistant_history:history.filter(h=>h.role==='assistant').slice(-4).map(h=>h.text),
    user_history:history.filter(h=>h.role==='user').slice(-4).map(h=>h.text)
   });
-  if(!instant)routed={memory:envelope.memory,kind:envelope.kind,tags:envelope.tags,health:envelope.health,came_back:envelope.came_back};
+  if(envelope){
+   const blockedAffectIds=new Set(
+    (envelope.rsb_receipts??[])
+     .filter(r=>r.trigger==='AffectSpikeOrDrop'||r.trigger==='GhostLinkBridge')
+     .map(r=>r.origin_node_id)
+   );
+   envelope.rsb_receipts=(envelope.rsb_receipts??[]).filter(r=>
+    r.trigger!=='GhostLinkBridge'&&
+    r.trigger!=='AffectSpikeOrDrop'
+   );
+   envelope.came_back=(envelope.came_back??[]).filter(p=>
+    !blockedAffectIds.has(p.id)&&
+    !/AffectSpikeOrDrop|GhostLinkBridge/.test(p.reason??'')
+   );
+  }
+  if(!instant&&envelope)routed={memory:envelope.memory,kind:envelope.kind,tags:envelope.tags,health:envelope.health,came_back:envelope.came_back};
  }catch{
   if(!instant)routed=await(await import('./instant')).sourceMetadata(message,analyzePool).catch(()=>undefined);
  }
@@ -425,39 +449,27 @@ TODAY: ${today}`:fullInstruction;
    });
   };
   const missingBoundary=promptCandidates.filter(m=>
-   (vestigeRanked.standingRuleIds.includes(m.id)||(m.tags.some(t=>CONSTRAINT_TAG_RE.test(t))&&matchedCandidates.some(mc=>mc.id===m.id)))&&
+   vestigeRanked.standingRuleIds.includes(m.id)&&
    !mentionedOtherScopedEntity(m)&&
    !routed!.came_back.some(p=>p.id===m.id)
   );
   verifiedBoundaryCount=missingBoundary.length;
   if(missingBoundary.length&&routed.came_back.length<2){
-   const boosted=missingBoundary.map(m=>({id:m.id,reason:`Vestige policy/boundary recall: "${m.content.slice(0,120)}"`}));
+   const boosted=missingBoundary.map(m=>({id:m.id,reason:`Standing rule applies: "${m.content.slice(0,120)}"`}));
    routed.came_back=[...routed.came_back,...boosted].slice(0,2);
   }
-  // Promote Rust WASM RSB receipts present in promptCandidates (already gated against chatter/routine turns).
+  // Promote Rust WASM RSB receipts ONLY when backed by a real non-affect Vestige match.
   const missingRsb=asksIdentityOrContinuity?[]:(envelope?.rsb_receipts??[]).filter(r=>
    r.trigger!=='GhostLinkBridge'&&
+   r.trigger!=='AffectSpikeOrDrop'&&
+   hasNonAffectVestigeBridge(r.origin_node_id)&&
    promptCandidates.some(m=>m.id===r.origin_node_id)&&
    !routed!.came_back.some(p=>p.id===r.origin_node_id)
   );
   if(missingRsb.length&&routed.came_back.length<2){
-   const rsbPicks=missingRsb.map(r=>({id:r.origin_node_id,reason:`Vestige RSB (${r.trigger}): "${r.origin_quote.slice(0,120)}"`}));
+   const rsbPicks=missingRsb.map(r=>({id:r.origin_node_id,reason:`Connected to earlier memory: "${r.origin_quote.slice(0,120)}"`}));
    routed.came_back=[...routed.came_back,...rsbPicks].slice(0,2);
   }
- }
- if(!isLocalModel()&&!instant&&routed?.came_back?.length&&typeof window!=='undefined'){
-  const rsbMap=new Map((envelope?.rsb_receipts??[]).map(r=>[r.origin_node_id,r]));
-  const previewCameBack=routed.came_back.flatMap(pick=>{
-   const old=candidates.find(m=>m.id===pick.id)??analyzePool.find(m=>m.id===pick.id);if(!old)return [];
-   const rsb=rsbMap.get(old.id);
-   const shared=old.tags.find(t=>routed!.tags.includes(t))??old.tags.find(t=>t.startsWith('person:'))??old.tags[0]??'';
-   const h2skConstraint=vestigeRanked.standingRuleIds.includes(old.id)||old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
-   const h2skConflict=rsb?.trigger==='BeliefSupersession'||Boolean(rsb?.superseded_fact)||Boolean(old.supersededBy||old.supersedes)||Boolean(envelope?.h2sk_context?.superseded_graveyard?.includes(old.id));
-   const hops=(envelope?.reconsolidated_neighbors?.length??0)>=2?2:(shared?1:0);
-   const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
-   return [{memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:rsb?.fsrs_stability_before??old.importance,new_score:rsb?.fsrs_stability_after??old.importance*1.5,receipt_id:'',h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops,surprisal:envelope?.initial_surprisal_s0,retrievabilityJump}}];
-  });
-  if(previewCameBack.length)window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:{model:currentModel(),reply:'',saved:null,save_error:null,came_back:previewCameBack,used:previewCameBack.map(c=>c.memory_id),memoryEngine:'browser-local-v1'}}}));
  }
  const alert=verifiedBoundaryCount>0&&routed?.came_back?.length&&!isLocalModel()&&!instant?`\nCRITICAL MEMORY ALERT: The deterministic memory engine surfaced these past safety/boundary memories that directly apply right now: ${JSON.stringify(routed.came_back.map(p=>({id:p.id,quote:candidates.find(c=>c.id===p.id)?.content,reason:p.reason})))}. You MUST include their exact id(s) in came_back and explicitly warn or remind the user about those exact details in your reply!`:'';
 
@@ -789,7 +801,11 @@ LAWS FOR THIS REPLY:
         const cand=promptCandidates.find(m=>m.id===id);
         return Boolean(cand&&(vestigeRanked.standingRuleIds.includes(cand.id)||cand.tags.some(t=>CONSTRAINT_TAG_RE.test(t))));
        };
-       for(const item of routed.came_back)if(item?.id&&item?.reason&&isBoundaryId(item.id))merged.set(item.id,item);
+       const replyTokens=new Set((answer.reply.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&w!=='stara'&&w!==companionToken));
+       const replyReferencesMemory=(cand:Memory):boolean=>{
+        const memTokens=(cand.content.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&!msgTokens.has(w));
+        return memTokens.some(w=>replyTokens.has(w));
+       };
        for(const item of answer.came_back){
         if(!item?.id||!item?.reason||item.id==='')continue;
         const cand=promptCandidates.find(m=>m.id===item.id);
@@ -797,11 +813,18 @@ LAWS FOR THIS REPLY:
         const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
          ||vestigeRanked.matchedById.has(cand.id)
          ||routed.came_back.some(p=>p.id===cand.id)
+         ||subtextFloorIds.has(cand.id)
          ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
          ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
         if(deterministicHit)merged.set(item.id,item);
        }
-       for(const item of routed.came_back)if(item?.id&&item?.reason&&!merged.has(item.id))merged.set(item.id,item);
+       for(const item of routed.came_back){
+        if(!item?.id||!item?.reason||merged.has(item.id))continue;
+        const cand=promptCandidates.find(m=>m.id===item.id);
+        if(cand&&(vestigeRanked.standingRuleIds.includes(cand.id)||isBoundaryId(cand.id))&&replyReferencesMemory(cand)){
+         merged.set(item.id,item);
+        }
+       }
        if(!merged.size&&!asksIdentityOrContinuity&&promptCandidates.length&&typeof answer.reply==='string'){
         const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&w!=='stara'&&w!==companionToken));
         const uTok=tok(message),rTok=tok(answer.reply);
@@ -850,16 +873,6 @@ LAWS FOR THIS REPLY:
      origin.supersededBy=result.saved?.id??id('curate-');
      const receipt={receipt_id:id('eff-'),memory_id:origin.id,trigger_id:result.saved?.id??null,operation:'curate_supersession',trigger_kind:rsb.trigger,blake3_receipt_hash:rsb.blake3_receipt_hash,old_score:rsb.fsrs_stability_before,new_score:rsb.fsrs_stability_after,direction:'curate',timestamp_ms:Date.now(),undo_of:null,engine:'vestige-v6.2-rsb'};
      state.receipts.push(receipt);await journal(state,{kind:'curate_supersession',receipt});
-    }else if(rsb.fsrs_stability_after>origin.importance){
-     origin.importance=rsb.fsrs_stability_after;
-    }
-   }
-  }
-  if(envelope?.reconsolidated_neighbors?.length){
-   for(const rn of envelope.reconsolidated_neighbors){
-    const nb=state.memories.find(m=>m.id===rn.node_id&&!m.supersededBy);
-    if(nb&&rn.stability_after>nb.importance){
-     nb.importance=rn.stability_after;
     }
    }
   }
