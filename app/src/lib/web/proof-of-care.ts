@@ -337,13 +337,13 @@ export async function renderProofCard(receipt: ProofOfCareReceipt): Promise<Blob
   ctx.strokeRect(32, 32, W - 64, H - 64);
 
   // Header eyebrow
-  ctx.fillStyle = '#ffd58a';
+  ctx.fillStyle = '#e8b86d';
   ctx.font = '600 16px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.fillText('✦ STARA · CRYPTOGRAPHIC PROOF-OF-CARE', 78, 96);
 
   // Thin glowing beam
   const beam = ctx.createLinearGradient(78, 0, 520, 0);
-  beam.addColorStop(0, '#ffd58a');
+  beam.addColorStop(0, '#e8b86d');
   beam.addColorStop(0.6, 'rgba(255,213,138,0.45)');
   beam.addColorStop(1, 'rgba(255,213,138,0)');
   ctx.fillStyle = beam;

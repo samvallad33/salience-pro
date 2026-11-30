@@ -199,10 +199,22 @@ pub struct RankedItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct PremiseCoverage {
+    pub status: &'static str,
+    pub total_groups: usize,
+    pub max_episode_groups: usize,
+    pub union_groups: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct RankResult {
     pub intent: QueryIntent,
     pub sessions: Vec<RankedItem>,
     pub turns: Vec<RankedItem>,
+    pub standing_rules: Vec<RankedItem>,
+    pub premise_coverage: PremiseCoverage,
+    pub nqc_q16: u64,
+    pub silent: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1211,6 +1223,7 @@ fn rank_one(ix: &Index, q: &Query, p: &Params, top_k: usize) -> RankResult {
     let k = top_k.max(1);
     let sessions = order(&s_score, &ix.session_ts)
         .into_iter()
+        .filter(|&i| s_score[i] > 0.0)
         .take(k)
         .map(|i| RankedItem {
             id: ix.session_ids[i].clone(),
@@ -1220,7 +1233,7 @@ fn rank_one(ix: &Index, q: &Query, p: &Params, top_k: usize) -> RankResult {
         })
         .collect();
 
-    // Weapon 4: Greedy Submodular Set Cover for Top-K Selection
+    // Weapon 4: Greedy Submodular Set Cover for Top-K Selection (zero-score padding disabled!)
     let turn_ts: Vec<i64> = ix.turns.iter().map(|t| ix.session_ts[t.session]).collect();
     let final_turn_indices: Vec<usize> = if p.enable_submodular {
         let mut selected_turns: Vec<usize> = Vec::with_capacity(k);
@@ -1271,22 +1284,64 @@ fn rank_one(ix: &Index, q: &Query, p: &Params, top_k: usize) -> RankResult {
                 break;
             }
         }
-
-        if selected_turns.len() < k {
-            let ord = order(&t_scene, &turn_ts);
-            for ti in ord {
-                if selected_turns.len() >= k {
-                    break;
-                }
-                if !selected_turns.contains(&ti) {
-                    selected_turns.push(ti);
-                }
-            }
-        }
         selected_turns
     } else {
-        order(&t_scene, &turn_ts).into_iter().take(k).collect()
+        order(&t_scene, &turn_ts)
+            .into_iter()
+            .filter(|&ti| t_scene[ti] > 0.0)
+            .take(k)
+            .collect()
     };
+
+    // v7.1.0 Premise Coverage & Shtok NQC Commitment Funnel
+    let q_group_cnt = plan.groups.len().min(64);
+    let q_group_mask = if q_group_cnt == 64 {
+        u64::MAX
+    } else if q_group_cnt == 0 {
+        0
+    } else {
+        (1u64 << q_group_cnt) - 1
+    };
+    let mut max_episode_groups = 0usize;
+    let mut union_mask_top5 = 0u64;
+    for &ti in final_turn_indices.iter().take(5) {
+        let m = t_mask[ti] & q_group_mask;
+        let c = m.count_ones() as usize;
+        if c > max_episode_groups {
+            max_episode_groups = c;
+        }
+        union_mask_top5 |= m;
+    }
+    let union_groups = union_mask_top5.count_ones() as usize;
+    let cov_status = if final_turn_indices.is_empty() || (q_group_cnt > 0 && union_groups == 0) {
+        "ABSTAIN"
+    } else if q_group_cnt >= 2 && union_groups < q_group_cnt {
+        "PARTIAL_PREMISE"
+    } else {
+        "COVERED"
+    };
+    let premise_coverage = PremiseCoverage {
+        status: cov_status,
+        total_groups: q_group_cnt,
+        max_episode_groups,
+        union_groups,
+    };
+
+    let nqc_q16: u64 = if final_turn_indices.is_empty() {
+        0
+    } else if final_turn_indices.len() == 1 {
+        65_536
+    } else {
+        let top0 = final_turn_indices.iter().map(|&i| t_scene[i]).fold(0.0f32, f32::max);
+        let sum: f32 = final_turn_indices.iter().map(|&i| t_scene[i]).sum();
+        let mean = sum / (final_turn_indices.len() as f32);
+        let ratio = ((top0 - mean) / top0.max(1e-6)).clamp(0.0, 1.0);
+        (ratio * 65_536.0) as u64
+    };
+
+    let silent = cov_status == "ABSTAIN"
+        || final_turn_indices.is_empty()
+        || (final_turn_indices.len() >= 3 && nqc_q16 < 8_192 && union_groups <= 1 && q_group_cnt >= 3);
 
     let turns = final_turn_indices
         .into_iter()
@@ -1297,7 +1352,15 @@ fn rank_one(ix: &Index, q: &Query, p: &Params, top_k: usize) -> RankResult {
             matched: matched_words(&plan, t_mask[i]),
         })
         .collect();
-    RankResult { intent: plan.intent, sessions, turns }
+    RankResult {
+        intent: plan.intent,
+        sessions,
+        turns,
+        standing_rules: Vec::new(),
+        premise_coverage,
+        nqc_q16,
+        silent,
+    }
 }
 
 /// Rank every query against the supplied sessions. Pure, deterministic, no I/O.

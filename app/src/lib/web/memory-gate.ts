@@ -42,7 +42,7 @@ const NON_MEMORY_FULL_PATTERNS: RegExp[] = [
   // hardcode-scan: closed-class (phatic reaction interjections)
   /^(?:(?:haha+|hehe+|hahaha+|lol|lmao|oh|aww+|wow|whoa)\s+)?(?:that'?s|thats|this\s+is|it'?s|its)\s+(?:so\s+|really\s+|pretty\s+|super\s+)?(?:funny|hilarious|true|real|cool|nice|wild|crazy|awesome|sweet|great|fair|neat|interesting|good\s+to\s+know)$/,
   // hardcode-scan: closed-class (phatic backchannel and acknowledgment particles)
-  /^(?:(?:ok|okay|k|kk|sure|yes|yeah|yep|yup|yea|ya|no|nope|nah|uh\s+huh|mhm|hmm+|hm+|oh|ooh|ah+|wow|whoa|damn|nice|cool|sweet|neat|awesome|great|amazing|wonderful|perfect|fantastic|got\s+it|gotcha|understood|copy\s+that|roger|sounds\s+good(?:\s+to\s+me)?|looks\s+good|all\s+good|makes\s+sense|that\s+makes\s+sense|fair\s+enough|for\s+sure|totally|definitely|absolutely|of\s+course|indeed|agreed|i\s+agree|true|facts|real|same|mood|bet|word|respect|valid|fair|right|exactly|totally\s+fair|no\s+worries|no\s+problem|np|my\s+bad|sorry|oops|whoops|nvm|never\s*mind|forget\s+it|skip\s+it|ignore\s+that|idk|tbh|fr|ngl|lmao|lmfao|lol|rofl|haha+|hehe+|hahaha+|yay|woohoo|ugh+|meh|whatever|thanks|thank\s+you|man|bro|dude)(?:\s+|$))+$/,
+  /^(?:(?:ok|okay|k|kk|sure|yes|yeah|yep|yup|yea|ya|no|nope|nah|uh\s+huh|mhm|hmm+|hm+|oh|ooh|ah+|wow|whoa|damn|nice|cool|sweet|neat|awesome|great|amazing|wonderful|perfect|fantastic|got\s+it|gotcha|understood|copy\s+that|roger|sounds\s+good(?:\s+to\s+me)?|looks\s+good|all\s+good|makes\s+sense|that\s+makes\s+sense|fair\s+enough|for\s+sure|totally|definitely|absolutely|of\s+course|indeed|agreed|i\s+agree|true|facts|real|same|mood|bet|word|respect|valid|fair|right|exactly|totally\s+fair|talk\s+(?:to\s+you\s+)?(?:later|soon)|see\s+(?:ya|you)(?:\s+(?:later|soon))?|no\s+worries|no\s+problem|np|my\s+bad|sorry|oops|whoops|nvm|never\s*mind|forget\s+it|skip\s+it|ignore\s+that|idk|tbh|fr|ngl|lmao|lmfao|lol|rofl|haha+|hehe+|hahaha+|yay|woohoo|ugh+|meh|whatever|thanks|thank\s+you|man|bro|dude)(?:\s+|$))+$/,
   // hardcode-scan: closed-class (gratitude and courtesy acknowledgment frame)
   /^(?:thanks?(?:\s+(?:so\s+much|a\s+lot|a\s+ton|again|for\s+that))?|thank\s+you(?:\s+(?:so\s+much|very\s+much|again))?|appreciate\s+(?:it|you|that)|you'?re\s+welcome|yw|ty|thx)$/,
 
@@ -101,7 +101,7 @@ export function isNonMemoryChatter(message: string): boolean {
   const cleaned = core
     .toLowerCase()
     .replace(/[’‘]/g, "'")
-    .replace(/[!?.…,~*]+/g, ' ')
+    .replace(/[!?.…,~*—–-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 

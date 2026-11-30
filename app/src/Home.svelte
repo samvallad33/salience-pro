@@ -223,18 +223,13 @@
   const importance=rsbImportanceOf(m.before,m.after);
   const rsbType=old?.tags?.find(t=>t.startsWith("rsb:")&&!t.startsWith("rsb:mode="))?.slice(4)||meta.label;
   const nowMs=Date.now();
-  const isHighSurge=Boolean(m.before&&m.after&&m.before>0&&m.after/m.before>=1.5);
-  const fullTakeover=Boolean(m.previewMode)||lastFullRsbAt===0||mode!==lastFullRsbMode||(nowMs-lastFullRsbAt>=RSB_TIMING.cooldownMs)||(isHighSurge&&mode==='alert');
-
-  rsbCinema={
-   key,memoryId:m.memoryId,entity:came(m.entity),quote:quoteText,rsbType,mode,
-   sceneLabel:meta.label,glowHex:meta.glowHex,borderHex:meta.borderHex,
-   oldScore:m.before??1,newScore:m.after??1.5,receiptId:m.receiptId||"",
-  };
+  const fullTakeover=false;
 
   if(!fullTakeover){
-   // Smart cooldown active (<45s): snappy 1.8s glowing top-card + Heart pulse without blocking Talk!
-   e.thread('heart',{id:m.memoryId},'gold',1.7,0.5);
+   // In-place live gold Heart + Universe reaction (no separate 5-second takeover screen).
+   e.swell(m.memoryId);
+   e.flare([m.memoryId]);
+   e.thread('heart',{id:m.memoryId},'gold',2.4,0.5);
    const spot=e.where(m.memoryId);
    if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
    await wait(RSB_TIMING.quickMs);
@@ -250,62 +245,29 @@
   if(!m.previewMode){lastFullRsbAt=nowMs;lastFullRsbMode=mode;}
   // ── 5-SECOND CENTER-STAGE RSB SCENE (FRAMELESS CELESTIAL SKY WORDS + HEART DEAD-CENTER + FLYING ORBS) ──
   rsbTakeover=true;
-  if(mode==='alert'){
-   e.setEmotionalPhase('viscoelastic');
-   if(!still)e.setKerrState(deriveKerrSingularity({unspokenCount:8,conflictWeight:0.85,isAlertMode:true,anchorUv:[0.34,0.46]}));
-  }else{
-   e.setEmotionalPhase('liquid');
-  }
+  e.setEmotionalPhase('liquid');
   e.startRsbScene({mode,importance,durationSec:RSB_TIMING.totalSec});
   const stopAudio=playRsbSceneAudio(mode);
-  const peerMems=[...memories.values()].filter(x=>!x.supersededBy&&x.id!==m.memoryId&&x.tags?.includes(m.entity)).slice(0,3);
-  const clipWhisper=(s:string)=>s.length>42?`${s.slice(0,41)}…`:s;
-  const starWhispers:string[]=[
-   `✦ ${came(m.entity)}`,
-   ...(quoteText?[`“${clipWhisper(quoteText)}”`]:[]),
-   ...peerMems.map(pm=>`“${clipWhisper(pm.content)}”`),
-   meta.label.toLowerCase(),
-  ].filter(Boolean);
-  const stopSwarm=rsbSwarm(()=>e.heart(),mode,3650,starWhispers);
   const sceneTimers:ReturnType<typeof setTimeout>[]=[];
   let skipped=false;
   const finishWait=new Promise<void>(resolve=>{
    skipRsb=()=>{skipped=true;resolve();};
    sceneTimers.push(setTimeout(resolve,Math.round(RSB_TIMING.cardHoldEnd*1000)));
   });
-  // IGNITION right at 1.35s (after the 300ms dead-air freeze): warm Heart pulse + golden threads radiate smoothly.
+  // IGNITION right at 1.35s: one warm silk-gold thread from the Heart to the recalled star.
   const detMs=Math.round(RSB_TIMING.detonateAt*1000);
   sceneTimers.push(setTimeout(()=>{
    if(skipped)return;
-   if(mode==='alert')e.triggerSupersedesShatter(0.92);
-   const h=e.heart();
-   burst({x:h.x,y:h.y,r:Math.max(24,h.r*0.36)},'gold','small');
    e.thread('heart',{id:m.memoryId},'gold',2.2,0.5);
-   const w=innerWidth,vh=innerHeight;
-   e.thread('heart',[w*0.14,vh*0.26],'gold',1.4,0.6);
-   e.thread('heart',[w*0.86,vh*0.28],meta.secondaryTone,1.4,0.6);
    const spot=e.where(m.memoryId);
    if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
   },detMs));
-  // Gentle secondary shimmer at 2.45s
-  sceneTimers.push(setTimeout(()=>{
-   if(skipped)return;
-   const w=innerWidth,vh=innerHeight;
-   e.thread('heart',[w*0.18,vh*0.76],meta.secondaryTone,1.3,0.6);
-   e.thread('heart',[w*0.82,vh*0.74],'gold',1.3,0.6);
-  },detMs+1100));
 
   await finishWait;
   skipRsb=null;
   sceneTimers.forEach(clearTimeout);
-  stopSwarm();
   if(skipped)stopAudio();
   e.endRsbScene();
-  if(mode==='alert'){
-   e.setEmotionalPhase('liquid');
-   const sealed=listTimeCapsules().filter(c=>c.status==='sealed');
-   if(sealed.length&&!still)syncCapsulePhysics(sealed);else e.setKerrState({mass:0,radiusUv:0});
-  }
   const from=e.release(m.memoryId);
   if(tag?.key===key)tag=null;
   if(rsbCinema?.key===key)rsbCinema=null;
@@ -610,11 +572,6 @@
  {/key}
 {/if}
 
-{#if rsbTakeover}
- <div class="rsb-letterbox top" aria-hidden="true" transition:fade={{duration:400}}></div>
- <div class="rsb-letterbox bottom" aria-hidden="true" transition:fade={{duration:400}}></div>
-{/if}
-
 {#if rsbCinema&&room.tab==='talk'}
  <div class="rsb-cinema-top" role="status" aria-live="polite" aria-label="Memory awakening"
   data-rsb-mode={rsbCinema.mode}
@@ -622,17 +579,11 @@
   transition:fade={{duration:360}}>
   <p class="rsb-sky-eyebrow">
    <span class="rsb-sky-star" aria-hidden="true">✦</span>
-   <span class="rsb-sky-entity">{rsbCinema.entity.toUpperCase()}</span>
-   <span class="rsb-sky-sep" aria-hidden="true">·</span>
-   <span class="rsb-sky-mode">{rsbCinema.sceneLabel}</span>
-   <span class="rsb-sky-sep" aria-hidden="true">·</span>
-   <span class="rsb-sky-gain">{`${score(rsbCinema.oldScore)} → ${score(rsbCinema.newScore)}`}</span>
-   {#if captureSupported()}<span class="rsb-sky-sep" aria-hidden="true">·</span><button class="rsb-sky-skip" type="button" disabled={capturing} onclick={()=>void recordCinema(rsbCinema!.mode,3600)}>{capturing?'recording…':'↓ capture'}</button>{/if}
-   {#if skipRsb}<span class="rsb-sky-sep" aria-hidden="true">·</span><button class="rsb-sky-skip" type="button" onclick={()=>skipRsb?.()}>skip</button>{/if}
+   <span class="rsb-sky-entity">Stara remembered · {rsbCinema.entity}</span>
+   {#if skipRsb}<span class="rsb-sky-sep" aria-hidden="true">·</span><button class="rsb-sky-skip" type="button" onclick={()=>skipRsb?.()}>continue</button>{/if}
   </p>
   <span class="rsb-sky-beam" aria-hidden="true"></span>
   {#if rsbCinema.quote}<p class="rsb-sky-quote">“{rsbCinema.quote.slice(0, 155)}{rsbCinema.quote.length > 155 ? "…" : ""}”</p>{/if}
-  {#if rsbCinema.receiptId}<p class="rsb-sky-receipt">{rsbCinema.receiptId.slice(0, 18)}</p>{/if}
  </div>
 {/if}
 

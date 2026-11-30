@@ -9,6 +9,7 @@ import {isNonMemoryChatter,hasSubstantiveMemoryFallback,cleanFallbackMemoryText}
 import {localPromptBudget,activeModelId} from './local-model';
 import type {ImportCommit,ImportCheckpoint,ImportItem} from './import-types';
 import {rankMemoriesDetailedWithVestige} from './retrieval';
+import {fsrs7Init,fsrs7FromRecord,fsrs7Review} from './fsrs7';
 import {qwenReady} from './qwen';
 import type {OwnerMemory,Turn,ChatLine,Prefs,ProviderKind} from '../desktop/runtime';
 
@@ -44,6 +45,17 @@ const VOICE_CONSTRAINT_RE=/^(?:fear|allergy|health|condition|medication|avoid|bo
 const SEMANTIC_TAG_RE=/^(?:person|place|food|object|project|identity|fear|allergy|avoid|boundary|health|condition|medication):/;
 // hardcode-scan: protocol (Strata memory node kinds)
 const NODE_KINDS=new Set(['fact','event','preference','note','instruction']);
+// hardcode-scan: protocol (Strata health/food tag namespaces guarded against LLM history tag bleed)
+const BLEED_GUARD_NS=/^(?:allergy|condition|medication|food):/;
+function stripBleedTags(rawTags:readonly string[],message:string):string[]{
+ const msgLower=message.toLowerCase();
+ return rawTags.filter(t=>{
+  if(!BLEED_GUARD_NS.test(t))return true;
+  const val=t.slice(t.indexOf(':')+1).replace(/[-_]/g,' ').trim().toLowerCase();
+  const parts=val.split(/\s+/).filter(w=>w.length>=3);
+  return parts.length>0&&parts.some(w=>msgLower.includes(w.slice(0,Math.max(3,w.length-1))));
+ });
+}
 const fresh=():State=>({memories:[],receipts:[],prefs:{notify:false,health:null,adult:false,version:'0.3.7-browser'},journal:[],messages:0});
 const id=(prefix:string)=>prefix+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
 const digest=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -131,8 +143,9 @@ async function plan(s:State){
  return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:Number.MAX_SAFE_INTEGER,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
 }
 async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string,turnEnv?:{surprisal?:number;vocalRegister?:string;engagementMove?:string;hops?:number}){
- const tags=[...new Set((answer.tags??[]).map(t=>t.replace(/^exact\s+/,''))
-  .filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)))].slice(0,8);
+ const tags=stripBleedTags([...new Set((answer.tags??[]).map(t=>t.replace(/^exact\s+/,''))
+  .filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)))].slice(0,8),message);
+ const nowMs=Number.isFinite(Date.parse(now))?Date.parse(now):Date.now();
  if(answer.memory?.trim()){
   // A generated summary must not introduce an unprovided named person/place.
   // Keep the person's original words when a new proper name cannot be grounded.
@@ -145,7 +158,8 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
   const ages=answer.memory.toLocaleLowerCase().match(/\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)[ -]+years?[ -]+old\b/g)??[];
   const inventedAge=ages.some(age=>!source.replace(/-/g,' ').includes(age.replace(/-/g,' ')));
   const content=ungrounded||inventedNumber||inventedAge?message:answer.memory;
-  const saved:Memory={id:id('mem-'),content:content.slice(0,4000),nodeType:answer.kind==='preference'?'fact':answer.kind,tags,createdAt:now,...(sourceDate?{sourceDate}:{}),retentionStrength:1,retrievalStrength:1,importance:1,reviewCount:0,source:'Stara · this browser'};
+  const fsrsInit=fsrs7Init(nowMs);
+  const saved:Memory={id:id('mem-'),content:content.slice(0,4000),nodeType:answer.kind==='preference'?'fact':answer.kind,tags,createdAt:now,...(sourceDate?{sourceDate}:{}),retentionStrength:1,retrievalStrength:1,importance:Number(fsrsInit.sLong.toFixed(4)),...fsrsInit,source:'Stara · this browser'};
   state.memories.push(saved);result.saved={id:saved.id,memory:saved.content,tags:saved.tags};await journal(state,{kind:'remember',memory:saved});
  }
  let trigger=result.saved?.id;
@@ -155,10 +169,15 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
  }
  for(const pick of picked){
   const old=state.memories.find(m=>m.id===pick.id);if(!old||old.supersededBy)continue;
-  const before=old.importance,after=before*1.5,receiptId=id('eff-');
+  const activeThreadRaised=state.receipts.some(r=>r.memory_id===old.id&&r.direction==='raise'&&!r.undo_of&&(nowMs-Number(r.timestamp_ms??0))<120_000);
+  if(activeThreadRaised)continue;
+  const curState=fsrs7FromRecord(old,nowMs);
+  const {next,shouldEmitRsb}=fsrs7Review(curState,3,nowMs,1.25);
+  if(!shouldEmitRsb)continue;
+  const before=Number(curState.sLong.toFixed(4)),after=Number(next.sLong.toFixed(4)),receiptId=id('eff-');
   const shared=old.tags.find(t=>tags.includes(t))??old.tags.find(t=>t.startsWith('person:')||t.startsWith('object:')||t.startsWith('pet:')||t.startsWith('place:'))??old.tags[0]??'';
-  old.importance=after;old.reviewCount=(old.reviewCount??0)+1;
-  const receipt={receipt_id:receiptId,memory_id:old.id,trigger_id:trigger,shared_entity:shared,reason:pick.reason,old_score:before,new_score:after,direction:'raise',timestamp:now,timestamp_ms:Date.now(),undo_of:null,engine:result.memoryEngine??'browser-local-v1'};
+  old.sLong=next.sLong;old.sShort=next.sShort;old.difficulty=next.difficulty;old.lastReviewedMs=next.lastReviewedMs;old.reviewCount=next.reviewCount;old.importance=after;
+  const receipt={receipt_id:receiptId,memory_id:old.id,trigger_id:trigger,shared_entity:shared,reason:pick.reason,old_score:before,new_score:after,direction:'raise',timestamp:now,timestamp_ms:nowMs,undo_of:null,engine:result.memoryEngine??'browser-local-v1'};
   state.receipts.push(receipt);await journal(state,{kind:'came_back',receipt});
   const h2skConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
   const h2skConflict=Boolean(old.supersededBy||old.supersedes);
@@ -323,9 +342,13 @@ TODAY: ${today}`:fullInstruction;
   for(const record of ranked){if(candidates.length===16)break;if(fits([...candidates,record],context))candidates.push(record);}
   for(let i=recent.length-1;i>=0;i--)if(fits(candidates,[recent[i],...context]))context.unshift(recent[i]);
  }else{candidates=ranked.slice(0,16);context=recent;}
+ const msgLower=message.toLowerCase();
+ const chatterTurn=isNonMemoryChatter(message);
+ const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
+ const analyzePool=candidates.length>0?candidates:(!compact&&!isLocalModel()&&!chatterTurn&&turnWords.length>=4?allActive.slice(0,16):candidates);
  try{
   const {analyzeTurn}=await import('./instant');
-  envelope=await analyzeTurn(message,candidates,{
+  envelope=await analyzeTurn(message,analyzePool,{
    user:names.user??'',
    tone:names.tone??'',
    length:names.length??'',
@@ -337,38 +360,34 @@ TODAY: ${today}`:fullInstruction;
   });
   if(!instant)routed={memory:envelope.memory,kind:envelope.kind,tags:envelope.tags,health:envelope.health,came_back:envelope.came_back};
  }catch{
-  if(!instant)routed=await(await import('./instant')).sourceMetadata(message,candidates).catch(()=>undefined);
+  if(!instant)routed=await(await import('./instant')).sourceMetadata(message,analyzePool).catch(()=>undefined);
  }
- const msgLower=message.toLowerCase();
  const msgTokens=new Set((msgLower.match(/[a-z0-9]{4,}/g)??[]).filter(w=>!STOPWORDS.has(w)));
- const matchedCandidates=!compact&&!isLocalModel()?candidates.filter(m=>{
+ const matchedCandidates=!compact&&!isLocalModel()?analyzePool.filter(m=>{
   if(vestigeRanked.standingRuleIds.includes(m.id))return true;
   if(vestigeRanked.matchedById.has(m.id))return true;
   if(routed?.came_back?.some(p=>p.id===m.id))return true;
   if(envelope?.rsb_receipts?.some(r=>r.origin_node_id===m.id&&r.trigger!=='GhostLinkBridge'))return true;
+  if(candidates.length===0)return false;
   if(m.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase())))return true;
   return (m.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
  }):candidates;
- // Pure FSRS salience subtext floor: on any substantive non-chatter turn (4+ words) with 0 lexical/FST matches,
- // surface up to 4 highest-salience unresolved owner memories so Gemma 4 26B can evaluate genuine emotional/causal subtext.
- // Zero hardcoded word lists or demo triggers.
- const chatterTurn=isNonMemoryChatter(message);
- const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
  let promptCandidates=matchedCandidates;
  let subtextFloorIds=new Set<string>();
  // hardcode-scan: closed-class (first-person identity and recall interrogative syntax)
  const asksIdentityOrContinuity=/\b(?:who\s+(?:am\s+i|i\s+am)|do\s+you\s+(?:know|remember)\s+(?:me|who\s+i\s+am)|what\s+do\s+you\s+(?:know|remember)|what['’]?s\s+my\s+name)\b/i.test(msgLower);
  const ownerIdentityMems=allActive.filter(m=>!m.supersededBy&&(m.tags.includes('identity:owner')||/\b(?:my name is|call me)\b/i.test(m.content))).slice(0,2);
  if(!compact&&!isLocalModel()){
-  if(matchedCandidates.length===0&&candidates.length>0&&!chatterTurn&&turnWords.length>=4){
-   const rankedSalience=[...candidates]
+  const hasHighSurprisal=(!vestigeRanked.silent&&(envelope?.initial_surprisal_s0??0)>=0.40)||(envelope?.rsb_receipts?.length??0)>0;
+  if(matchedCandidates.length===0&&analyzePool.length>0&&!chatterTurn&&turnWords.length>=4&&hasHighSurprisal){
+   const rankedSalience=[...analyzePool]
     .filter(m=>!m.supersededBy)
     .sort((a,b)=>{
      const sa=(a.importance??1)*2+(Date.parse(a.createdAt||'0')||0)/1e13;
      const sb=(b.importance??1)*2+(Date.parse(b.createdAt||'0')||0)/1e13;
      return sb-sa;
     })
-    .slice(0,4);
+    .slice(0,2);
    if(rankedSalience.length){
     promptCandidates=rankedSalience;
     subtextFloorIds=new Set(rankedSalience.map(m=>m.id));
@@ -395,6 +414,7 @@ TODAY: ${today}`:fullInstruction;
    return Boolean(m&&m.tags.some(t=>CONSTRAINT_TAG_RE.test(t)));
   });
  }
+ let verifiedBoundaryCount=0;
  if(routed&&!compact&&!isLocalModel()){
   const mentionedOtherScopedEntity=(m:Memory)=>{
    const scoped=m.tags.filter(t=>/^(?:person|pet|object):/.test(t)&&!t.startsWith('identity:'));
@@ -405,15 +425,16 @@ TODAY: ${today}`:fullInstruction;
    });
   };
   const missingBoundary=promptCandidates.filter(m=>
-   (vestigeRanked.standingRuleIds.includes(m.id)||m.tags.some(t=>CONSTRAINT_TAG_RE.test(t)))&&
+   (vestigeRanked.standingRuleIds.includes(m.id)||(m.tags.some(t=>CONSTRAINT_TAG_RE.test(t))&&matchedCandidates.some(mc=>mc.id===m.id)))&&
    !mentionedOtherScopedEntity(m)&&
    !routed!.came_back.some(p=>p.id===m.id)
   );
+  verifiedBoundaryCount=missingBoundary.length;
   if(missingBoundary.length&&routed.came_back.length<2){
-   const boosted=missingBoundary.map(m=>({id:m.id,reason:`Vestige v6.2.3 policy/boundary recall: "${m.content.slice(0,120)}"`}));
+   const boosted=missingBoundary.map(m=>({id:m.id,reason:`Vestige policy/boundary recall: "${m.content.slice(0,120)}"`}));
    routed.came_back=[...routed.came_back,...boosted].slice(0,2);
   }
-  // Promote Rust WASM RSB receipts & FST/BM25 lexicon matches into routed.came_back!
+  // Promote Rust WASM RSB receipts present in promptCandidates (already gated against chatter/routine turns).
   const missingRsb=asksIdentityOrContinuity?[]:(envelope?.rsb_receipts??[]).filter(r=>
    r.trigger!=='GhostLinkBridge'&&
    promptCandidates.some(m=>m.id===r.origin_node_id)&&
@@ -427,7 +448,7 @@ TODAY: ${today}`:fullInstruction;
  if(!isLocalModel()&&!instant&&routed?.came_back?.length&&typeof window!=='undefined'){
   const rsbMap=new Map((envelope?.rsb_receipts??[]).map(r=>[r.origin_node_id,r]));
   const previewCameBack=routed.came_back.flatMap(pick=>{
-   const old=candidates.find(m=>m.id===pick.id);if(!old)return [];
+   const old=candidates.find(m=>m.id===pick.id)??analyzePool.find(m=>m.id===pick.id);if(!old)return [];
    const rsb=rsbMap.get(old.id);
    const shared=old.tags.find(t=>routed!.tags.includes(t))??old.tags.find(t=>t.startsWith('person:'))??old.tags[0]??'';
    const h2skConstraint=vestigeRanked.standingRuleIds.includes(old.id)||old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
@@ -438,7 +459,7 @@ TODAY: ${today}`:fullInstruction;
   });
   if(previewCameBack.length)window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:{model:currentModel(),reply:'',saved:null,save_error:null,came_back:previewCameBack,used:previewCameBack.map(c=>c.memory_id),memoryEngine:'browser-local-v1'}}}));
  }
- const alert=routed?.came_back?.length&&!isLocalModel()&&!instant?`\nCRITICAL MEMORY ALERT: The deterministic memory engine surfaced these past memories that directly apply right now: ${JSON.stringify(routed.came_back.map(p=>({id:p.id,quote:candidates.find(c=>c.id===p.id)?.content,reason:p.reason})))}. You MUST include their exact id(s) in came_back and explicitly warn or remind the user about those exact details in your reply!`:'';
+ const alert=verifiedBoundaryCount>0&&routed?.came_back?.length&&!isLocalModel()&&!instant?`\nCRITICAL MEMORY ALERT: The deterministic memory engine surfaced these past safety/boundary memories that directly apply right now: ${JSON.stringify(routed.came_back.map(p=>({id:p.id,quote:candidates.find(c=>c.id===p.id)?.content,reason:p.reason})))}. You MUST include their exact id(s) in came_back and explicitly warn or remind the user about those exact details in your reply!`:'';
 
  let selectModelAndBudget:typeof import('./model').selectModelAndBudget|undefined;
  try{const m=await import('./model');selectModelAndBudget=m.selectModelAndBudget;}catch{}
@@ -781,15 +802,15 @@ LAWS FOR THIS REPLY:
         if(deterministicHit)merged.set(item.id,item);
        }
        for(const item of routed.came_back)if(item?.id&&item?.reason&&!merged.has(item.id))merged.set(item.id,item);
-       if(!merged.size&&!asksIdentityOrContinuity&&candidates.length&&typeof answer.reply==='string'){
+       if(!merged.size&&!asksIdentityOrContinuity&&promptCandidates.length&&typeof answer.reply==='string'){
         const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&w!=='stara'&&w!==companionToken));
         const uTok=tok(message),rTok=tok(answer.reply);
-        for(const c of candidates){
+        for(const c of promptCandidates){
          const mTok=tok(c.content);
          const sharedUser=[...mTok].filter(w=>uTok.has(w));
          const nonCompanionHits=(vestigeRanked.matchedById.get(c.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
          const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-         if(((sharedUser.length>=1||nonCompanionHits.length>=1)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=2)){
+         if(((sharedUser.length>=1||nonCompanionHits.length>=1)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=1)||recalledReply.length>=2){
           merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??recalledReply[0]??'past moment'}: "${c.content.slice(0,120)}"`});
          }
         }
@@ -803,7 +824,7 @@ LAWS FOR THIS REPLY:
  }
  if(!answer||typeof answer.reply!=='string'||!answer.reply.trim()||typeof answer.memory!=='string'||typeof answer.health!=='boolean'||!['fact','event','preference','note'].includes(answer.kind)||!Array.isArray(answer.tags)||answer.tags.some(t=>typeof t!=='string')||!Array.isArray(answer.came_back)||answer.came_back.some(p=>!p||typeof p.id!=='string'||typeof p.reason!=='string'))throw new Error('Stara did not finish a valid reply. Your memories have not changed. Please try again.');
  const result:Turn={model:replyModel,reply:answer.reply,saved:null,save_error:null,came_back:[],used:[],...(compact?{memoryEngine:'browser-rust-routing-v1' as const}:instant?{memoryEngine:'browser-rust-quote-v1' as const}:{memoryEngine:'vestige-core-v6.2.3-wasm' as const})};
- const picked=[...new Map((answer.came_back??[]).filter(p=>candidates.some(m=>m.id===p.id)&&typeof p.reason==='string'&&p.reason.trim()).map(p=>[p.id,p])).values()].slice(0,2);
+ const picked=[...new Map((answer.came_back??[]).filter(p=>promptCandidates.some(m=>m.id===p.id)&&typeof p.reason==='string'&&p.reason.trim()).map(p=>[p.id,p])).values()].slice(0,2);
  result.used=picked.map(p=>p.id);
  await change(async state=>{
    if((state.generation??'original')!==(s.generation??'original'))throw new Error('The store was reset while this reply was being written. This reply was not saved.');
@@ -936,7 +957,7 @@ async function dispatch(command:string,r:Record<string,any>):Promise<unknown>{
   case 'pro_checkout':return openBilling('checkout');
   case 'memory_correct':return change(async state=>{const old=memory(state,r.id);if(old.supersededBy)throw new Error('This memory has a newer version. Open it before correcting it again.');if(typeof r.content!=='string'||!r.content.trim()||r.content.length>2000)throw new Error('Write a correction up to 2,000 characters.');const {next,receipt}=await revise(state,old,{content:r.content.trim(),nodeType:'correction'},'correction');return {nodeId:next.id,supersedes:old.id,receiptId:receipt.receipt_id,newContentPreview:next.content};});
   case 'memory_untag':return change(async state=>{const old=memory(state,r.id);if(old.supersededBy)throw new Error('This memory has a newer version. Open it before changing its labels.');const {next}=await revise(state,old,{tags:old.tags.filter(t=>t!==r.tag)},'untag');return {nodeId:next.id};});
-  case 'rsb_undo':return change(async state=>{const receipt=state.receipts.find(x=>x.receipt_id===r.id);if(!receipt||state.receipts.some(x=>x.undo_of===r.id))throw new Error('That change is not available to undo.');const m=latestMemory(state,String(receipt.memory_id));if(receipt.operation){if(m.id!==receipt.memory_id)throw new Error('This memory has changed again. Open its latest version first.');const before=receipt.before as Memory;return (await revise(state,m,{content:before.content,tags:before.tags,nodeType:before.nodeType},'undo_edit',r.id)).receipt;}if(m.importance!==receipt.new_score)throw new Error('This memory has changed again. Open its latest receipt first.');m.importance=Number(receipt.old_score);const undo={...receipt,receipt_id:id('eff-'),memory_id:m.id,old_score:receipt.new_score,new_score:receipt.old_score,undo_of:r.id,timestamp_ms:Date.now(),direction:'undo'};state.receipts.push(undo);await journal(state,{kind:'undo',receipt:undo});return undo;});
+  case 'rsb_undo':return change(async state=>{const receipt=state.receipts.find(x=>x.receipt_id===r.id);if(!receipt||state.receipts.some(x=>x.undo_of===r.id))throw new Error('That change is not available to undo.');const m=latestMemory(state,String(receipt.memory_id));if(receipt.operation){if(m.id!==receipt.memory_id)throw new Error('This memory has changed again. Open its latest version first.');const before=receipt.before as Memory;return (await revise(state,m,{content:before.content,tags:before.tags,nodeType:before.nodeType},'undo_edit',r.id)).receipt;}if(m.importance!==receipt.new_score)throw new Error('This memory has changed again. Open its latest receipt first.');const nowMs=Date.now();const {next}=fsrs7Review(fsrs7FromRecord(m,nowMs),1,nowMs);m.sLong=next.sLong;m.sShort=next.sShort;m.difficulty=next.difficulty;m.lastReviewedMs=next.lastReviewedMs;m.reviewCount=next.reviewCount;m.importance=Number(next.sLong.toFixed(4));const undo={...receipt,receipt_id:id('eff-'),memory_id:m.id,old_score:receipt.new_score,new_score:m.importance,undo_of:r.id,timestamp_ms:nowMs,direction:'undo'};state.receipts.push(undo);await journal(state,{kind:'undo',receipt:undo});return undo;});
   case 'rsb_preview':return {trigger_id:r.id,changes:[],would_change:0,scanned:s.memories.length,reason:'Browser recall is judged during a real conversation. No changes have been applied.'};
   case 'memory_seal':throw unavailable('This browser edition keeps a local SHA-256 history. It does not claim a signed Strata seal.');
   case 'dashboard_open':window.dispatchEvent(new CustomEvent('stara-open-universe'));return true;

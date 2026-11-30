@@ -263,22 +263,24 @@ impl ArenaRuntime {
                         }
                     }
                 }
-                if let Some(sid) = lexicon_fst::primary_synset(stem) {
-                    let s_bm = self.lookup_posting(synset_hash(sid));
-                    if !s_bm.is_empty() {
-                        bm |= s_bm;
-                    }
-                }
-                for (bridge_term, w) in lexicon_fst::ppmi_bridges(stem, 8) {
-                    if w >= 45 {
-                        let b_stem = crate::instant::stem(&bridge_term);
-                        let mut b_bm = self.lookup_posting(fnv1a_hash(&bridge_term));
-                        if b_stem != bridge_term {
-                            b_bm |= self.lookup_posting(fnv1a_hash(&b_stem));
+                if ic >= 3.2 {
+                    if let Some(sid) = lexicon_fst::primary_synset(stem) {
+                        let s_bm = self.lookup_posting(synset_hash(sid));
+                        if !s_bm.is_empty() {
+                            bm |= s_bm;
                         }
-                        if !b_bm.is_empty() {
-                            union_bm |= &b_bm;
-                            term_bitmaps.push((bridge_term, (ic * 0.55).max(0.9), b_bm));
+                    }
+                    for (bridge_term, w) in lexicon_fst::ppmi_bridges(stem, 6) {
+                        if w >= 70 {
+                            let b_stem = crate::instant::stem(&bridge_term);
+                            let mut b_bm = self.lookup_posting(fnv1a_hash(&bridge_term));
+                            if b_stem != bridge_term {
+                                b_bm |= self.lookup_posting(fnv1a_hash(&b_stem));
+                            }
+                            if !b_bm.is_empty() {
+                                union_bm |= &b_bm;
+                                term_bitmaps.push((bridge_term, (ic * 0.55).max(0.9), b_bm));
+                            }
                         }
                     }
                 }
@@ -326,36 +328,47 @@ impl ArenaRuntime {
 
             if total_len <= 64 && lexicon_fst::is_loaded() {
                 let doc_stems = open_class_stems(content);
+                let mut best_hyp: Option<(String, f32)> = None;
                 for qs in &q_stems {
+                    if lexicon_fst::corpus_ic(qs) < 3.4 {
+                        continue;
+                    }
+                    let is_constraint_doc = tags.iter().any(|t| {
+                        t.starts_with("allergy:") || t.starts_with("avoid:") || t.starts_with("boundary:")
+                    });
+                    let min_lcs_ic = if is_constraint_doc { 5.0 } else { 5.6 };
                     for ds in &doc_stems {
-                        if qs != ds {
+                        if qs != ds && lexicon_fst::corpus_ic(ds) >= 3.4 {
                             if let Some((_, lcs_ic)) = lexicon_fst::shared_hypernym_ic(qs, ds) {
-                                if lcs_ic >= 2.2 {
-                                    ic_sum += lcs_ic * 0.45;
-                                    if !matched_terms.contains(ds) {
-                                        matched_terms.push(ds.clone());
-                                    }
+                                if lcs_ic >= min_lcs_ic && best_hyp.as_ref().map_or(true, |b| lcs_ic > b.1) {
+                                    best_hyp = Some((ds.clone(), lcs_ic));
                                 }
                             }
                         }
                     }
                 }
+                if let Some((ds, lcs_ic)) = best_hyp {
+                    ic_sum += lcs_ic * 0.45;
+                    if !matched_terms.contains(&ds) {
+                        matched_terms.push(ds);
+                    }
+                }
             }
 
             let has_semantic_tags = tags.iter().any(|t| t.contains(':'));
-            if has_semantic_tags && (q_valence.abs() >= 0.40 || q_arousal >= 0.48 || !matched_terms.is_empty()) {
+            if has_semantic_tags && (q_valence <= -0.18 || q_valence >= 0.70 || q_arousal >= 0.48 || !matched_terms.is_empty()) {
                 let d_words = words(content);
                 let (d_val, d_aro) = crate::instant::compute_affect(content, &d_words);
                 let surprisal_s0 = surprisal_initial_stability(content);
                 let affect_contrast = if (q_valence * d_val) < 0.0 {
                     (q_valence - d_val).abs() * 1.35
-                } else if q_valence <= -0.25 && d_val <= -0.25 {
+                } else if q_valence <= -0.12 && d_val <= -0.05 {
                     (q_valence.abs() + d_val.abs()) * 0.95
                 } else {
                     (q_arousal * d_aro) * 0.65
                 };
                 let rsb_resonance = (surprisal_s0 * 0.55) + affect_contrast;
-                if rsb_resonance > 0.8 {
+                if rsb_resonance >= 0.42 {
                     ic_sum += rsb_resonance;
                     if matched_terms.is_empty() {
                         matched_terms.push("fst:affect-rsb".to_string());

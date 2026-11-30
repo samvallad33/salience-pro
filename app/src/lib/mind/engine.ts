@@ -1108,46 +1108,16 @@ export class MindEngine {
       let tx = g.cx + cos * rhoEff * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * rhoEff * g.hy;
       if (staged === o) { tx = sp[0]; ty = sp[1]; }
       else if (rsb > 0.005) {
-        // 5 completely distinct per-archetype orb choreographies synchronized to gather -> freeze -> detonation!
-        let flyX = tx, flyY = ty;
-        const shockPop = rsbShockAge >= 0 ? Math.exp(-rsbShockAge * 3.2) : 0;
-        const freezePull = 1 - 0.36 * rsbFreeze;
-        if (this.rsbMode === 'embrace') {
-          // Twin counter-spiraling aurora double-helix ribbons weaving broadly around the centered Heart.
-          const side = o.h > 0.5 ? 1 : -1;
-          const a = o.theta + t * (1.35 + o.h * 1.2) * side * (1 - 0.85 * rsbFreeze);
-          const rad = (0.24 + 0.58 * (0.5 + 0.5 * Math.sin(t * 1.8 + o.h * 14))) * freezePull + 0.22 * shockPop;
-          flyX = g.cx + Math.cos(a) * rad * g.w * 0.46 + side * Math.sin(t * 2.2 + o.h * 9) * g.w * 0.08;
-          flyY = g.cy + Math.sin(a * 1.35) * rad * g.h * 0.38 - (rsbShockAge >= 0 ? rsbShockAge * g.h * 0.12 : 0);
-        } else if (this.rsbMode === 'alert') {
-          // Poised guardian perimeter rings -> calm radial sweep on detonation!
-          const ring = o.h > 0.5 ? 0.28 : 0.42;
-          const a = o.theta + t * (2.0 * (o.h > 0.5 ? 1 : -1)) * (1 - 0.85 * rsbFreeze);
-          const rad = ring * (1 - 0.14 * rsbFreeze) + 0.20 * shockPop;
-          flyX = g.cx + Math.cos(a) * rad * Math.min(g.w, g.h) * 0.92;
-          flyY = g.cy + Math.sin(a) * rad * Math.min(g.w, g.h) * 0.76;
-        } else if (this.rsbMode === 'eureka') {
-          // Gentle crystal drift -> graceful radial bloom instead of a harsh explosion!
-          const a = o.theta + t * (1.4 + o.h * 1.6) * (o.h > 0.5 ? 1 : -1) * (1 - 0.88 * rsbFreeze);
-          const burst = rsbShockAge >= 0 ? (0.30 + 0.42 * Math.sin(Math.min(1, rsbShockAge * 1.1) * Math.PI)) : 0.32 * freezePull;
-          flyX = g.cx + Math.cos(a) * (0.24 + burst * 0.60) * g.w * 0.46;
-          flyY = g.cy + Math.sin(a) * (0.24 + burst * 0.60) * g.h * 0.42;
-        } else if (this.rsbMode === 'timebridge') {
-          // Wide, luminous golden-ratio horizontal time-streams gliding serenely across the entire viewport.
-          const lane = ((o.h * 11.7) % 1) * 2 - 1;
-          const phaseX = ((o.h * 3.1 + t * (0.28 + 0.22 * o.h) * (1 - 0.8 * rsbFreeze)) % 1) * 2 - 1;
-          flyX = g.cx + phaseX * g.w * 0.48;
-          flyY = g.cy + lane * g.h * 0.36 + Math.sin(phaseX * 4.0 + t) * g.h * 0.08;
-        } else {
-          // CONSTELLATION: snaps onto 7 golden-ratio Fibonacci vertices across the screen & pulses inward!
-          const knot = Math.floor(o.h * 7);
-          const kAng = knot * 2.399963 + t * 0.35 * (1 - 0.88 * rsbFreeze);
-          const kRad = (0.34 + 0.52 * ((knot * 0.618034) % 1)) * freezePull + 0.14 * shockPop;
-          flyX = g.cx + Math.cos(kAng) * kRad * g.w * 0.46 + Math.cos(o.h * 60 + t * 3) * 22;
-          flyY = g.cy + Math.sin(kAng) * kRad * g.h * 0.42 + Math.sin(o.h * 53 - t * 3) * 22;
+        // Give the single recalled star open breathing room by gently parting neighbors outward.
+        const clearR = Math.min(g.w, g.h) * 0.32;
+        const dx = tx - sp[0], dy = ty - sp[1];
+        const dist = Math.hypot(dx, dy);
+        if (dist < clearR) {
+          const push = (clearR - dist) * rsb;
+          const ang = dist > 1e-3 ? Math.atan2(dy, dx) : o.theta;
+          tx += Math.cos(ang) * push;
+          ty += Math.sin(ang) * push;
         }
-        tx = tx + (flyX - tx) * rsb;
-        ty = ty + (flyY - ty) * rsb;
       }
       if (!this.reduced) { tx += Math.sin(t * 1.05 + o.h * 9) * 6.5; ty += Math.cos(t * 0.88 + o.h * 5) * 5.5; }
       if (o.r === 0 || this.reduced) { o.x = o.r === 0 ? g.cx : tx; o.y = o.r === 0 ? g.cy : ty; }
@@ -1268,7 +1238,7 @@ export class MindEngine {
         this.physarum?.step(null, dt, rsbEnergy, this.counterfactualDisabled.size > 0);
         this.mpm?.step(null, dt, beat, rsbEnergy, t);
       }
-      const glMpmGain = (this.webgl.halfFloatBlend ? 1.0 : 0.45) * heartPresence * heartPresence;
+      const glMpmGain = (this.webgl.halfFloatBlend ? 0.35 : 0.20) * heartPresence * heartPresence;
       this.webgl.draw(
         u,
         od,
@@ -1295,7 +1265,7 @@ export class MindEngine {
     scene.setPipeline(this.pipes.fade); scene.setBlendConstant([trail, trail, trail, trail]); scene.draw(3);
     scene.setPipeline(this.pipes.cells); scene.setBindGroup(0, this.groups.cells); scene.draw(6, this.N);
     if (heartPresence > 0.02) {
-      this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx * d, g.cy * d, g.unit * d, d, u[26] * heartPresence * heartPresence, rsbEnergy);
+      this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx * d, g.cy * d, g.unit * d, d, u[26] * heartPresence * heartPresence * 0.35, rsbEnergy);
     }
     if (n) { scene.setPipeline(this.pipes.orbs); scene.setBindGroup(0, this.groups.orbs); scene.draw(6, n); }
     scene.end();

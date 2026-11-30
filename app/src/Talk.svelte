@@ -194,13 +194,15 @@
  const freshSparks=$derived.by(()=>[...entityIndex.values()].sort((a,b)=>b.ids.length-a.ids.length).slice(0,3));
  const composerRadar=$derived.by(()=>{
   const text=draft.trim().toLocaleLowerCase();
-  if(text.length<2)return [] as EntityCluster[];
+  if(text.length<3)return [] as EntityCluster[];
   const hits:EntityCluster[]=[];
   for(const [key,cluster] of entityIndex){
-   if(text.includes(key))hits.push(cluster);
+   if(!cluster.guarded&&key.length<4)continue;
+   const esc=key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+   if(new RegExp(`\\b${esc}\\b`,'i').test(text))hits.push(cluster);
    if(hits.length>=3)break;
   }
-  return hits;
+  return hits.some(h=>h.guarded)||hits.length>=2?hits:[] as EntityCluster[];
  });
  function matchEntityToken(rawWord:string):EntityCluster|undefined{
   const clean=rawWord.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'').replace(/['’]s$/i,'').toLocaleLowerCase();
@@ -971,10 +973,7 @@
   <p class="offrecord" role="status"><span aria-hidden="true">◌</span> Off the record: nothing you say now is saved, so nothing can come back from it.
    <button class="textlink" onclick={()=>{offRecord=false;emit('offRecord',false);}}>remember again</button></p>
  {/if}
- {#if whisper.length}<aside class="whisper" aria-label="Memory preview" aria-live="polite">
-  {#each whisper as memory (memory.id)}<button type="button" class="whisper-memory" data-memory-id={memory.id} onclick={()=>void owner.memory(memory.id).then(m=>peek={memory:m,pinned:true})}><span>✦ {memory.entity.includes(':')?memory.entity.slice(memory.entity.indexOf(':')+1).toUpperCase():'A MEMORY'} CAME BACK <small>{memory.rsbTrigger?`${memory.rsbTrigger}${memory.stabilityAfter&&memory.stabilityBefore&&memory.stabilityAfter>memory.stabilityBefore?` · S ${memory.stabilityBefore.toFixed(1)}→${memory.stabilityAfter.toFixed(1)}`:''}${memory.superseded?' · curated':''}`:'preview'}</small></span><q>{memory.content.slice(0,160)}</q>{#if memory.reason}<small class="whisper-reason">{memory.reason}</small>{/if}</button>{/each}
-  <button type="button" class="whisper-close" aria-label="Dismiss memory preview" onclick={()=>{dismissedDraft=draft.trim();whisper=[];}}>×</button>
- </aside>{:else if composerRadar.length>0&&!busy}
+ {#if composerRadar.length>0&&!busy&&!whisper.length}
   <p class="radar-line" role="status" aria-live="polite">
    <span class="spark" aria-hidden="true">✦</span>
    <span class="radar-lead">in your universe</span>
@@ -987,7 +986,7 @@
    {/each}
   </p>
  {/if}
- <form class="composer" class:quiet={offRecord} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
+ <form class="composer" class:quiet={offRecord} class:rsb-glow={whisper.length>0} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
   <textarea data-stara-compose bind:this={input} bind:value={draft} onkeydown={onKey} oninput={onInput} rows="2" placeholder={`Talk to ${persona.companion}…`} aria-label="Message"
    onfocus={()=>{focused=true;detailsOpen=false;mind.engine?.setTyping(true);}}
    onblur={()=>{focused=false;mind.engine?.setTyping(false);}}></textarea>
@@ -1255,8 +1254,9 @@
  .offrecord.limit>span{color:#ffd98a;text-shadow:0 0 10px #ffc95a}
 
  /* Where you write: a line of light that warms as you type, a sheen running along it. */
- .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 12px;flex-shrink:0;min-width:0;border:1px solid #b48cff55;border-radius:16px;background:#100b20f5;box-shadow:0 8px 28px #0005;isolation:isolate}
+ .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 12px;flex-shrink:0;min-width:0;border:1px solid #b48cff55;border-radius:16px;background:#100b20f5;box-shadow:0 8px 28px #0005;isolation:isolate;transition:border-color .28s ease,box-shadow .28s ease}
  .composer:focus-within{border-color:#cbb0ff;box-shadow:0 0 0 2px #b48cff22,0 0 24px #9b6bff33}
+ .composer.rsb-glow,.composer.rsb-glow:focus-within{border-color:#f3d5a5;box-shadow:0 0 0 2px rgba(232,184,109,0.52),0 0 32px rgba(232,184,109,0.68),0 0 64px rgba(232,184,109,0.30)}
  .composer::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;
   background:linear-gradient(90deg,transparent,color-mix(in srgb,#5a4f86,#e6dbff calc(var(--heat,0) * 100%)) 18%,color-mix(in srgb,#5a4f86,#e6dbff calc(var(--heat,0) * 100%)) 82%,transparent);
   box-shadow:0 0 calc(4px + var(--heat,0) * 18px) color-mix(in srgb,transparent,#b48cff calc(30% + var(--heat,0) * 60%))}
