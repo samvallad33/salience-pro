@@ -52,7 +52,7 @@ export async function loadQwen(choice?:LocalModel,options?:{cpu?:boolean;compat?
   const release=()=>{if(engine===active){engine=undefined;loadedId=undefined;}void active?.exit().catch(()=>{});};
   report({phase:spec.custom?'loading':'download',loaded:0,total:spec.bytes,detail:'Checking the saved model…'});
   try{
-   const adapter=spec.id!==VOICE_MODEL.id&&!options?.cpu&&navigator.gpu?await withDeadline(()=>navigator.gpu.requestAdapter({powerPreference:'high-performance'}),5000,'GPU unavailable').catch(()=>null):null;
+   const adapter=!options?.cpu&&navigator.gpu?await withDeadline(()=>navigator.gpu.requestAdapter({powerPreference:'high-performance'}),5000,'GPU unavailable').catch(()=>null):null;
    let accelerated=!!adapter&&!(adapter as GPUAdapter&{isFallbackAdapter?:boolean}).isFallbackAdapter&&adapter.features.has('shader-f16');
    diagnostic.gpu={available:!!adapter,f16:!!adapter?.features.has('shader-f16')};
    if(mobile&&spec.bytes>750e6&&!accelerated&&!options?.cpu)throw new Error('This phone cannot accelerate this large model. Choose the lighter Qwen 0.5B, hosted AI with no download, or explicitly try CPU below. Your saved memories are unchanged.');
@@ -61,6 +61,16 @@ export async function loadQwen(choice?:LocalModel,options?:{cpu?:boolean;compat?
     if(signal.aborted)throw new Error('Cancelled.');
     active=createQwen(observe,{compat:options?.compat});engine=active;
     if(spec.custom)return [await customModelFile(spec)];
+    if(spec.id==='stara-350m'){
+     observe.stage('download');const started=performance.now();let previous=0;
+     const {downloadAndCacheStaraModel}=await import('./chunk-loader');
+     return [await downloadAndCacheStaraModel((loaded,total)=>{
+      if(loaded>previous){touch();previous=loaded;}
+      const seconds=(performance.now()-started)/1000;
+      const detail=seconds>1?`${(loaded/seconds/1e6).toFixed(1)} MB/s · ${(loaded/1e6).toFixed(0)} / ${(total/1e6).toFixed(0)} MB`:'Preparing Stara 350M for this browser…';
+      report({phase:'download',loaded,total,detail});
+     },signal)];
+    }
     const cached=(await active.modelManager.getModels()).some(m=>m.url===spec.url);
     if(!cached&&navigator.storage?.estimate){
      const storage=await navigator.storage.estimate().catch(()=>null);
@@ -82,9 +92,9 @@ export async function loadQwen(choice?:LocalModel,options?:{cpu?:boolean;compat?
     try{return await Promise.race([active!.loadModel(model,{
     // Qwen3 has eight KV heads: 4096 tokens cost 448 MiB in FP16 cache alone.
     // Halve that allocation, with a matching prompt + generation budget.
-    n_ctx:spec.id===VOICE_MODEL.id?1024:spec.architecture==='qwen3'?2048:4096,n_batch:mobile?32:layers?256:64,n_ubatch:mobile?16:layers?128:32,n_parallel:1,warmup:false,cache_idle_slots:false,jinja:true,
+    n_ctx:2048,n_batch:mobile?32:layers?256:64,n_ubatch:mobile?16:layers?128:32,n_parallel:1,warmup:false,cache_idle_slots:false,jinja:true,
     // Hardware acceleration is optional. Keep one logical CPU for the UI.
-    n_gpu_layers:layers,n_threads:spec.id===VOICE_MODEL.id?1:crossOriginIsolated?Math.min(4,Math.max(1,Math.floor((navigator.hardwareConcurrency||2)/2))):1,
+    n_gpu_layers:layers,n_threads:crossOriginIsolated?Math.min(4,Math.max(1,Math.floor((navigator.hardwareConcurrency||2)/2))):1,
     ...(spec.architecture==='qwen3'?{reasoning:false,default_template_kwargs:{enable_thinking:false}}:{}),
     }),failure]);}finally{rejectWorker=undefined;loadTouch=undefined;}
    },mobile?90000:layers?60000:180000,'The model could not finish opening. Its download is saved. Choose the lighter Qwen 0.5B or hosted AI. Your memories have not changed.',release,operation.signal);
@@ -167,10 +177,30 @@ export function localMessages(messages:{role:'system'|'user'|'assistant';content
  if(first&&instruction)first.content=instruction+'\n\n'+first.content;
  return result;
 }
-export async function downloadedModels(){const runtime=(await import('./qwen-runtime')).createQwen();return (await runtime.modelManager.getModels()).map(m=>m.url);}
+export async function downloadedModels(){
+ const urls:string[]=[];
+ try{
+  const {getCachedStaraModel}=await import('./chunk-loader');
+  if(await getCachedStaraModel())urls.push('/models/stara-350m-Q4_0.gguf');
+ }catch(error){
+  console.debug('No cached Stara model:',error);
+ }
+ const runtime=(await import('./qwen-runtime')).createQwen();
+ urls.push(...(await runtime.modelManager.getModels()).map(m=>m.url));
+ return urls;
+}
 export async function removeDownloadedModel(model:LocalModel){
  if(loading||generating)throw new Error('Wait for the current operation or cancel it before removing model files.');
  if(loadedId===model.id)await unloadQwen();
+ if(model.id==='stara-350m'){
+  try{
+   const folder=await(await navigator.storage.getDirectory()).getDirectoryHandle('stara-local-models');
+   await folder.removeEntry('stara-350m-v1.1.gguf');
+  }catch(error){
+   console.debug('Failed to remove Stara model:',error);
+  }
+  return;
+ }
  const runtime=(await import('./qwen-runtime')).createQwen();const found=(await runtime.modelManager.getModels()).find(m=>m.url===model.url);
  await found?.remove();
 }
