@@ -286,7 +286,7 @@
  <div class="group">
   <h3>Your plan</h3>
   <p class="facts1">{plan?.tier==='pro'?'Salience Pro: lifelong external working memory is active without limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages left, ${plan.memories} memories saved (unlimited) and ${Math.max(0,plan.momentsLimit-plan.moments)} of ${plan.momentsLimit} RSB moments left.`:'Reading your plan…'}</p>
-  {#if __WEB__}<p class="hint">Hosted AI has a shared daily allowance on both plans. Qwen runs on your device after its first download.</p>{/if}
+  {#if __WEB__}<p class="hint">Hosted Gemma 4 26B has a shared daily allowance on both plans. You can also bring your own API key, local Ollama, or custom GGUF file.</p>{/if}
   <p class="acts"><button class="textlink gold" onclick={()=>emit('pro',true)}>{plan?.tier==='pro'?'Manage Salience Pro':'See Salience Pro'}</button></p>
  </div>
 
