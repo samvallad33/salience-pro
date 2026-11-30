@@ -1,8 +1,8 @@
-// Your universe as one scene: people, places, topics and things settle into a calm
-// four-sector celestial atlas, each constellation's memories unfold along a pure
-// chronological ribbon, and a recorded Backfill event can be replayed from its trigger
-// to the exact memories its receipts name. Everything here is a pure projection of what
-// the owner returned: no counts, names or dates are made up, and nothing is written.
+// Your universe as one scene: people and places are anchors at stable spots,
+// a person's memories unfold on a chronological ribbon, and a recorded Backfill
+// event can be replayed from its trigger to the exact memories its receipts
+// name. Everything here is a pure projection of what the owner returned:
+// no counts, names or dates are made up, and nothing is written.
 import type { OwnerMemory } from './desktop/runtime';
 import { identities, isHandle, type Change } from './rsb';
 
@@ -18,16 +18,6 @@ export type SalienceEvent = {
   raised: string[];
   lowered: string[];
   undone: string[];
-};
-
-export type RelaxBounds = {
-  minX?: number;
-  maxX?: number;
-  minY?: number;
-  maxY?: number;
-  passes?: number;
-  badgeChars?: number;
-  haloRadius?: number;
 };
 
 /** person:Maya -> Maya; a key=value tag (preference:topic=Thai food) is named by its value. */
@@ -53,195 +43,46 @@ export function tally(memories: readonly OwnerMemory[]): { tag: string; count: n
 }
 
 /**
- * Pill bounding-box + satellite sub-star halo dimensions for a constellation anchor.
- * Width scales with visible label characters + count/drift badge; height covers the
- * ~76px star-and-pill stack plus its surrounding satellite sub-star halo.
- */
-export function pillBounds(
-  name: string,
-  count: number,
-  opts?: { badgeChars?: number; haloRadius?: number; scale?: number }
-): { width: number; height: number; halo: number } {
-  const scale = opts?.scale ?? 1;
-  const visibleChars = Math.min(20, Math.max(3, name.trim().length));
-  const badgeChars = opts?.badgeChars ?? (String(Math.max(1, count)).length + 2);
-  const subCount = Math.min(6, Math.max(0, count));
-  const halo = (opts?.haloRadius ?? (subCount > 1 ? 18 + subCount * 4.5 : 14)) * scale;
-  const pillW = (visibleChars * 7.6 + badgeChars * 6.8 + 30) * scale;
-  const haloW = halo * 2 + 28 * scale;
-  return {
-    width: Math.max(96 * scale, pillW, haloW),
-    height: 76 * scale + halo * 0.62,
-    halo,
-  };
-}
-
-/**
- * Pure 2D capsule/pill + sub-star halo collision relaxation within stage bounds.
- * Models the Minkowski sum of two horizontal pill+halo footprints so wide labels
- * glide vertically past each other and drifting outer-rim stars spread tangentially
- * along viewport boundaries instead of piling up on edges.
- */
-export function relaxPositions<T extends { x: number; y: number; name: string; count: number; aside?: boolean }>(
-  items: readonly T[],
-  bounds: RelaxBounds = {}
-): T[] {
-  if (items.length === 0) return [];
-  const minX = bounds.minX ?? 56;
-  const maxX = bounds.maxX ?? 944;
-  const minY = bounds.minY ?? 52;
-  const maxY = bounds.maxY ?? 548;
-  const passes = bounds.passes ?? 32;
-  const spanX = Math.max(160, maxX - minX);
-  const spanY = Math.max(140, maxY - minY);
-  const midX = (minX + maxX) * 0.5;
-  const midY = (minY + maxY) * 0.5;
-  // Gracefully adapt footprint on compact mobile viewports while preserving full 76px+halo clearance on desktop.
-  const densityScale = Math.min(
-    1,
-    Math.max(0.62, Math.min(spanX / 760, spanY / 440))
-  );
-
-  const out = items.map(item => ({ ...item }));
-  const dims = out.map(item =>
-    pillBounds(item.name, item.count, {
-      badgeChars: bounds.badgeChars,
-      haloRadius: bounds.haloRadius,
-      scale: densityScale,
-    })
-  );
-  const targets = out.map(item => ({ x: item.x, y: item.y }));
-
-  const clampItem = (idx: number) => {
-    const it = out[idx];
-    if (it.aside) return;
-    const hw = Math.min(spanX * 0.42, dims[idx].width * 0.5);
-    const hh = Math.min(spanY * 0.42, dims[idx].height * 0.5);
-    const loX = minX + hw, hiX = maxX - hw;
-    const loY = minY + hh, hiY = maxY - hh;
-    it.x = loX <= hiX ? Math.min(hiX, Math.max(loX, it.x)) : midX;
-    it.y = loY <= hiY ? Math.min(hiY, Math.max(loY, it.y)) : midY;
-  };
-
-  for (let i = 0; i < out.length; i++) clampItem(i);
-
-  for (let pass = 0; pass < passes; pass++) {
-    let moved = false;
-    // Gentle early home-tether preserves semantic sector structure while allowing full separation on final passes.
-    const tether = pass < passes - 8 ? 0.035 * (1 - pass / passes) : 0;
-    if (tether > 0) {
-      for (let i = 0; i < out.length; i++) {
-        if (out[i].aside) continue;
-        out[i].x += (targets[i].x - out[i].x) * tether;
-        out[i].y += (targets[i].y - out[i].y) * tether;
-      }
-    }
-
-    for (let i = 0; i < out.length; i++) {
-      if (out[i].aside) continue;
-      const a = out[i];
-      const hwA = dims[i].width * 0.5;
-      const hhA = dims[i].height * 0.5;
-      for (let j = i + 1; j < out.length; j++) {
-        if (out[j].aside) continue;
-        const b = out[j];
-        const hwB = dims[j].width * 0.5;
-        const hhB = dims[j].height * 0.5;
-
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-
-        // Minkowski sum of two horizontal capsules (pills + sub-star halos):
-        // cap radius R = hhA + hhB, spine half-span S = max(0, hwA - hhA) + max(0, hwB - hhB).
-        const capR = hhA + hhB;
-        const spineS = Math.max(0, hwA - hhA) + Math.max(0, hwB - hhB);
-        if (Math.abs(dx) >= spineS + capR || Math.abs(dy) >= capR) continue;
-
-        const clampedDx = Math.max(-spineS, Math.min(spineS, dx));
-        let rx = dx - clampedDx;
-        let ry = dy;
-        let dist = Math.hypot(rx, ry);
-
-        if (dist >= capR) continue;
-
-        if (dist < 1e-3) {
-          const tieAngle = (((i * 7 + j * 13) % 12) / 12) * Math.PI * 2;
-          rx = Math.cos(tieAngle);
-          ry = Math.sin(tieAngle);
-          dist = 1;
-        }
-
-        const overlap = (capR - dist) * 0.54;
-        const ux = rx / dist;
-        const uy = ry / dist;
-
-        a.x -= ux * overlap;
-        a.y -= uy * overlap;
-        b.x += ux * overlap;
-        b.y += uy * overlap;
-        moved = true;
-      }
-    }
-
-    for (let i = 0; i < out.length; i++) clampItem(i);
-    if (!moved && tether === 0) break;
-  }
-
-  return out;
-}
-
-const SECTOR_CENTERS: Record<Kind, { x: number; y: number }> = {
-  person: { x: 308, y: 192 }, // top-left
-  place: { x: 692, y: 192 },  // top-right
-  topic: { x: 308, y: 408 },  // bottom-left
-  thing: { x: 692, y: 408 },  // bottom-right
-};
-
-/**
- * Balanced 4-Sector Semantic Atlas on a canonical 1000x600 sky stage:
- * `person` top-left, `place` top-right, `topic` bottom-left, `thing`/other bottom-right,
- * with organic dual-FNV-1a celestial dispersion across the full stage (no center donut hole)
- * followed by pill bounding-box + sub-star halo relaxation.
+ * Anchors on a 1000x600 stage around the heart. The angle comes from the tag itself, so an anchor
+ * never moves when another is added; rings by kind, then a few bounded nudges keep labels apart.
  */
 export function layout(tags: readonly { tag: string; count: number }[], limit = 12): Anchor[] {
   const cx = 500, cy = 300;
-  const slice = tags.slice(0, limit);
-  const seeded: Anchor[] = slice.map(({ tag, count }) => {
+  const anchors: Anchor[] = tags.slice(0, limit).map(({ tag, count }) => {
+    const h = hash(tag);
     const kind = kindOf(tag);
-    const name = nameOf(tag);
-    const sector = SECTOR_CENTERS[kind] ?? SECTOR_CENTERS.thing;
-    const hAngle = hash(tag);
-    const hRad = hash(`${tag}#atlas-r`);
-    const hDrift = hash(`${tag}#atlas-d`);
-
-    const theta = ((hAngle % 3600) / 3600) * Math.PI * 2;
-    // Area-uniform disk sampling + organic cross-meridian drift so sectors blend like real star clouds.
-    const r = Math.sqrt(0.08 + 0.92 * ((hRad % 10000) / 10000));
-    const driftX = (((hDrift & 0xffff) / 0xffff) - 0.5) * 68;
-    const driftY = ((((hDrift >>> 16) & 0xffff) / 0xffff) - 0.5) * 48;
-    // Prominent constellations gravitate gently toward the inner sky meridian so the center stays alive.
-    const centerPull = Math.min(0.28, Math.log2(1 + Math.max(1, count)) * 0.055);
-
-    const baseX = sector.x + Math.cos(theta) * 215 * r + driftX;
-    const baseY = sector.y + Math.sin(theta) * 132 * r + driftY;
-    const x = baseX + (cx - baseX) * centerPull;
-    const y = baseY + (cy - baseY) * centerPull;
-
-    return { tag, name, kind, count, x, y };
+    const angle = (h % 3600) / 3600 * Math.PI * 2;
+    const ring = kind === 'person' ? 190 : kind === 'place' ? 250 : kind === 'topic' ? 205 : 220;
+    const wobble = ((h >>> 12) % 40) - 20;
+    return { tag, name: nameOf(tag), kind, count, x: cx + Math.cos(angle) * (ring + wobble) * 1.45, y: cy + Math.sin(angle) * (ring + wobble) * 0.72 };
   });
-
-  return relaxPositions(seeded, { minX: 56, maxX: 944, minY: 52, maxY: 548, passes: 36 });
+  // Bounded collision resolution: pairs closer than a label's width push apart along their line.
+  for (let pass = 0; pass < 24; pass++) {
+    let moved = false;
+    for (let i = 0; i < anchors.length; i++) for (let j = i + 1; j < anchors.length; j++) {
+      const a = anchors[i], b = anchors[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const need = 120;
+      if (d < need) {
+        const push = (need - d) / 2;
+        const ux = dx / d || 1, uy = dy / d;
+        a.x -= ux * push; a.y -= uy * push * 0.6; b.x += ux * push; b.y += uy * push * 0.6;
+        moved = true;
+      }
+    }
+    for (const a of anchors) { a.x = Math.min(930, Math.max(70, a.x)); a.y = Math.min(560, Math.max(60, a.y)); }
+    if (!moved) break;
+  }
+  return anchors;
 }
 
 /**
  * When a memory's moment was: the original moment an import kept (its validFrom) when that is
  * earlier than the save, else when it was saved. Null when neither reads as a date.
  */
-export function moment(m: Pick<OwnerMemory, 'createdAt' | 'validFrom'> & { importSource?: { createdAt: string | null } }): number | null {
-  if (m.importSource) {
-    const original = m.importSource.createdAt ? Date.parse(m.importSource.createdAt) : NaN;
-    return Number.isFinite(original) ? original : null;
-  }
+export function moment(m: Pick<OwnerMemory, 'createdAt' | 'validFrom'> & {importSource?:{createdAt:string|null}}): number | null {
+  if(m.importSource){const original=m.importSource.createdAt?Date.parse(m.importSource.createdAt):NaN;return Number.isFinite(original)?original:null;}
   const saved = Date.parse(m.createdAt);
   const valid = m.validFrom ? Date.parse(m.validFrom) : Number.NaN;
   if (Number.isFinite(valid) && (!Number.isFinite(saved) || valid < saved)) return valid;
@@ -386,9 +227,8 @@ export function within(x: number, w: number, width: number, margin = 24): number
 }
 
 /**
- * Pure chronological formatter: one day shows recorded times under a day caption; one calendar year
- * shows month+day under a year caption; multi-year spans precompute exact year-boundary flags up front
- * so calling `label(ms, i)` in any order during Svelte renders never mutates shared closure state.
+ * Labels that say something: one day shows the recorded times under a day caption; a few months
+ * show the day; a longer span shows the year where it changes. Undated stays undated.
  */
 export function chrono(times: readonly (number | null)[]): { label: (ms: number | null, i: number) => string; caption: string | null } {
   const known = times.filter((x): x is number => x !== null);
@@ -403,34 +243,17 @@ export function chrono(times: readonly (number | null)[]): { label: (ms: number 
   if (years.size === 1) {
     return { caption: String([...years][0]), label: ms => ms === null ? 'Undated' : new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) };
   }
-
-  // Precompute year-boundary booleans purely up front — zero state mutation inside `label`.
-  const seenYears = new Set<number>();
-  const yearBoundaries: readonly boolean[] = times.map(ms => {
-    if (ms === null) return false;
-    const y = new Date(ms).getFullYear();
-    if (seenYears.has(y)) return false;
-    seenYears.add(y);
-    return true;
-  });
-  const earliestForYear = new Map<number, number>();
-  for (const ms of known) {
-    const y = new Date(ms).getFullYear();
-    const prev = earliestForYear.get(y);
-    if (prev === undefined || ms < prev) earliestForYear.set(y, ms);
-  }
-
+  // Across years: the year shows on the first moment of each year, the day on every one.
+  let seen = new Set<number>();
   return {
     caption: null,
     label: (ms, i) => {
+      if (i === 0) seen = new Set();
       if (ms === null) return 'Undated';
-      const showYear = i >= 0 && i < yearBoundaries.length
-        ? yearBoundaries[i]
-        : earliestForYear.get(new Date(ms).getFullYear()) === ms;
-      return new Date(ms).toLocaleDateString(
-        undefined,
-        showYear ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' }
-      );
+      const y = new Date(ms).getFullYear();
+      const first = !seen.has(y);
+      seen.add(y);
+      return new Date(ms).toLocaleDateString(undefined, first ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
     },
   };
 }
@@ -445,8 +268,8 @@ export function memoryKind(m: { nodeType: string; tags: readonly string[] }): Me
 }
 
 /**
- * Who and what gets a place across the four sectors: people, places, topics and things each keep
- * seats so the most-mentioned names never crowd out every place, topic or thing.
+ * Who and what gets a place around the heart: people, places and things each keep their own seats,
+ * so the most-mentioned names never crowd out every place and thing. Unused seats go to whoever is next.
  */
 export function balanced(tags: readonly { tag: string; count: number }[], seats = { person: 7, place: 4, thing: 3 }): { tag: string; count: number }[] {
   const picked: { tag: string; count: number }[] = [];

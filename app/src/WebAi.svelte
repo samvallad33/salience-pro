@@ -248,11 +248,11 @@
    <p>{formatModelSize(model.bytes)} · {model.source}{#if !model.custom} · {model.license}{/if}</p>
    {#if model.reasoning}<p>Reasoning option · may take longer to reply. Stara saves only a complete, validated final result.</p>{/if}
    <div class="actions">
-    <button disabled={working||disabled} onclick={()=>void choose(true,model.id)}>{preparing===model.id?(progress.phase==='loading'?'Opening engine…':`Warming ${percent}%`):provider==='browser-webgpu'&&activeId===model.id?(progress.phase==='ready'?'Ready · Sovereign Engine':'Active · Sovereign Engine'):model.custom||downloaded.includes(model.url??'')?'Use on this device':'Use Sovereign Engine'}</button>
-    {#if model.id==='stara-350m'||model.custom||downloaded.includes(model.url??'')}
-     <span class="cached">Built-in Sovereign Engine · In-Browser WebGPU</span>
+    <button disabled={working||disabled} onclick={()=>void choose(true,model.id)}>{preparing===model.id?(progress.phase==='loading'?'Opening model…':`Downloading ${percent}%`):provider==='browser-webgpu'&&activeId===model.id&&progress.phase==='ready'&&progress.modelId===model.id?'Ready':model.custom||downloaded.includes(model.url??'')?'Prepare / use':'Download and use'}</button>
+    {#if model.custom||downloaded.includes(model.url??'')}
+     <span class="cached">Saved on this device</span>
      {#if removing===model.id}<button disabled={working||disabled} onclick={()=>void remove(model)}>Remove weights</button><button onclick={()=>removing=null}>Keep</button>
-     {:else if model.custom}<button class="muted" disabled={working||disabled} onclick={()=>removing=model.id}>Remove custom model</button>{/if}
+     {:else}<button class="muted" disabled={working||disabled} onclick={()=>removing=model.id}>Remove download</button>{/if}
     {/if}
    </div>
    {#if progress.modelId===model.id&&(preparing===model.id||running)}

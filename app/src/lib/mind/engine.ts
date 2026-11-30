@@ -5,7 +5,7 @@
 // are keyed by memory id, so a layout change mid-moment never moves the light
 // onto the wrong memory.
 import * as S from './shaders';
-import { GOLD_HDR, GENTLE_HDR, HEADSUP_HDR, kindColor, rgb } from './palette';
+import { kindColor, rgb } from './palette';
 import {WebGLField} from './webgl';
 import {mobileHeart} from './viewport';
 import {RSB_SCENE_META, RSB_TIMING, type RsbSceneMode} from './rsb-director';
@@ -38,15 +38,8 @@ function rng(seed: number) {
 }
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const ease = (x: number) => { const c = clamp01(x); return c * c * (3 - 2 * c); };
+const easeOutBack = (x: number) => { const c = clamp01(x) - 1; return 1 + 2.70158 * c * c * c + 1.70158 * c * c; };
 const mix3 = (a: number[], b: number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
-const isMeaningfulTag = (t: string) =>
-  t.length > 0 &&
-  t !== 'companion' &&
-  t !== 'imported' &&
-  t !== 'companion-link' &&
-  !t.startsWith('symbol:rsb-') &&
-  !t.startsWith('rsb:');
 
 type Orb = {
   m: FieldMemory; rank: number; theta: number; rho: number;
@@ -72,7 +65,7 @@ export class MindEngine {
   private webgl?:WebGLField;
   private ctx!: GPUCanvasContext;
   private format!: GPUTextureFormat;
-  private uniforms = new Float32Array(108);
+  private uniforms = new Float32Array(104);
   private orbData = new Float32Array(MAX_ORB * 12);
   private ubuf!: GPUBuffer;
   private cells!: GPUBuffer;
@@ -93,15 +86,7 @@ export class MindEngine {
   private edrPeak = 1.0;
   private kerr: KerrSingularityState = { xUv: 0.36, yUv: 0.48, radiusUv: 0, spin: 0.998, mass: 0 };
   private counterfactualDisabled = new Set<string>();
-  private physarumMix = 0.24;
-  private physBoostK = 0;
-  private calmMode = false;
-  private calmK = 0;
-  private camPanX = 0;
-  private camPanY = 0;
-  private camZoom = 1;
-  private replayActive = false;
-  private lastFlareAt = -1e9;
+  private physarumMix = 0.85;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private primed = false;
   private raf = 0;
@@ -140,15 +125,12 @@ export class MindEngine {
   private idleLevel = 0;
   private focusId: string | null = null;
   private staged: string | null = null;
-  private rsbEntity: string | null = null;
-  private rsbFocusUv: [number, number] = [0.5, 0.5];
-  private rsbFocusPrimed = false;
   private wakeAt = 0;
   private beatAt = 0;
   private surge = { at: -1e9, amp: 0, gold: 0 };
-  /** 4.4-second Chiaroscuro RSB scene: dim the sky, part the universe, light the one recalled memory. */
+  /** 5-second center-stage RSB supernova scene: heart moves dead-center, glows molten gold, orbs fly everywhere. */
   private rsbAt = -1e9;
-  private rsbDur = 4.4;
+  private rsbDur = 5.0;
   private rsbK = 0;
   private rsbMode: RsbSceneMode = 'eureka';
   private rsbImp = 0.7;
@@ -164,7 +146,7 @@ export class MindEngine {
   private driftDays = 0;
   /** #5 Dormant sapphire Time Capsule Stars orbiting the Heart. */
   private capsuleStars: { id: string; angle: number; rho: number }[] = [];
-  /** 7-second "Welcome to STARA" cinematic intro state (pink heartbeats -> warm champagne gold -> universe shines -> seamless morph into first page). */
+  /** 7-second "Welcome to STARA" cinematic intro state (pink heartbeats -> molten gold -> universe shines -> seamless morph into first page). */
   private introAt = -1e9;
   private introDur = 7.2;
   private introGold = 0;
@@ -184,7 +166,6 @@ export class MindEngine {
   // The sky at rest: the rings turn slowly around the heart, a memory glimmers now and then,
   // and a quiet shooting star crosses the open sky every few seconds.
   private spin = 0;
-  private orbPhase = 0;
   private nextGlim = 1.5;
   private meteors: Meteor[] = [];
   private nextMeteor = 2.5;
@@ -194,8 +175,8 @@ export class MindEngine {
     this.canvas = canvas;
     this.reduced = !!opts.reduced;
     const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
-    this.heartCount = this.reduced ? 4608 : isPhone ? 6144 : 9216;
-    this.N = this.heartCount + (this.reduced ? 18000 : isPhone ? 22000 : 42000);
+    this.heartCount = this.reduced ? 6144 : isPhone ? 12288 : 20480;
+    this.N = this.heartCount + (this.reduced ? 36000 : isPhone ? 48000 : 110000);
     this.ok = this.init().then(ok=>ok||this.initWebGL()).catch(e => { console.warn('[mind] WebGPU unavailable:', e); return this.initWebGL(); });
     document.addEventListener('visibilitychange', this.onVisible);
     canvas.addEventListener('webglcontextlost',this.onContextLost);
@@ -394,8 +375,7 @@ export class MindEngine {
   private seedCells(): Float32Array {
     const data = new Float32Array(this.N * 12);
     const r = rng(0x5eed);
-    const dustTotal = Math.max(0, this.N - this.heartCount);
-    const halo = Math.floor(dustTotal * 0.31);
+    const halo = this.reduced ? 12000 : 34000;
     const heartFrom = this.N - this.heartCount;
     const sampleArc = this.buildHeartArcTable();
     const totalPairs = Math.max(1, Math.floor(this.heartCount / 2));
@@ -524,6 +504,7 @@ export class MindEngine {
     const baseUnit = sink(open(lerp(talkUnit, band * 0.5), Math.min(w, refH) * 0.3), Math.min(w, refH) * 0.13);
     return {
       cx: baseCx + (w / 2 - baseCx) * r,
+      // Dead-center (50% height) cleanly balanced during Intro & RSB, morphing directly into baseCx/baseCy as r -> 0!
       cy: baseCy + (refH * 0.50 - baseCy) * r,
       hx: baseHx + (Math.max(100, w * 0.46) - baseHx) * r,
       // Lights to the right of the heart reach across the chat too, so the sky fills the window.
@@ -534,7 +515,7 @@ export class MindEngine {
   }
   /** Where a swollen memory is held up to be seen: just above the heart. */
   private stage(g: Geo, rs: number): Point { return [g.cx, Math.max(rs + 8, g.cy - (0.236 * g.unit + 36 + rs))]; }
-  private stageRadius(g: Geo) { return Math.max(22, Math.min(36, 0.042 * Math.min(g.areaW, g.h))) * (1 - 0.3 * g.k) * (1 + 0.32 * ease(this.rsbK)); }
+  private stageRadius(g: Geo) { return Math.max(24, Math.min(40, 0.046 * Math.min(g.areaW, g.h))) * (1 - 0.3 * g.k) * (1 + 0.42 * ease(this.rsbK)); }
   private resolve(a: Anchor): Point | null {
     if (a === 'heart') { const g = this.geo(); return [g.cx, g.cy]; }
     if (Array.isArray(a)) return a;
@@ -649,62 +630,27 @@ export class MindEngine {
   private syncPhysarumFromOrbs() {
     if (!this.physarum || !this.orbOrder.length) return;
     const edges: CausalEdgeSpec[] = [];
-    const seenPairs = new Set<string>();
-    const pool = this.orbOrder.slice(0, 64);
-
-    // Group orbs by shared meaningful tags so Physarum veins represent real semantic/entity links.
-    const byTag = new Map<string, Orb[]>();
-    for (const o of pool) {
-      const tags = o.m.tags.filter(isMeaningfulTag);
-      for (const tg of tags) {
-        let group = byTag.get(tg);
-        if (!group) { group = []; byTag.set(tg, group); }
-        group.push(o);
-      }
-    }
-
-    const pushEdge = (a: Orb, b: Orb, weightBoost = 0) => {
-      if (a.m.id === b.m.id || edges.length >= 28) return;
-      const pairKey = a.m.id < b.m.id ? `${a.m.id}|${b.m.id}` : `${b.m.id}|${a.m.id}`;
-      if (seenPairs.has(pairKey)) return;
-      seenPairs.add(pairKey);
+    const n = Math.min(28, this.orbOrder.length);
+    for (let i = 0; i < n; i++) {
+      const a = this.orbOrder[i];
+      const b = this.orbOrder[(i + 1) % n];
       const ax = 0.5 + Math.cos(a.theta) * Math.min(0.42, a.rho * 0.34);
       const ay = 0.5 + Math.sin(a.theta) * Math.min(0.42, a.rho * 0.34);
-      const bx = 0.5 + Math.cos(b.theta) * Math.min(0.42, b.rho * 0.34);
-      const by = 0.5 + Math.sin(b.theta) * Math.min(0.42, b.rho * 0.34);
+      const bx = i % 3 === 0 ? 0.5 : 0.5 + Math.cos(b.theta) * Math.min(0.42, b.rho * 0.34);
+      const by = i % 3 === 0 ? 0.5 : 0.5 + Math.sin(b.theta) * Math.min(0.42, b.rho * 0.34);
       const active = !this.counterfactualDisabled.has(a.m.id) && !this.counterfactualDisabled.has(b.m.id);
-      const boost = Math.max(this.boosts.get(a.m.id) ?? 0, this.boosts.get(b.m.id) ?? 0);
+      const boost = this.boosts.get(a.m.id) ?? 0;
       edges.push({
         id: `${a.m.id}->${b.m.id}`,
         ax,
         ay,
         bx,
         by,
-        weight: Math.min(1, 0.24 + (a.m.retention + b.m.retention) * 0.26 + boost * 0.3 + weightBoost),
+        weight: Math.min(1, 0.25 + a.m.retention * 0.55 + boost * 0.3),
         active,
       });
-    };
-
-    const sortedGroups = [...byTag.values()]
-      .filter(g => g.length >= 2)
-      .sort((g1, g2) => g2.length - g1.length);
-    for (const group of sortedGroups) {
-      for (let i = 0; i < group.length - 1 && edges.length < 28; i++) {
-        pushEdge(group[i], group[i + 1], 0.08);
-      }
-      if (group.length >= 3 && edges.length < 28) {
-        pushEdge(group[0], group[group.length - 1], 0.04);
-      }
     }
-
-    // Fallback only when no shared-tag pairs exist yet (e.g. untagged starter notes).
-    if (edges.length === 0 && pool.length >= 2) {
-      const fallbackCount = Math.min(6, pool.length - 1);
-      for (let i = 0; i < fallbackCount; i++) {
-        pushEdge(pool[i], pool[i + 1], -0.08);
-      }
-    }
-    this.physarum.setEdges(edges);
+    if (edges.length) this.physarum.setEdges(edges);
 
     // Derive Kerr unspoken center of mass if a cluster of suppressed/constraint memories lacks recall boost.
     const constraints = this.orbOrder.filter(o => o.m.tags.some(tg => /constraint|boundary|fear|unspoken/i.test(tg)));
@@ -727,26 +673,11 @@ export class MindEngine {
   setPanel(leftCssPx: number, narrow = false) { this.panelLeft = leftCssPx; this.narrow = narrow; }
   setCursor(px: number, py: number, inside: boolean) { this.cursor = [px, py, inside ? 1 : 0]; }
   setActive(on: boolean) { this.active = on; if (on) this.loop(); }
-  /** Optional extra dimming toggle for low-distraction serene reading. */
-  setCalmMode(calm: boolean) {
-    this.calmMode = !!calm;
-    if (this.reduced) this.calmK = this.calmMode ? 1 : 0;
-  }
-  /** Sync Universe pan/zoom camera (default 0, 0, 1) so orbs & backdrop apply a gentle 0.35x parallax offset/scale when in Universe. */
-  setCamera(panX = 0, panY = 0, zoom = 1) {
-    this.camPanX = Number.isFinite(panX) ? panX : 0;
-    this.camPanY = Number.isFinite(panY) ? panY : 0;
-    this.camZoom = Number.isFinite(zoom) && zoom > 0 ? Math.max(0.4, Math.min(3.0, zoom)) : 1;
-  }
-  /** Optional explicit replay toggle so Physarum & orbs know when a salience replay is running. */
-  setReplayActive(active: boolean) {
-    this.replayActive = !!active;
-  }
   /** The composer has focus: the heart turns a little toward the chat. */
   setTyping(focused: boolean) {
     if (focused) {
-      this.heatFloor = 0.05;
-      this.heat = Math.max(this.heat, 0.08);
+      this.heatFloor = 0.08;
+      this.heat = Math.max(this.heat, 0.12);
     } else {
       this.heatFloor = 0;
     }
@@ -757,7 +688,7 @@ export class MindEngine {
     this.composing=on;
     this.resize();
   }
-  /** Launch the 7.2-second "Welcome to STARA" Introduction Scene: pink beats -> warm champagne gold -> universe shine -> direct morph into first page! */
+  /** Launch the 7.2-second "Welcome to STARA" Introduction Scene: pink beats -> molten gold -> full universe shine -> direct morph into first page! */
   startIntroScene(durationSec = 7.2) {
     if (this.reduced) {
       this.introAt = -1e9;
@@ -786,11 +717,11 @@ export class MindEngine {
     this.voiceRms = clamp01(rms);
     this.voiceTreble = clamp01(treble);
   }
-  /** A key in the composer: a soft beat in the heart, and subtle listening warmth. */
+  /** A key in the composer: a soft beat in the heart, and the whole field glows a little more. */
   keystroke(y: number) {
     this.keyY = y;
     this.keyAt = this.now();
-    this.heat = Math.min(0.28, this.heat + 0.05);
+    this.heat = Math.min(0.42, this.heat + 0.08);
   }
   setThinking(on: boolean) { this.thinking = on ? 1 : 0; }
   /** No input for a while: the beat slows and the light rests. Coming back wakes it with a beat. */
@@ -800,7 +731,7 @@ export class MindEngine {
   pick(px: number, py: number): string | null {
     let best: string | null = null, bd = Infinity;
     for (const o of this.orbOrder) {
-      if (o.alpha < 0.25) continue;
+      if (o.alpha < 0.3) continue;
       const d = Math.hypot(o.x - px, o.y - py);
       if (d < Math.max(o.r + 6, 10) && d < bd) { bd = d; best = o.m.id; }
     }
@@ -815,12 +746,10 @@ export class MindEngine {
 
   // ---------- moments ----------
   focus(id: string | null) { this.focusId = id; }
-  /** Memories a reply or replay used light up in order. */
+  /** Memories a reply used light up in order. */
   flare(ids: string[]) {
     const t = this.now();
-    const matched = ids.filter(id => this.orbs.has(id)).slice(0, 12);
-    if (matched.length) this.lastFlareAt = t;
-    matched.forEach((id, k) => { this.orbs.get(id)!.flareAt = t + k * 0.14; });
+    ids.filter(id => this.orbs.has(id)).slice(0, 12).forEach((id, k) => { this.orbs.get(id)!.flareAt = t + k * 0.14; });
   }
   /**
    * A shooting star from one anchor to another, crossing in `head` seconds. Returns its id.
@@ -837,24 +766,23 @@ export class MindEngine {
   }
 
   /**
-   * Something came back: the heart takes one poised breath (amp: 0.28), a gold thread reaches the
-   * old memory, direct tag-sharing peers warm gently, and the recalled orb rises smoothly to the stage.
+   * Something came back: the heart beats once, a gold thread reaches the old memory,
+   * the memories sharing the exact entity flare newest to oldest, and the orb rises to
+   * the stage above the heart and swells there. False when the memory has no orb.
    */
   swell(id: string, entity?: string): boolean {
     const o = this.orbs.get(id);
     if (!o) return false;
     const t = this.now();
-    this.surge = { at: t, amp: this.reduced ? 0.14 : 0.28, gold: 1 };
-    this.rsbEntity = entity ?? null;
-    this.rsbFocusPrimed = false;
+    this.surge = { at: t, amp: this.reduced ? 0.3 : 0.8, gold: 1 };
     this.thread('heart', { id }, 'gold', 1.1, 0.7);
     if (entity) {
       [...this.orbs.values()].filter(x => x.m.id !== id && x.m.tags.includes(entity))
         .sort((a, b) => b.m.createdAt.localeCompare(a.m.createdAt)).slice(0, 8)
-        .forEach((x, k) => { x.flareAt = t + 0.12 + k * 0.09; });
+        .forEach((x, k) => { x.flareAt = t + 0.1 + k * 0.08; });
     }
     o.hidden = false;
-    o.swellAt = t + 0.45; o.releasedAt = -1e9;
+    o.swellAt = t + 0.5; o.releasedAt = -1e9;
     if (!this.reduced) this.staged = id;
     return true;
   }
@@ -868,28 +796,24 @@ export class MindEngine {
     if (ua && !ua.hasBeenActive) return;
     try { navigator.vibrate(pattern); } catch { /* desktop or iOS Safari without vibrate */ }
   }
-  /** Launch the 4.4-second Chiaroscuro RSB scene ("Dim the Sky, Part the Universe, Light the One Memory"). */
+  /** Launch one of 5 semantically selected 5-second center-stage RSB supernova scenes. */
   startRsbScene(opts: { mode?: RsbSceneMode; importance?: number; durationSec?: number } | number = {}) {
     const t = this.now();
     const cfg = typeof opts === 'number' ? { durationSec: opts } : opts;
     this.rsbMode = cfg.mode ?? 'eureka';
     this.rsbImp = clamp01(cfg.importance ?? 0.72);
     this.rsbAt = t;
-    const rawDur = cfg.durationSec ?? Math.min(4.4, RSB_TIMING?.totalSec ?? 4.4);
-    this.rsbDur = Math.max(1.8, rawDur > 4.6 ? 4.4 : rawDur);
-    // Single poised breath (amp: 0.28): avoid double-surging if swell() just breathed moments ago.
-    if (t - this.surge.at > 1.5) {
-      this.surge = { at: t, amp: this.reduced ? 0.14 : 0.28, gold: 1 };
-    }
+    this.rsbDur = Math.max(1.8, cfg.durationSec ?? RSB_TIMING.totalSec);
+    this.surge = { at: t, amp: this.reduced ? 0.25 : 0.62, gold: 1 };
     this.beatAt = t;
-    this.haptic([16, 85, 12]);
-    const detTimer = setTimeout(() => this.haptic([24, 80, 16]), 1650);
+    this.haptic([18, 80, 14]);
+    const detTimer = setTimeout(() => this.haptic([38, 70, 22]), Math.round(RSB_TIMING.detonateAt * 1000));
     this.hapticTimers.push(detTimer);
   }
-  /** Gracefully ease out of the RSB scene if skipped early. */
+  /** Gracefully ease out of the RSB center-stage scene if skipped early. */
   endRsbScene() {
     const t = this.now();
-    if (t - this.rsbAt < this.rsbDur - 0.65) this.rsbAt = t - (this.rsbDur - 0.65);
+    if (t - this.rsbAt < this.rsbDur - 0.55) this.rsbAt = t - (this.rsbDur - 0.55);
   }
   /** Where an orb is on screen right now, without touching it. */
   where(id: string): OrbView | null {
@@ -902,10 +826,7 @@ export class MindEngine {
     if (!o) return null;
     const view = { x: o.x, y: o.y, r: o.r };
     o.releasedAt = this.now();
-    if (this.staged === id) {
-      this.staged = null;
-      this.rsbEntity = null;
-    }
+    if (this.staged === id) this.staged = null;
     this.localBoosts.set(id, Math.max(this.localBoosts.get(id) ?? 0, 0.35));
     if (!this.boosts.has(id)) { this.boosts.set(id, 0.35); this.layout(); }
     return view;
@@ -924,8 +845,8 @@ export class MindEngine {
     const t = this.now();
     this.tapAt = t;
     this.beatAt = t;
-    this.surge = { at: t, amp: this.reduced ? 0.14 : 0.32, gold: 1 };
-    this.haptic([22, 75, 16]);
+    this.surge = { at: t, amp: this.reduced ? 0.18 : 0.48, gold: 1 };
+    this.haptic([26, 75, 18]);
     if (!this.reduced && this.orbOrder.length) {
       const top = this.orbOrder.filter(o => !o.hidden && o.alpha > 0.05).slice(0, 3);
       for (const o of top) {
@@ -956,7 +877,7 @@ export class MindEngine {
     }));
   }
   /** The heart takes something in: one soft beat. */
-  takeIn() { this.surge = { at: this.now(), amp: this.reduced ? 0.12 : 0.24, gold: 0 }; }
+  takeIn() { this.surge = { at: this.now(), amp: this.reduced ? 0.15 : 0.3, gold: 0 }; }
   /** Vestige saved it: the heart threads the new memory into its place, and the orb is born there. */
   born(m: FieldMemory) {
     this.ensure(m, true);
@@ -977,7 +898,7 @@ export class MindEngine {
     if (!o) return;
     o.hidden = false; o.alpha = Math.max(o.alpha, 0.6);
     // A gold beat (something came back) is never overwritten by a new memory's softer one.
-    if (!(this.surge.gold > 0 && this.now() - this.surge.at < 1.5)) this.surge = { at: this.now(), amp: 0.26, gold: 0 };
+    if (!(this.surge.gold > 0 && this.now() - this.surge.at < 1.5)) this.surge = { at: this.now(), amp: 0.35, gold: 0 };
     o.flareAt = this.now();
   }
   /** Another AI saved this memory: a teal light comes in from the field's edge. */
@@ -988,8 +909,8 @@ export class MindEngine {
     const g = this.geo();
     // Aim from the orb's own place (a new orb has not moved there yet), entering from the
     // field edge nearest it, so the light never crosses the heart.
-    const baseOrbVel = this.reduced ? 0 : (0.068 / (0.40 + o.rho)) * (o.h > 0.28 ? 1 : -0.82);
-    const th = o.theta + this.spin + this.orbPhase * baseOrbVel;
+    const orbVel = this.reduced ? 0 : (0.068 / (0.40 + o.rho)) * (o.h > 0.28 ? 1 : -0.82);
+    const th = o.theta + this.spin + this.now() * orbVel;
     const cos = Math.cos(th);
     const tx = g.cx + cos * o.rho * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * o.rho * g.hy;
     if (o.r === 0) { o.x = tx; o.y = ty; o.r = 1; }
@@ -1003,17 +924,7 @@ export class MindEngine {
     setTimeout(() => { o.hidden = false; o.flareAt = this.now(); }, this.reduced ? 0 : 900);
   }
   /** Move the camera: Talk's open area, or the overview's sky band across the top. */
-  setRoom(room: Room) {
-    if (this.room !== room && room !== 'universe' && room !== 'person') {
-      this.camPanX = 0; this.camPanY = 0; this.camZoom = 1;
-    }
-    this.room = room;
-    if (this.reduced) {
-      this.roomK = room === 'talk' ? 0 : 1;
-      this.uniK = room === 'universe' || room === 'person' ? 1 : 0;
-      this.perK = room === 'person' ? 1 : 0;
-    }
-  }
+  setRoom(room: Room) { this.room = room; if (this.reduced) { this.roomK = room === 'talk' ? 0 : 1; this.uniK = room === 'universe' || room === 'person' ? 1 : 0; this.perK = room === 'person' ? 1 : 0; } }
   /** Shooting stars from a memory's light to any point on the page while it is hovered. */
   linkTo(id: string, p: Point, tone: Tone = 'violet'): number | null {
     if (!this.orbs.has(id)) return null;
@@ -1029,7 +940,7 @@ export class MindEngine {
     this.kept.delete(id);
     this.boosts.delete(id);
     this.localBoosts.delete(id);
-    if (this.staged === id) { this.staged = null; this.rsbEntity = null; }
+    if (this.staged === id) this.staged = null;
     this.memList = this.memList.filter(m => m.id !== id);
     this.layout();
   }
@@ -1089,36 +1000,29 @@ export class MindEngine {
     this.roomK += ((this.room === 'talk' ? 0 : 1) - this.roomK) * (1 - Math.exp(-dt * 3.2));
     this.uniK += ((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK) * (1 - Math.exp(-dt * 3.2));
     this.perK += ((this.room === 'person' ? 1 : 0) - this.perK) * (1 - Math.exp(-dt * 2.6));
-    this.calmK += ((this.calmMode ? 1 : 0) - this.calmK) * (1 - Math.exp(-dt * 4.0));
-
-    // Chiaroscuro 4.4s RSB envelope: smooth 0..0.85s parting open, 1.65..3.45s breathWave, 3.35..4.40s closing.
     const rsbElapsed = t - this.rsbAt;
     const rsbActive = !this.reduced && rsbElapsed >= 0 && rsbElapsed < this.rsbDur;
     const rsbPhase = rsbActive ? clamp01(rsbElapsed / this.rsbDur) : 0;
-    const closeStart = Math.min(3.35, Math.max(0.9, this.rsbDur - 1.05));
-    const closeEnd = Math.min(this.rsbDur, closeStart + 1.05);
-    const rsbPartingRaw = !rsbActive ? 0
-      : rsbElapsed < 0.85 ? ease(rsbElapsed / 0.85)
-      : rsbElapsed > closeStart ? 1 - ease((rsbElapsed - closeStart) / Math.max(0.35, closeEnd - closeStart))
+    const rsbTarget = !rsbActive ? 0
+      : rsbElapsed < 0.55 ? ease(rsbElapsed / 0.55)
+      : rsbElapsed > this.rsbDur - 0.68 ? 1 - ease((rsbElapsed - (this.rsbDur - 0.68)) / 0.68)
       : 1;
-    this.rsbK += (rsbPartingRaw - this.rsbK) * (1 - Math.exp(-dt * 3.8));
+    this.rsbK += (rsbTarget - this.rsbK) * (1 - Math.exp(-dt * (rsbActive ? 9 : 6)));
     const rsb = ease(this.rsbK);
-    const rsbParting = rsbActive ? rsbPartingRaw : rsb;
-    const rsbBreathWave = rsbActive && rsbElapsed >= 1.65 && rsbElapsed <= 3.45
-      ? ease((rsbElapsed - 1.65) / (3.45 - 1.65))
-      : 0;
-    const breathBell = Math.sin(rsbBreathWave * Math.PI);
-
-    // Subtle stillness pause right before the breath wave opens.
+    // 300ms dead-air singularity freeze (1.05s - 1.35s) right before detonation at 1.35s!
     let rsbFreeze = 0;
-    if (rsbActive && rsbElapsed >= 1.05 && rsbElapsed <= 1.62) {
-      const fIn = ease((rsbElapsed - 1.05) / 0.22);
-      const fOut = 1 - ease((rsbElapsed - 1.38) / 0.24);
-      rsbFreeze = clamp01(fIn * fOut) * 0.65;
+    if (rsbActive && rsbElapsed >= 0.98 && rsbElapsed <= RSB_TIMING.freezeEnd + 0.04) {
+      const fIn = ease((rsbElapsed - 0.98) / 0.12);
+      const fOut = 1 - ease((rsbElapsed - (RSB_TIMING.freezeEnd - 0.04)) / 0.08);
+      rsbFreeze = clamp01(fIn * fOut);
     }
-    const rsbShockAge = rsbBreathWave > 0 ? rsbBreathWave : -1;
-    const rsbPulse = rsb > 0.001 ? (0.30 + 0.70 * breathBell) * (1 - 0.5 * rsbFreeze) : 0;
-
+    const rsbShockAge = rsbActive && rsbElapsed >= RSB_TIMING.detonateAt
+      ? clamp01((rsbElapsed - RSB_TIMING.detonateAt) / 1.45)
+      : -1;
+    const postDet = rsbActive && rsbElapsed >= RSB_TIMING.detonateAt ? 1 : 0;
+    const rsbPulse = rsb > 0.001
+      ? (1 - 0.85 * rsbFreeze) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(Math.max(0, rsbElapsed - RSB_TIMING.detonateAt) * 5.4), 2)) * (0.4 + 0.6 * postDet)
+      : 0;
     // 7.4s "Welcome to Stara" Introduction Scene: calm rose heartbeats -> soft 2.2s warm champagne-gold bloom -> velvet glide into first page!
     const introElapsed = t - this.introAt;
     const introActive = !this.reduced && introElapsed >= 0 && introElapsed < this.introDur;
@@ -1129,7 +1033,7 @@ export class MindEngine {
       const goldIn = ease((introElapsed - 2.15) / 2.05);
       this.introGold = goldIn * morphOut * fadeIn;
       const shineIn = ease((introElapsed - 2.35) / 1.95);
-      this.introShine = shineIn * morphOut * fadeIn * 0.62;
+      this.introShine = shineIn * morphOut * fadeIn * 0.68;
     } else {
       this.introMorph += (0 - this.introMorph) * (1 - Math.exp(-dt * 4.5));
       this.introGold += (0 - this.introGold) * (1 - Math.exp(-dt * 4.5));
@@ -1146,64 +1050,41 @@ export class MindEngine {
     this.idleLevel += ((this.idle ? 1 : 0) - this.idleLevel) * (1 - Math.exp(-dt / 1.5));
     this.thinkLevel += (this.thinking - this.thinkLevel) * (1 - Math.exp(-dt * 6.5));
 
-    // In Universe (g.u > 0.01), slow orbital drift to 0.2x so background stars stay serene behind Constellation SVG.
-    const uniSlow = g.u > 0.01 ? 1 - 0.8 * g.u : 1;
-    this.orbPhase += dt * uniSlow;
-
     // Heartbeat: calm and poised at rest, quicker while thinking, slow when the person is away.
     const period = this.thinking ? 0.95 : this.idle ? 2.1 : 1.75;
     if (t - this.beatAt >= period) this.beatAt = t;
     const ph = t - this.beatAt;
     if (!this.reduced) {
-      this.spin = (this.spin + dt * 0.020 * (1 - 0.5 * this.idleLevel) * uniSlow) % TAU;
+      // Graceful continuous galactic drift around the Heart so the sky is visibly alive.
+      this.spin = (this.spin + dt * 0.022 * (1 - 0.5 * this.idleLevel)) % TAU;
       if (t >= this.nextGlim && this.orbOrder.length) {
         const pool = this.orbOrder.filter(o => !o.hidden && o.alpha > 0.05);
         const o = pool[Math.floor(this.sky() * pool.length)];
         if (o) o.glimAt = t;
-        this.nextGlim = t + 0.55 + this.sky() * 1.1;
+        this.nextGlim = t + 0.35 + this.sky() * 0.9;
       }
-      if (t >= this.nextMeteor && g.u < 0.5 && rsb < 0.1) {
-        this.spawnMeteor(g, t);
-        this.nextMeteor = t + 2.8 + this.sky() * 4.2;
-      }
+      if (t >= this.nextMeteor) { this.spawnMeteor(g, t); this.nextMeteor = t + 2.2 + this.sky() * 3.8; }
     }
-    let beat = 0.46 * Math.exp(-(((ph - 0.04) / 0.055) ** 2)) + 0.26 * Math.exp(-(((ph - 0.24) / 0.065) ** 2));
+    let beat = 0.52 * Math.exp(-(((ph - 0.04) / 0.055) ** 2)) + 0.30 * Math.exp(-(((ph - 0.24) / 0.065) ** 2));
     const kt = t - this.keyAt;
-    beat += (kt >= 0 && kt < 1 ? 0.18 * Math.exp(-kt / 0.14) : 0) + 0.28 * rsb * breathBell + 0.48 * this.voiceRms + 0.22 * this.introShine;
+    beat += (kt >= 0 && kt < 1 ? 0.24 * Math.exp(-kt / 0.14) : 0) + 0.48 * rsb * rsbPulse + 0.55 * this.voiceRms + 0.26 * this.introShine;
     if (this.reduced) beat *= 0.4;
     const sd = t - this.surge.at;
-    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.08) * Math.exp(-sd / 0.55)) + 0.30 * this.voiceTreble + 0.22 * this.introShine;
+    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
 
     // The heart leans toward the chat while you type, toward your cursor, and shifts in 3D parallax with phone gyroscope tilt.
-    const target: [number, number] = [this.heat * 0.025 + this.tilt[0] * 0.05, this.tilt[1] * 0.04];
-    if (this.cursor[2]) { target[0] += (this.cursor[0] - g.cx) / g.w * 0.026; target[1] += (this.cursor[1] - g.cy) / g.h * 0.026; }
+    const target: [number, number] = [this.heat * 0.03 + this.tilt[0] * 0.055, this.tilt[1] * 0.045];
+    if (this.cursor[2]) { target[0] += (this.cursor[0] - g.cx) / g.w * 0.03; target[1] += (this.cursor[1] - g.cy) / g.h * 0.03; }
     const kl = 1 - Math.exp(-dt * 3);
     this.lean = [this.lean[0] + (target[0] - this.lean[0]) * kl, this.lean[1] + (target[1] - this.lean[1]) * kl];
 
-    // Universe camera 0.35x gentle parallax offset & scale (active only when g.u > 0.01).
-    const parAmt = g.u > 0.01 ? 0.35 * g.u : 0;
-    const parOffX = this.camPanX * parAmt;
-    const parOffY = this.camPanY * parAmt;
-    const parScale = 1 + (this.camZoom - 1) * parAmt;
-
-    // Counterfactual or Replay activity flag for Universe Physarum & orb boosting.
-    const cfActive = this.counterfactualDisabled.size > 0 || (this.cfDimIds !== null && this.cfDimIds.size > 0) || this.cfOriginId !== null;
-    const replayOrFlareActive = this.replayActive || (t - this.lastFlareAt < 2.4);
-    const boostUniverseActivity = g.u > 0.01 && (cfActive || replayOrFlareActive);
-    this.physBoostK += ((boostUniverseActivity ? 1 : 0) - this.physBoostK) * (1 - Math.exp(-dt * 4.2));
-
     // Crystal star-gems orbit gracefully on differential Keplerian rings around the Heart.
-    const k = 1 - Math.exp(-dt * 5.0);
+    const k = 1 - Math.exp(-dt * 5.2);
     const kf = 1 - Math.exp(-dt * 8);
     const ka = 1 - Math.exp(-dt * 5);
     const rs = this.stageRadius(g);
     const sp = this.stage(g, rs);
     const staged = this.staged ? this.orbs.get(this.staged) : undefined;
-    const stagedTags = staged ? new Set(staged.m.tags.filter(isMeaningfulTag)) : null;
-    const clearR = Math.min(g.w, g.h) * 0.34;
-    const partCenterX = sp[0];
-    const partCenterY = sp[1] * 0.58 + g.cy * 0.42;
-
     const od = this.orbData;
     od.fill(0);
     let n = 0;
@@ -1211,16 +1092,8 @@ export class MindEngine {
     const maxMemOrbs = Math.max(1, MAX_ORB - this.capsuleStars.length);
     for (const o of this.orbOrder) {
       if (n >= maxMemOrbs) break;
-      const isStaged = staged === o;
-      const isRsbPeer = !isStaged && rsb > 0.005 && (
-        (this.rsbEntity !== null && isMeaningfulTag(this.rsbEntity) && o.m.tags.includes(this.rsbEntity)) ||
-        (stagedTags !== null && stagedTags.size > 0 && o.m.tags.some(tg => stagedTags.has(tg)))
-      );
-
-      const baseOrbVel = this.reduced ? 0 : (0.068 / (0.40 + o.rho)) * (o.h > 0.28 ? 1 : -0.82);
-      const orbVel = baseOrbVel * uniSlow;
-      void orbVel;
-      const th = o.theta + this.spin + this.orbPhase * baseOrbVel;
+      const orbVel = this.reduced ? 0 : (0.068 / (0.40 + o.rho)) * (o.h > 0.28 ? 1 : -0.82);
+      const th = o.theta + this.spin + t * orbVel;
       const cos = Math.cos(th);
       // #10 Orbit Drift Seismograph: physical FSRS-6 retrievability shifts rho outward & cools color to twilight violet.
       let rhoEff = o.rho;
@@ -1232,47 +1105,58 @@ export class MindEngine {
         driftCold = clamp01((1 - rFsrs) * 1.45);
         rhoEff = Math.min(0.98, o.rho + driftCold * 0.36);
       }
-      let tx = g.cx + cos * rhoEff * (cos > 0 ? g.hxR : g.hx);
-      let ty = g.cy + Math.sin(th) * rhoEff * g.hy;
-
-      if (parAmt > 0.001 && !isStaged) {
-        tx = g.w * 0.5 + (tx - g.w * 0.5) * parScale + parOffX;
-        ty = g.h * 0.5 + (ty - g.h * 0.5) * parScale + parOffY;
+      let tx = g.cx + cos * rhoEff * (cos > 0 ? g.hxR : g.hx), ty = g.cy + Math.sin(th) * rhoEff * g.hy;
+      if (staged === o) { tx = sp[0]; ty = sp[1]; }
+      else if (rsb > 0.005) {
+        // 5 completely distinct per-archetype orb choreographies synchronized to gather -> freeze -> detonation!
+        let flyX = tx, flyY = ty;
+        const shockPop = rsbShockAge >= 0 ? Math.exp(-rsbShockAge * 3.2) : 0;
+        const freezePull = 1 - 0.36 * rsbFreeze;
+        if (this.rsbMode === 'embrace') {
+          // Twin counter-spiraling aurora double-helix ribbons weaving broadly around the centered Heart.
+          const side = o.h > 0.5 ? 1 : -1;
+          const a = o.theta + t * (1.35 + o.h * 1.2) * side * (1 - 0.85 * rsbFreeze);
+          const rad = (0.24 + 0.58 * (0.5 + 0.5 * Math.sin(t * 1.8 + o.h * 14))) * freezePull + 0.22 * shockPop;
+          flyX = g.cx + Math.cos(a) * rad * g.w * 0.46 + side * Math.sin(t * 2.2 + o.h * 9) * g.w * 0.08;
+          flyY = g.cy + Math.sin(a * 1.35) * rad * g.h * 0.38 - (rsbShockAge >= 0 ? rsbShockAge * g.h * 0.12 : 0);
+        } else if (this.rsbMode === 'alert') {
+          // Poised guardian perimeter rings -> calm radial sweep on detonation!
+          const ring = o.h > 0.5 ? 0.28 : 0.42;
+          const a = o.theta + t * (2.0 * (o.h > 0.5 ? 1 : -1)) * (1 - 0.85 * rsbFreeze);
+          const rad = ring * (1 - 0.14 * rsbFreeze) + 0.20 * shockPop;
+          flyX = g.cx + Math.cos(a) * rad * Math.min(g.w, g.h) * 0.92;
+          flyY = g.cy + Math.sin(a) * rad * Math.min(g.w, g.h) * 0.76;
+        } else if (this.rsbMode === 'eureka') {
+          // Gentle crystal drift -> graceful radial bloom instead of a harsh explosion!
+          const a = o.theta + t * (1.4 + o.h * 1.6) * (o.h > 0.5 ? 1 : -1) * (1 - 0.88 * rsbFreeze);
+          const burst = rsbShockAge >= 0 ? (0.30 + 0.42 * Math.sin(Math.min(1, rsbShockAge * 1.1) * Math.PI)) : 0.32 * freezePull;
+          flyX = g.cx + Math.cos(a) * (0.24 + burst * 0.60) * g.w * 0.46;
+          flyY = g.cy + Math.sin(a) * (0.24 + burst * 0.60) * g.h * 0.42;
+        } else if (this.rsbMode === 'timebridge') {
+          // Wide, luminous golden-ratio horizontal time-streams gliding serenely across the entire viewport.
+          const lane = ((o.h * 11.7) % 1) * 2 - 1;
+          const phaseX = ((o.h * 3.1 + t * (0.28 + 0.22 * o.h) * (1 - 0.8 * rsbFreeze)) % 1) * 2 - 1;
+          flyX = g.cx + phaseX * g.w * 0.48;
+          flyY = g.cy + lane * g.h * 0.36 + Math.sin(phaseX * 4.0 + t) * g.h * 0.08;
+        } else {
+          // CONSTELLATION: snaps onto 7 golden-ratio Fibonacci vertices across the screen & pulses inward!
+          const knot = Math.floor(o.h * 7);
+          const kAng = knot * 2.399963 + t * 0.35 * (1 - 0.88 * rsbFreeze);
+          const kRad = (0.34 + 0.52 * ((knot * 0.618034) % 1)) * freezePull + 0.14 * shockPop;
+          flyX = g.cx + Math.cos(kAng) * kRad * g.w * 0.46 + Math.cos(o.h * 60 + t * 3) * 22;
+          flyY = g.cy + Math.sin(kAng) * kRad * g.h * 0.42 + Math.sin(o.h * 53 - t * 3) * 22;
+        }
+        tx = tx + (flyX - tx) * rsb;
+        ty = ty + (flyY - ty) * rsb;
       }
-
-      if (isStaged) {
-        // Recalled memory rises serenely to the stage above the Heart with smooth cubic ease.
-        const riseK = this.reduced ? 1 : ease((t - (o.swellAt - 0.45)) / 0.85);
-        tx = tx + (sp[0] - tx) * riseK;
-        ty = ty + (sp[1] - ty) * riseK;
-      } else if (rsbParting > 0.004 || rsb > 0.004) {
-        // Chiaroscuro radial parting: the 199 non-recalled orbs gently part outward beyond clearR = min(w, h) * 0.34.
-        const partK = Math.max(rsbParting, rsb);
-        const dx = tx - partCenterX;
-        const dy = ty - partCenterY;
-        const dist = Math.hypot(dx, dy) || 1e-4;
-        const ux = dx / dist;
-        const uy = dy / dist;
-        const minR = isRsbPeer ? clearR * 0.84 : clearR;
-        const partedDist = Math.sqrt(dist * dist + minR * minR);
-        const pxTarget = Math.max(20, Math.min(g.w - 20, partCenterX + ux * partedDist));
-        const pyTarget = Math.max(20, Math.min(g.h - 20, partCenterY + uy * partedDist));
-        tx = tx + (pxTarget - tx) * partK;
-        ty = ty + (pyTarget - ty) * partK;
-      }
-
-      if (!this.reduced && !isStaged) {
-        const wig = (1 - 0.8 * g.u) * (1 - 0.65 * rsb);
-        tx += Math.sin(t * 1.0 + o.h * 9) * 5.5 * wig;
-        ty += Math.cos(t * 0.84 + o.h * 5) * 4.8 * wig;
-      }
+      if (!this.reduced) { tx += Math.sin(t * 1.05 + o.h * 9) * 6.5; ty += Math.cos(t * 0.88 + o.h * 5) * 5.5; }
       if (o.r === 0 || this.reduced) { o.x = o.r === 0 ? g.cx : tx; o.y = o.r === 0 ? g.cy : ty; }
-      const kOrb = rsb > 0.05 ? 1 - Math.exp(-dt * 4.2) : k;
+      const kOrb = rsb > 0.05 ? 1 - Math.exp(-dt * 9.5) : k;
       o.x += (tx - o.x) * kOrb; o.y += (ty - o.y) * kOrb;
 
       let sw = 0;
       if (o.swellAt > -1e8 && !this.reduced) {
-        sw = ease((t - o.swellAt) / 0.80);
+        sw = easeOutBack((t - o.swellAt) / 0.65);
         if (o.releasedAt > -1e8) {
           sw *= 1 - ease((t - o.releasedAt) / 0.5);
           if (t - o.releasedAt > 0.5) { o.swellAt = -1e9; o.releasedAt = -1e9; }
@@ -1281,87 +1165,54 @@ export class MindEngine {
       o.swell = sw;
       const boost = this.boosts.get(o.m.id) ?? 0;
       o.gold += ((boost > 0 ? 1 : 0) - o.gold) * k;
-      const flare = Math.exp(-(((t - o.flareAt - 0.15) / 0.22) ** 2));
-      const glim = this.reduced ? 0 : 0.45 * Math.exp(-(((t - o.glimAt - 0.5) / 0.55) ** 2)) * (1 - 0.75 * rsb);
+      const flare = Math.exp(-(((t - o.flareAt - 0.15) / 0.2) ** 2));
+      const glim = this.reduced ? 0 : 0.55 * Math.exp(-(((t - o.glimAt - 0.5) / 0.55) ** 2));
       o.focus += ((this.focusId === o.m.id ? 1 : 0) - o.focus) * kf;
       const focus = Math.max(o.focus, flare);
       const teal = t >= o.tealAt ? Math.exp(-(t - o.tealAt) / 2.5) : 0;
       // Neighbours of the stage hush so the memory that came back is the only thing up there.
-      const near = staged && !isStaged && Math.hypot(o.x - sp[0], o.y - sp[1]) < rs + o.r + 28 ? 1 : 0;
+      const near = staged && staged !== o && Math.hypot(o.x - sp[0], o.y - sp[1]) < rs + o.r + 24 ? 1 : 0;
       o.hush += (near - o.hush) * ka;
-
-      const twinkle = this.reduced ? 0 : 0.11 * Math.sin(t * (1.1 + 1.3 * o.h) + o.h * 40) * (1 - 0.7 * g.u);
-      const rest = (boost > 0 ? 0.90 : 0.78) + twinkle;
-      // Chiaroscuro RSB: non-recalled orbs dim (1 - 0.62 * rsb, rsbGold = 0); ONLY staged (1.0 gold) and direct tag peers (0.35 * rsb gold) warm up.
-      const rsbDim = isStaged ? 1.0 : isRsbPeer ? 1.0 - 0.18 * rsb : 1.0 - 0.62 * rsb;
-      const rsbGold = isStaged ? Math.max(rsb, sw) : isRsbPeer ? 0.35 * rsb : 0;
-      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.25 * this.heat + 0.65 * focus + teal + glim + (isRsbPeer ? 0.28 * rsb : 0));
+      // Crisp sparkling crystal gems orbiting the Heart: vivid clarity at rest and lively prism twinkle.
+      const twinkle = this.reduced ? 0 : 0.14 * Math.sin(t * (1.2 + 1.4 * o.h) + o.h * 40);
+      const rest = (boost > 0 ? 0.94 : 0.82) + twinkle;
+      const rsbGold = rsb > 0.01 ? rsb * (0.45 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4.0 + o.h * 23))) : 0;
+      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.45 * this.heat + 0.65 * focus + teal + glim + 0.45 * rsb);
       const disabledStar = this.counterfactualDisabled.has(o.m.id);
-      const cfDimmed = this.cfDimIds ? this.cfDimIds.has(o.m.id) : false;
-      const cfOrigin = this.cfOriginId === o.m.id;
-
-      // In Universe (g.u > 0.01), attenuate ambient background orb alpha by (1 - 0.78 * g.u); boost only active replay/flared or counterfactual orbs.
-      let uniAlphaScale = 1;
-      if (g.u > 0.01 && !isStaged) {
-        const baseUniAtten = 1 - 0.78 * g.u;
-        const activeLift = cfOrigin ? 1 : focus > 0.04 ? clamp01(focus * 0.95) : (cfActive && !cfDimmed ? 0.42 : 0);
-        uniAlphaScale = baseUniAtten + (1 - baseUniAtten) * activeLift;
-      }
-
       const wakeK = this.reduced ? 1 : ease((t - this.wakeAt - 0.5 - o.rank) / 0.6);
-      const targetAlpha = o.hidden ? 0 : wakeK * lit * rsbDim * uniAlphaScale * (disabledStar ? 0.14 : 1);
+      const targetAlpha = o.hidden ? 0 : wakeK * lit * (disabledStar ? 0.14 : 1);
       o.alpha += (targetAlpha - o.alpha) * ka;
 
-      const breathe = this.reduced ? 1 : 1 + 0.06 * Math.sin(t * TAU / 4.0 + o.h * TAU);
-      const peerScale = isRsbPeer ? 1 + 0.14 * rsb : 1;
-      const uniSizeScale = parAmt > 0.001 ? 1 + (parScale - 1) * 0.55 : 1;
-      const star = (5.5 + 2.8 * clamp01(o.m.retention)) * (1 - 0.22 * o.rank) * (boost > 0 ? 1.15 : 1) * breathe * peerScale * uniSizeScale * (1 + 0.65 * focus + 0.24 * glim) * (1 - 0.45 * o.hush);
+      const breathe = this.reduced ? 1 : 1 + 0.08 * Math.sin(t * TAU / 3.8 + o.h * TAU);
+      const star = (5.8 + 3.0 * clamp01(o.m.retention)) * (1 - 0.22 * o.rank) * (boost > 0 ? 1.18 : 1) * breathe * (1 + 0.72 * focus + 0.30 * glim + 0.28 * rsb) * (1 - 0.45 * o.hush);
       o.r = star + (rs - star) * Math.max(0, sw);
-      const cfAlpha = cfDimmed ? 0.12 : 1.0;
+      const cfDimmed = this.cfDimIds ? this.cfDimIds.has(o.m.id) : false;
+      const cfOrigin = this.cfOriginId === o.m.id;
+      const cfAlpha = cfDimmed ? 0.12 : cfOrigin ? 1.0 : 1.0;
       const orbRgb = cfDimmed
         ? mix3(o.rgb, [0.34, 0.36, 0.52], 0.72)
         : driftCold > 0.05
           ? mix3(o.rgb, [0.58, 0.34, 0.98], driftCold * 0.78)
           : o.rgb;
-      const restGold = isStaged ? 1 : isRsbPeer ? Math.max(o.gold * (1 - 0.4 * rsb), rsbGold) : o.gold * (1 - 0.82 * rsb);
       const j = n * 12;
-      od[j] = o.x * d;
-      od[j + 1] = o.y * d;
-      od[j + 2] = (o.r * (cfDimmed ? 0.65 : cfOrigin ? 1.32 : 1 - 0.18 * driftCold)) * d;
-      od[j + 3] = o.alpha * (1 - 0.85 * o.hush) * cfAlpha;
+      od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = (o.r * (cfDimmed ? 0.65 : cfOrigin ? 1.35 : 1 - 0.18 * driftCold)) * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush) * cfAlpha;
       od[j + 4] = orbRgb[0]; od[j + 5] = orbRgb[1]; od[j + 6] = orbRgb[2];
-      od[j + 7] = (0.48 + 0.28 * this.heat + 0.20 * this.thinking + 0.75 * flare + 0.48 * o.focus + 0.45 * glim + (isStaged ? 0.55 * rsb : isRsbPeer ? 0.22 * rsb : 0) + (cfOrigin ? 0.60 : 0)) * (cfDimmed ? 0.18 : 1) * rsbDim;
-      od[j + 8] = cfDimmed ? 0 : Math.max(restGold, rsbGold, cfOrigin ? 0.85 : 0);
-      od[j + 9] = clamp01(sw);
-      od[j + 10] = cfOrigin ? 1 : focus;
-      od[j + 11] = teal;
+      od[j + 7] = (0.55 + 0.55 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb + (cfOrigin ? 0.65 : 0)) * (cfDimmed ? 0.18 : 1);
+      od[j + 8] = cfDimmed ? 0 : Math.max(o.gold, rsbGold, cfOrigin ? 0.85 : 0); od[j + 9] = clamp01(sw); od[j + 10] = cfOrigin ? 1 : focus; od[j + 11] = teal;
       n++;
     }
     // #5 Event-Locked Time Capsule Stars: dormant luminous sapphire stars orbiting the Heart.
     for (let ci = 0; ci < this.capsuleStars.length && n < MAX_ORB; ci++) {
       const cap = this.capsuleStars[ci];
-      const ang = cap.angle - this.spin * 1.4 + this.orbPhase * (this.reduced ? 0 : 0.055);
-      let cxp = g.cx + Math.cos(ang) * cap.rho * (Math.cos(ang) > 0 ? g.hxR : g.hx);
-      let cyp = g.cy + Math.sin(ang) * cap.rho * g.hy;
-      if (parAmt > 0.001) {
-        cxp = g.w * 0.5 + (cxp - g.w * 0.5) * parScale + parOffX;
-        cyp = g.h * 0.5 + (cyp - g.h * 0.5) * parScale + parOffY;
-      }
-      if (rsbParting > 0.004 || rsb > 0.004) {
-        const partK = Math.max(rsbParting, rsb);
-        const dx = cxp - partCenterX, dy = cyp - partCenterY;
-        const dist = Math.hypot(dx, dy) || 1e-4;
-        const partedDist = Math.sqrt(dist * dist + clearR * clearR);
-        cxp += (partCenterX + (dx / dist) * partedDist - cxp) * partK;
-        cyp += (partCenterY + (dy / dist) * partedDist - cyp) * partK;
-      }
-      const pulse = this.reduced ? 0.85 : 0.78 + 0.22 * Math.sin(t * 2.0 + ci * 1.7);
-      const capAlpha = 0.88 * pulse * (1 - 0.78 * g.u) * (1 - 0.62 * rsb);
+      const ang = cap.angle - this.spin * 1.4 + t * (this.reduced ? 0 : 0.065);
+      const cxp = g.cx + Math.cos(ang) * cap.rho * (Math.cos(ang) > 0 ? g.hxR : g.hx);
+      const cyp = g.cy + Math.sin(ang) * cap.rho * g.hy;
+      const pulse = this.reduced ? 0.85 : 0.78 + 0.22 * Math.sin(t * 2.1 + ci * 1.7);
       const j = n * 12;
-      od[j] = cxp * d; od[j + 1] = cyp * d; od[j + 2] = (5.4 + 1.2 * pulse) * d; od[j + 3] = capAlpha;
+      od[j] = cxp * d; od[j + 1] = cyp * d; od[j + 2] = (5.8 + 1.4 * pulse) * d; od[j + 3] = 0.92 * pulse;
       od[j + 4] = 0.22; od[j + 5] = 0.62; od[j + 6] = 1.0;
-      od[j + 7] = 0.75 * pulse * (1 - 0.5 * rsb);
-      od[j + 8] = 0; od[j + 9] = 0; od[j + 10] = 0.50; od[j + 11] = 0.60;
+      od[j + 7] = 0.85 * pulse;
+      od[j + 8] = 0; od[j + 9] = 0; od[j + 10] = 0.55; od[j + 11] = 0.65;
       n++;
     }
 
@@ -1373,58 +1224,33 @@ export class MindEngine {
     const tapAge = t - this.tapAt;
     u.set([tapAge >= 0 && tapAge < 1.6 && !this.reduced ? tapAge : -1, period, kt >= 0 && kt < 1.2 && !this.reduced ? kt : -1, wake], 16);
     u.set([beat, surge, this.reduced ? -1 : ph, this.thinkLevel], 20);
-    // Crisp low persistence at rest and capped at 0.42^(dt*60) during RSB so parted stars never smear into glare.
+    // Crisp low persistence at rest so orbiting crystal gems stay razor-sharp without motion-blur smudge.
     const moving = Math.min(1, Math.max(Math.abs((this.room === 'talk' ? 0 : 1) - this.roomK), Math.abs((this.room === 'universe' || this.room === 'person' ? 1 : 0) - this.uniK), Math.abs((this.room === 'person' ? 1 : 0) - this.perK)) * 4);
-    const baseTrail = Math.min(0.42, Math.pow(0.32 - 0.22 * moving, dt * 60));
-    const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.42, dt * 60)) : baseTrail;
+    const baseTrail = Math.min(0.45, Math.pow(0.34 - 0.24 * moving, dt * 60));
+    const trail = rsb > 0.08 ? Math.max(baseTrail, Math.pow(0.74, dt * 60)) : baseTrail;
     const centerStage = Math.max(rsb, ease(this.introMorph));
     const heartPresence = clamp01(1 - g.u);
     const basePanelX = this.narrow || this.panelLeft <= 0 ? 0 : this.panelLeft / g.w + (1.02 - this.panelLeft / g.w) * g.k;
     const panelX = basePanelX > 0 ? basePanelX + (1.05 - basePanelX) * centerStage : 0;
     // In Your universe the glass slides back down out of sight: the sky is the whole interface.
     const glassTop = g.k > 0.005 ? 1.02 + (g.band / g.h - 1.02) * g.k * (1 - g.u) : 0;
-    u.set([panelX, this.calmK, this.primed ? 1 - trail : 1, this.narrow && g.k < 0.5 && centerStage < 0.5 ? 1 : 0], 24);
-
-    // Warm HDR accent tuned per RSB mode using non-clipping champagne/rose/ember palette.
+    // A freshly cleared target (first frame, or any resize) takes the light at full strength.
+    u.set([panelX, 0.3, this.primed ? 1 - trail : 1, this.narrow && g.k < 0.5 && centerStage < 0.5 ? 1 : 0], 24);
     const rsbMeta = RSB_SCENE_META[this.rsbMode];
-    const rsbHdrAccent: [number, number, number] =
-      this.rsbMode === 'embrace' ? GENTLE_HDR
-      : this.rsbMode === 'alert' ? HEADSUP_HDR
-      : mix3(GOLD_HDR, rsbMeta.accent, 0.32);
-
-    // Lower resting physarumMix to 0.12 in Universe (instead of amplifying when heartPresence -> 0); boost only on counterfactual or replay.
-    const restPhysMix = g.u > 0.01 ? this.physarumMix * (1 - g.u) + 0.12 * g.u : this.physarumMix;
-    const effPhysMix = this.reduced ? 0 : restPhysMix + 0.40 * this.physBoostK;
-
-    // Smoothly track staged recalled memory orb in U.v[26].xy so releasing at 3.35s glides rather than snapping.
-    const rawFocusXUv = clamp01((staged ? staged.x : g.cx) / Math.max(1, g.w));
-    const rawFocusYUv = clamp01((staged ? staged.y : g.cy) / Math.max(1, g.h));
-    if (!this.rsbFocusPrimed || staged) {
-      const kFoc = !this.rsbFocusPrimed ? 1 : 1 - Math.exp(-dt * 14);
-      this.rsbFocusUv[0] += (rawFocusXUv - this.rsbFocusUv[0]) * kFoc;
-      this.rsbFocusUv[1] += (rawFocusYUv - this.rsbFocusUv[1]) * kFoc;
-      this.rsbFocusPrimed = true;
-    } else {
-      const kFocClose = 1 - Math.exp(-dt * 3.8);
-      this.rsbFocusUv[0] += (rawFocusXUv - this.rsbFocusUv[0]) * kFocClose;
-      this.rsbFocusUv[1] += (rawFocusYUv - this.rsbFocusUv[1]) * kFocClose;
-    }
-
     u.set([glassTop, rsb, rsbPulse, rsbPhase], 32);
     u.set([rsbMeta.id, rsbShockAge, rsbFreeze * rsb, this.rsbImp], 84);
-    u.set([rsbHdrAccent[0], rsbHdrAccent[1], rsbHdrAccent[2], rsb * (0.55 + 0.45 * rsbPulse)], 88);
-    u.set([this.introGold, this.introShine, heartPresence, this.rsbMode === 'eureka' ? 0.65 : this.rsbMode === 'alert' ? 0.48 : 0.32], 92);
+    u.set([rsbMeta.accent[0], rsbMeta.accent[1], rsbMeta.accent[2], rsb * (0.6 + 0.4 * rsbPulse)], 88);
+    u.set([this.introGold, this.introShine, heartPresence, this.rsbMode === 'eureka' ? 1.0 : this.rsbMode === 'alert' ? 0.68 : 0.42], 92);
     u.set([this.kerr.xUv, this.kerr.yUv, this.kerr.radiusUv, this.kerr.spin], 96);
-    u.set([this.kerr.mass, this.edrPeak, effPhysMix, this.counterfactualDisabled.size > 0 ? 1 : 0], 100);
-    u.set([this.rsbFocusUv[0], this.rsbFocusUv[1], rsbParting, rsbBreathWave], 104);
+    u.set([this.kerr.mass, this.edrPeak, this.reduced ? 0 : this.physarumMix * (1 + (1 - heartPresence) * 0.65), this.counterfactualDisabled.size > 0 ? 1 : 0], 100);
     u.set([this.lean[0], this.lean[1], Math.max(this.surge.gold, this.introGold), n], 28);
-
     this.threads = this.threads.filter(th => t - th.at < th.dur);
     this.threads.forEach((th, i) => {
       const a = this.resolve(th.from), b = this.resolve(th.to);
       if (!a || !b) return;
       const age = t - th.at;
       const alpha = ease(age / 0.08) * (th.dur === Infinity ? 1 : 1 - ease((age - (th.dur - 0.25)) / 0.25));
+      // Reduced motion: the star rests at its target instead of travelling.
       const head = this.reduced ? 1.0 : th.loop ? ((age % 1.4) / 1.4) * 1.25 : age / th.head;
       u.set([a[0] / g.w, a[1] / g.h, b[0] / g.w, b[1] / g.h], 36 + i * 8);
       u.set([head, alpha, TONE[th.tone], 0], 40 + i * 8);
@@ -1432,23 +1258,17 @@ export class MindEngine {
     this.meteors = this.meteors.filter(m => t - m.at < m.dur + 0.6);
     this.meteors.forEach((m, i) => {
       const age = t - m.at;
-      const alpha = ease(age / 0.15) * (1 - ease((age - m.dur) / 0.6)) * (1 - 0.7 * this.heat) * (1 - 0.85 * g.u);
+      const alpha = ease(age / 0.15) * (1 - ease((age - m.dur) / 0.6)) * (1 - 0.7 * this.heat);
       u.set([m.a[0] / g.w, m.a[1] / g.h, m.b[0] / g.w, m.b[1] / g.h], 68 + i * 8);
       u.set([age / m.dur * 1.35, alpha, 0, 0], 72 + i * 8);
     });
-    // Pack Universe 0.35x camera parallax into unused meteor .zw / .z slots (lanes 18.zw & 20.z).
-    u[74] = parOffX / Math.max(1, g.w);
-    u[75] = parOffY / Math.max(1, g.h);
-    u[82] = parScale - 1;
-
-    const rsbEnergy = Math.min(1, rsb * (0.35 + 0.35 * breathBell) + surge * 0.35 + this.voiceRms * 0.45 + this.introShine * 0.55);
-    const mpmCalm = (1 - 0.14 * this.calmK) * (1 - 0.30 * rsbParting);
+    const rsbEnergy = Math.min(1, rsb * (0.6 + 0.4 * rsbPulse) + surge * 0.4 + this.voiceRms * 0.55 + this.introShine * 0.65);
     if (this.webgl) {
       if (!this.reduced) {
         this.physarum?.step(null, dt, rsbEnergy, this.counterfactualDisabled.size > 0);
         this.mpm?.step(null, dt, beat, rsbEnergy, t);
       }
-      const glMpmGain = (this.webgl.halfFloatBlend ? 0.82 : 0.38) * heartPresence * heartPresence * mpmCalm;
+      const glMpmGain = (this.webgl.halfFloatBlend ? 1.0 : 0.45) * heartPresence * heartPresence;
       this.webgl.draw(
         u,
         od,
@@ -1475,7 +1295,7 @@ export class MindEngine {
     scene.setPipeline(this.pipes.fade); scene.setBlendConstant([trail, trail, trail, trail]); scene.draw(3);
     scene.setPipeline(this.pipes.cells); scene.setBindGroup(0, this.groups.cells); scene.draw(6, this.N);
     if (heartPresence > 0.02) {
-      this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx * d, g.cy * d, g.unit * d, d, u[26] * 0.82 * heartPresence * heartPresence * mpmCalm, rsbEnergy);
+      this.mpm?.drawWebGPU(scene, this.W, this.H, g.cx * d, g.cy * d, g.unit * d, d, u[26] * heartPresence * heartPresence, rsbEnergy);
     }
     if (n) { scene.setPipeline(this.pipes.orbs); scene.setBindGroup(0, this.groups.orbs); scene.draw(6, n); }
     scene.end();
@@ -1496,8 +1316,6 @@ export class MindEngine {
   destroy() {
     this.destroyed = true;
     clearTimeout(this.resizeTimer);
-    this.hapticTimers.forEach(clearTimeout);
-    this.hapticTimers = [];
     cancelAnimationFrame(this.raf); this.raf = 0; this.active = false;
     document.removeEventListener('visibilitychange', this.onVisible);
     this.canvas.removeEventListener('webglcontextlost',this.onContextLost);
