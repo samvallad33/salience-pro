@@ -222,17 +222,17 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let haloBeatRipple = step(0.0, beatPhDust) * exp(-beatWaveD * beatWaveD) * exp(-d * 1.45) * 0.042;
     let tapWaveD = (d - (0.24 + max(0.0, tapAgeDust) * 1.65)) * 4.2;
     let tapHaloRing = step(0.0, tapAgeDust) * exp(-max(0.0, tapAgeDust) * 1.8) * exp(-tapWaveD * tapWaveD) * 0.32;
-    let outerMask = smoothstep(0.62, 1.45, d);
-    let spark = step(0.90, hash21(vec2f(c.a.w * 97.0, floor(t * 8.0 + c.a.w * 7.0))));
-    exc = exc + heat * (0.28 + 1.45 * spark) * outerMask + haloBeatRipple + tapHaloRing + surge * 0.09 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.10 * shockKick) * exp(-d * d * 0.55);
+    let outerMask = mix(1.0, smoothstep(0.28, 0.62, d), heartPresence);
+    let spark = step(0.90, hash21(vec2f(c.a.w * 97.0, floor(t * 6.0 + c.a.w * 7.0))));
     let tw = 0.35 + 0.65 * sin(t * (1.1 + c.a.w * 2.4) + c.a.w * 60.0);
+    exc = exc + heat * (0.34 + 0.95 * spark * (0.45 + 0.55 * tw)) * outerMask + haloBeatRipple + tapHaloRing + surge * 0.09 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.10 * shockKick) * exp(-d * d * 0.55);
     let near = exp(-d * d * 0.85);
     let seen = 1.0 - smoothstep(wake * 3.4 - 0.5, wake * 3.4, d);
-    size = (0.65 + 1.15 * depth + 0.88 * exc + 0.28 * heat * outerMask + 0.32 * introShine * tw + (0.24 * near + 0.15 * shockKick) * rsbScene) * dpr;
+    size = (0.65 + 1.15 * depth + 0.88 * exc + 0.24 * heat * outerMask + 0.32 * introShine * tw + (0.24 * near + 0.15 * shockKick) * rsbScene) * dpr;
     let rsbDustCol: vec3f = mix(vec3f(1.0, 0.84, 0.52), rsbAcc, 0.26);
     let tint = mix(mix(vec3f(0.68, 0.42, 1.0), vec3f(0.98, 0.50, 0.88), c.a.w), rsbDustCol, max(0.74 * rsbScene, 0.72 * introShine));
     let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.05 + introShine * tw * (0.08 + 0.14 * depth) + rsbScene * (0.045 + 0.07 * rsbPulse + 0.09 * shockKick) * (0.34 + 0.66 * near));
-    let uniBoost = (1.0 + (1.0 - heartPresence) * 0.85) * (1.0 + 0.65 * heat * outerMask);
+    let uniBoost = (1.0 + (1.0 - heartPresence) * 0.85) * (1.0 + 0.58 * heat * outerMask);
     let haloClear = mix(1.0, smoothstep(0.18, 0.44, d), step(1.5, c.c.w) * heartPresence);
     col = (tint * ((0.036 * tw * (0.4 + 0.6 * depth) + 0.042 * near * heartPresence * (1.0 + 0.18 * beat) + exc * 0.36) * uniBoost) + goldDust) * max(seen, introShine) * haloClear;
     // Subtle distant violet micro-sparks (never large white dots and never crossing the Heart!).
@@ -241,9 +241,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
       let ph = t * (0.55 + 0.65 * depth) + c.a.w * 40.0;
       let pulse = pow(0.5 + 0.5 * sin(ph), 2.5);
       px = px + vec2f(sin(t * 0.42 + c.a.w * 90.0), cos(t * 0.34 + depth * 50.0)) * 28.0 * dpr * (1.0 - U.v[1].w);
-      size = (1.15 + 0.95 * pulse + 0.45 * heat * outerMask) * dpr;
+      size = (1.15 + 0.95 * pulse + 0.35 * heat * outerMask) * dpr;
       let warm = mix(vec3f(0.76, 0.42, 1.0), vec3f(0.38, 0.88, 0.96), step(0.66, depth));
-      col = warm * (0.04 + 0.16 * pulse) * (1.0 + 1.35 * heat * outerMask) * seen;
+      col = warm * (0.04 + 0.16 * pulse) * (1.0 + 1.15 * heat * outerMask) * seen;
     }
   }
   let q = quad(vi);
@@ -485,7 +485,7 @@ fn aces(x: vec3f) -> vec3f {
   let glow = exp(-dh * dh * 0.34) * heartPresence;
   let uniDim = 1.0 - heartPresence;
   // Deep midnight-indigo cosmic floor (#09031A) contrasted against luminous royal-purple & amethyst nebula clouds (#4E1698..#862CE2) so the sky SHINES with 3D depth!
-  let outerField = smoothstep(0.95, 2.2, dh) * (1.0 - rsbScene);
+  let outerField = (1.0 - rsbScene) * mix(1.0, smoothstep(0.30, 0.72, dh), heartPresence);
   var neb = mix(vec3f(0.005, 0.0015, 0.018), mix(vec3f(0.088, 0.014, 0.195), vec3f(0.045, 0.042, 0.165), uniDim), pow(max(n, 0.0), 2.15)) * (0.65 + 0.72 * glow + 0.55 * uniDim) * (1.0 + 0.55 * heat * outerField);
   neb = neb + mix(vec3f(0.068, 0.012, 0.155), vec3f(0.028, 0.095, 0.165), uniDim) * pow(max(n2, 0.0), 2.55) * (0.88 + 0.55 * uniDim) * (1.0 + 0.48 * heat * outerField);
   neb = neb + vec3f(0.092, 0.016, 0.205) * silkBand * (0.72 + 0.45 * uniDim) * (1.0 + 0.52 * heat * outerField);
