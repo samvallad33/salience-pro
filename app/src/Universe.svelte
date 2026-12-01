@@ -217,7 +217,7 @@
  // ---------- Step 2: Spacious Constellation Deep-View (Zero Left/Right Cut-Off!) ----------
  const focused=$derived(focus?all.filter(m=>m.tags.includes(focus!)):[]);
  const time=(m:OwnerMemory)=>moment({createdAt:m.createdAt,validFrom:m.validFrom??fetched.get(m.id)?.validFrom});
- const ARC_Y=$derived(Math.max(210,Math.min(H*0.40,320)));
+ const ARC_Y=$derived(Math.max(150,Math.min(H*0.36,300)));
 
  const stations=$derived.by(()=>{
   const dated_=focused.filter(m=>time(m)!==null).sort((a,b)=>time(a)!-time(b)!||a.id.localeCompare(b.id));
@@ -446,7 +446,7 @@
    <div class="dock-controls">
     <div class="dock-group">
      <span class="dock-lbl">Orbit drift</span>
-     <input type="range" min="0" max="180" step="5" bind:value={driftDays} aria-label="Scrub FSRS-6 orbit drift forward in days"/>
+     <input type="range" min="0" max="180" step="5" bind:value={driftDays} aria-label="Scrub FSRS-7 orbit drift forward in days"/>
      <button type="button" class:on={driftDays===0} onclick={()=>driftDays=0}>Today</button>
      <button type="button" class:on={driftDays===45} onclick={()=>driftDays=45}>+45d</button>
      <button type="button" class:on={driftDays===90} onclick={()=>driftDays=90}>+90d</button>

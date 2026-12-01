@@ -10,6 +10,7 @@
  import {buildBeliefEvolutionTrees,type BeliefTree,type BeliefNode} from './lib/causal-studio';
  import {supersede,cache,mind} from './lib/mind/bus';
  import {burst} from './lib/mind/flight';
+ import {motion} from './lib/motion.svelte';
 
  let {
   memories,changes,initialTopic=null,onClose,onChanged
@@ -155,7 +156,7 @@
    ctx.fillStyle=skyGlow;
    ctx.fillRect(0,0,w,h);
 
-   const autoDrift=dragging?0:Math.sin(t*0.32)*0.16;
+   const autoDrift=(dragging||motion.reduced)?0:Math.sin(t*0.32)*0.16;
    const yaw=uYaw+autoDrift;
    const cy=Math.cos(yaw),sy=Math.sin(yaw);
    const cp=Math.cos(uPitch),sp=Math.sin(uPitch);

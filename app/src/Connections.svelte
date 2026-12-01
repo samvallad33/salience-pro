@@ -1,7 +1,7 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {owner,type OwnerStatus,type AgentLink} from './lib/desktop/runtime';
- import {emit} from './lib/mind/bus';
+ import {emit,on} from './lib/mind/bus';
  import {persona} from './lib/persona.svelte';
  let status=$state<OwnerStatus|null>(null);
  let agents=$state<AgentLink[]>([]);
@@ -22,7 +22,7 @@
   try{await navigator.clipboard.writeText(a.how);copied=a.id;}
   catch{error='Select the setup command and copy it manually.';}
  }
- onMount(()=>{void load();});
+ onMount(()=>{void load();return on('aiChanged',s=>{status=s;});});
 </script>
 
 <svelte:head><title>Stara · Connections</title></svelte:head>
@@ -34,7 +34,7 @@
  </header>
  <section aria-labelledby="companion-connection">
   <div class="heading"><span class="light" class:connected={status?.connected&&status?.ai}></span><h2 id="companion-connection">{persona.companion}</h2><span class="state">{status?.ai?'Connected':'Checking…'}</span></div>
-  <p>{__WEB__?(!status?.provider?'Checking your selected AI…':status.provider.kind==='browser'?'Your selected model runs on this device after preparation. Your conversations stay here.':'Hosted AI is ready in your browser. No model download or personal API key is needed.'):'Your companion uses the AI provider you choose.'}</p>
+  <p>{__WEB__?(!status?.provider?'Checking your selected AI…':status.provider.kind==='browser'?'Your selected model runs on this device after preparation. Your conversations stay here.':status.provider.kind==='ollama'?'Connected directly to your local Ollama / LM Studio daemon on this device.':status.provider.hasKey?'Using your own API key (BYOK) with Ghost Shield personal-identifier scrubbing before transit.':'Hosted AI is ready in your browser with Ghost Shield protection. No model download or personal API key is needed.'):'Your companion uses the AI provider you choose.'}</p>
   {#if status?.provider}<p class="detail">{status.provider.model}</p>{/if}
   <button onclick={()=>emit('goto',{tab:'talk'})}>Talk to {persona.companion} <span aria-hidden="true">↗</span></button>
   <button onclick={()=>{emit('goto',{tab:'talk'});emit('choose',true);}}>Choose your AI</button>

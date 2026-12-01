@@ -314,7 +314,7 @@
     void run();
    }),
    on('goto',r=>goto(r)),
-   on('bring',()=>{bring=true;settings=false;}),
+   on('bring',()=>{bring=true;settings=false;pro=false;}),
    on('pro',()=>{pro=true;bring=false;settings=false;}),
    on('settings',()=>{settings=true;bring=false;pro=false;}),
    // History moved in: one light on the tab and the new orbs in the sky, never a flight per memory.
@@ -464,6 +464,7 @@
     if(!mind.busy){
      const [r,f]=await Promise.all([owner.receipts(),owner.field()]);
      const rows=changes(r.receipts);
+     cachedChanges=rows;
      cache(f.memories);
      pruneSeen(rows.map(keyOf));
      // Raises Talk already played are skipped; a Talk save whose reply failed still plays, as Talk's, never as another AI's.
@@ -503,7 +504,7 @@
    const mem:OwnerMemory=picked??{id,content:'',nodeType:'fact',tags:[`rsb:mode=${mode}`],createdAt:new Date().toISOString(),retentionStrength:1,retrievalStrength:1,source:'stara'};
    if(!picked){cache([mem]);mind.engine?.place(asField(mem));}
    const entity=picked?.tags?.find(t=>!t.startsWith('rsb:'))??RSB_SCENE_META[mode].label;
-   emit('cameBack',{memoryId:id,triggerId:`preview-trig-${Date.now()}`,entity,before:1.0,after:1.5,receiptId:`eff-${mode}`,source:'talk',old:mem,previewMode:mode});
+   emit('cameBack',{memoryId:id,triggerId:`preview-trig-${Date.now()}`,entity,before:0.11,after:3.92,receiptId:`eff-${mode}`,source:'talk',old:mem,previewMode:mode});
   };
   (window as unknown as {__staraPreviewRsb?:(mode?:RsbSceneMode)=>void}).__staraPreviewRsb=previewRsb;
   const onHotKey=(ev:KeyboardEvent)=>{
@@ -513,13 +514,15 @@
    const idx=['1','2','3','4','5'].indexOf(k);
    if(idx>=0){ev.preventDefault();previewRsb(RSB_MODES[idx]);}
   };
+  const onOpenUniverse=()=>{goto({tab:'came'});};
   addEventListener('keydown',onHotKey);
-  return()=>{stopViewport();offs.forEach(off=>off());introTimers.forEach(clearTimeout);alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('deviceorientation',onOrient);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);mind.detach();engine.destroy();};
+  addEventListener('stara-open-universe',onOpenUniverse);
+  return()=>{stopViewport();offs.forEach(off=>off());introTimers.forEach(clearTimeout);alive=false;clearTimeout(timer);clearTimeout(idle);cancelAnimationFrame(frame);removeEventListener('resize',place);removeEventListener('pointermove',move);removeEventListener('pointerdown',onHeartTap);removeEventListener('deviceorientation',onOrient);removeEventListener('pointermove',poke);removeEventListener('keydown',onHotKey);removeEventListener('stara-open-universe',onOpenUniverse);mind.detach();engine.destroy();};
  });
 </script>
 
 <svelte:head><title>{room.tab==='talk'?'Stara · Talk':room.tab==='connections'?'Stara · Connections':'Stara · Your universe'}</title></svelte:head>
-<svelte:window onkeydown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){if(skipRsb){e.preventDefault();skipRsb();return;}if(settings||bring||pro){e.preventDefault();settings=false;bring=false;pro=false;}}}}/>
+<svelte:window onkeydown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){if(skipRsb){e.preventDefault();skipRsb();return;}if(proofMemory){e.preventDefault();proofMemory=null;return;}if(beliefTreeOpen){e.preventDefault();beliefTreeOpen=false;mind.engine?.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');return;}if(capsulesOpen){e.preventDefault();capsulesOpen=false;mind.engine?.setRoom(room.tab==='talk'?'talk':room.tab==='connections'?'overview':'universe');return;}if(capsuleReveal){e.preventDefault();capsuleReveal=null;return;}if(settings||bring||pro){e.preventDefault();settings=false;bring=false;pro=false;}}}}/>
 <canvas class="sky" bind:this={stars} aria-hidden="true"></canvas>
 <div class="nebula" aria-hidden="true"></div>
 <canvas class="field" class:off={!gpu} bind:this={field} aria-hidden="true"></canvas>
@@ -714,16 +717,12 @@
  .talkroom,.room{transition:opacity .48s cubic-bezier(.22,1,.36,1),transform .48s cubic-bezier(.22,1,.36,1)}
  .talkroom.rsb-dim{opacity:0!important;transform:translateX(28px);pointer-events:none!important}
  nav.rsb-dim{opacity:0!important;pointer-events:none!important}
- .rsb-letterbox{position:fixed;left:0;right:0;height:min(5.5vh,42px);background:#020206;z-index:34;pointer-events:none}
- .rsb-letterbox.top{top:0;box-shadow:0 10px 36px #020206cc}
- .rsb-letterbox.bottom{bottom:0;box-shadow:0 -10px 36px #020206cc}
  /* Frameless celestial cinema typography: pure words etched directly on the open cosmos — ZERO box, ZERO card, ZERO pills. */
  .rsb-cinema-top{position:fixed;top:max(16px,calc(5.5vh + 12px));left:50%;transform:translateX(-50%);z-index:36;width:min(620px,calc(100vw - 36px));display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none;animation:skyRise .65s cubic-bezier(.16,1,.3,1) both}
  .rsb-sky-eyebrow{margin:0;display:flex;align-items:baseline;justify-content:center;gap:8px;flex-wrap:wrap;font:600 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:#fff6e3;text-shadow:0 1px 10px #000,0 0 18px var(--rsb-glow,#ffd58a)}
  .rsb-sky-star{color:var(--rsb-glow,#ffe2a8);text-shadow:0 0 14px var(--rsb-glow,#ffb04a),0 0 28px var(--rsb-glow,#ff8c00);animation:ignite .85s ease-in-out infinite alternate}
  .rsb-sky-entity{color:#fff;font-weight:700}
  .rsb-sky-mode{color:var(--rsb-glow,#ffd58a)}
- .rsb-sky-gain{color:#ffecc8;opacity:.9;letter-spacing:.12em}
  .rsb-sky-sep{color:#ffffff44;letter-spacing:0}
  .rsb-sky-skip{all:unset;pointer-events:auto;cursor:pointer;color:#d8c8f2b8;letter-spacing:.16em;text-decoration:underline;text-decoration-color:#ffffff33;text-underline-offset:3px;transition:color .2s,text-shadow .2s}
  .rsb-sky-skip:hover,.rsb-sky-skip:focus-visible{color:#fff;text-shadow:0 0 12px var(--rsb-glow,#ffd58a)}

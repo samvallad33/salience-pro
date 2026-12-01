@@ -36,7 +36,12 @@
   location.href=`${location.origin}${location.pathname}`;
  }
 
- onMount(()=>{void runVerify();});
+ onMount(()=>{
+  void runVerify();
+  const onHash=()=>{void runVerify();};
+  window.addEventListener('hashchange',onHash);
+  return()=>window.removeEventListener('hashchange',onHash);
+ });
 </script>
 
 <main class="verify-sky" aria-label="Cryptographic Proof-of-Care Verification">

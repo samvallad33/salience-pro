@@ -21,6 +21,7 @@
  let error=$state('');
 
  async function mint(){
+  error='';
   try{
    const hist=await owner.history().catch(()=>({memories:[],chainRoot:'strata-genesis'}));
    const rec=await createProofOfCare({
@@ -106,7 +107,8 @@
  });
 </script>
 
-<div class="poc-backdrop" role="dialog" aria-modal="true" aria-label="Cryptographic Proof-of-Care">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<div class="poc-backdrop" role="dialog" aria-modal="true" aria-label="Cryptographic Proof-of-Care" tabindex="-1" onclick={(e)=>{if(e.target===e.currentTarget)onClose();}}>
  <section class="poc-stage">
   <header class="head">
    <div>
@@ -117,7 +119,8 @@
   </header>
 
   {#if error}
-   <p class="err">{error}</p>
+   <p class="err" role="alert">{error}</p>
+   <div class="actions"><button class="primary" onclick={()=>void mint()}>Try again</button></div>
   {:else if !receipt}
    <p class="muted">Signing ECDSA P-256 + SHA-256 receipt locally…</p>
   {:else}

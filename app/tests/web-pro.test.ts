@@ -108,19 +108,61 @@ describe('real web Free and Pro behavior', () => {
     expect(status.momentsLimit).toBe(5);
   });
 
-  it('holds a sixth recall without a fake gold event, then writes a real linked receipt on unlock', async () => {
-    const first = await call();
-    answer.came_back = [{ id: first.saved.id, reason: 'This fact matters now.' }];
-    for (let i = 0; i < 5; i++) await call();
+  it('holds a sixth recall without leaking recalled content, blocks Undo/reset quota farming, and writes a real linked receipt on unlock', async () => {
+    const savedIds: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      answer = { reply: `Saved fact ${i}.`, memory: `Fictional fact number ${i} about Mia.`, kind: 'fact', tags: ['person:Mia'], health: false, came_back: [] };
+      const t = await call();
+      savedIds.push(t.saved.id);
+    }
+    // Trigger 5 distinct Free RSB moments
+    for (let i = 0; i < 5; i++) {
+      answer = {
+        reply: `Recalled fact ${i}.`,
+        memory: `Follow up ${i} for Mia.`,
+        kind: 'fact',
+        tags: ['person:Mia'],
+        health: false,
+        came_back: [{ id: savedIds[i], reason: `Fact ${i} matters now.` }],
+      };
+      const raised = await call();
+      expect(raised.came_back).toHaveLength(1);
+    }
+    expect((await invoke<any>('plan_status')).moments).toBe(5);
+
+    // Undo MUST reverse FSRS-7 stability without refunding the Free RSB moment slot!
+    const beforeUndo = (await invoke<any>('rsb_receipts')).receipts;
+    await invoke('rsb_undo', { request: { id: beforeUndo[0].receipt_id } });
+    expect((await invoke<any>('owner_memory', { request: { id: beforeUndo[0].memory_id } })).importance).toBeLessThan(beforeUndo[0].new_score);
+    expect((await invoke<any>('plan_status')).moments).toBe(5);
+
+    // Sixth recall MUST be held, clear `used`, and NOT leak the recalled reply text for Free!
+    answer = {
+      reply: 'SECRET RECALLED CONTENT THAT MUST NOT LEAK ON FREE.',
+      memory: 'Sixth recall trigger for Mia.',
+      kind: 'fact',
+      tags: ['person:Mia'],
+      health: false,
+      came_back: [{ id: savedIds[5], reason: 'Sixth fact matters now.' }],
+    };
     const held = await call();
     expect(held.came_back).toEqual([]);
+    expect(held.used).toEqual([]);
+    expect(held.reply).not.toContain('SECRET RECALLED CONTENT');
     expect(held.held.limit).toBe('moments');
+
+    // Resetting the store on Free MUST NOT reset cumulative RSB moments either!
+    await invoke('store_reset', { request: { ui: {} } });
+    expect((await invoke<any>('plan_status')).moments).toBe(5);
+    await invoke('store_restore', { request: { ui: {} } });
+    expect((await invoke<any>('plan_status')).moments).toBe(5);
+
+    // Unlocking Pro releases the held 6th moment with a real linked receipt!
     const unlocked = await unlock();
     const { receipts } = await invoke<any>('rsb_receipts');
-    expect(receipts).toHaveLength(6);
-    expect(receipts[0].trigger_id).toBe(unlocked.released.saved[0]);
-    await invoke('rsb_undo', { request: { id: receipts[0].receipt_id } });
-    expect((await invoke<any>('owner_memory', { request: { id: first.saved.id } })).importance).toBe(receipts[0].old_score);
+    const raises = receipts.filter((r: any) => r.direction === 'raise');
+    expect(raises).toHaveLength(6);
+    expect(raises[0].trigger_id).toBe(unlocked.released.saved[0]);
   });
 
   it('a revoked license returns to Free without removing saved memories', async () => {

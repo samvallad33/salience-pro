@@ -120,7 +120,7 @@
     <ol class="stars" aria-label="What Stara does">
      <li><i></i><b>Zero organizing:</b> No folders, no tags, no predicting the future. Just talk naturally.</li>
      <li><i></i><b>Live pre-send recall:</b> Forgotten boundaries flare awake on your keystroke before you hit Send.</li>
-     <li><i></i><b>Private on your device:</b> Rust WASM memory in your browser with SHA-256 receipts and 1-click Undo.</li>
+     <li><i></i><b>Private on your device:</b> Rust WASM memory in your browser with cryptographic receipts and 1-click Undo.</li>
     </ol>
     <div class="choices">
      <button class="choice" data-first onclick={()=>void adult(()=>void go(1))}>
@@ -146,9 +146,10 @@
      <textarea id="ob-remember" bind:value={remember} oninput={feel} rows="3" maxlength="1000" placeholder="For example: My daughter Mia panics at animatronic robot animals, or dad can't take penicillin."></textarea>
      <p class="ask">Can I remember health details, allergies, and personal boundaries for you and the people you care about? Kept privately in your local engine on this device, this is how I protect you later.</p>
      <div class="row" role="group" aria-label="Health details">
-      <button type="button" class="ghost" class:picked={health===true} aria-pressed={health===true} onclick={()=>health=true}>Yes, remember them</button>
-      <button type="button" class="ghost" class:picked={health===false} aria-pressed={health===false} onclick={()=>health=false}>No, leave them out</button>
+      <button type="button" class="ghost" class:picked={health===true} aria-pressed={health===true} onclick={()=>health=true}>{health===true?'✓ ':''}Yes, remember them</button>
+      <button type="button" class="ghost" class:picked={health===false} aria-pressed={health===false} onclick={()=>health=false}>{health===false?'✓ ':''}No, leave them out</button>
      </div>
+     {#if remember.trim()&&health===null}<p class="fine">Tip: If your first memory mentions an allergy, condition, or medicine, choose “Yes, remember them” above so it saves right away.</p>{/if}
      <div class="row">
       <button class="primary" type="button" onclick={()=>void go(2)}>Continue</button>
       <button class="ghost" type="button" onclick={()=>void go(0)}>Back</button>

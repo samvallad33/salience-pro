@@ -167,7 +167,7 @@
      label:'✦ Sapphire star in orbit',
     });
    }
-   title='';message='';triggerPhrase='';triggerEntity='';
+   title='';message='';triggerPhrase='';triggerEntity='';unlockDate='';
    statusMsg='Sealed with local AES-GCM-256. Watch your sapphire star orbiting in the WebGPU sky behind you.';
    await refresh();
   }catch(e){error=e instanceof Error?e.message:String(e);}
@@ -199,7 +199,8 @@
  });
 </script>
 
-<div class="forge-backdrop" role="dialog" aria-modal="true" aria-label="Seal a Time Capsule Star">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<div class="forge-backdrop" role="dialog" aria-modal="true" aria-label="Seal a Time Capsule Star" tabindex="-1" onclick={(e)=>{if(e.target===e.currentTarget)onClose();}}>
  <section class="forge-stage">
   <header class="head">
    <div>
@@ -235,7 +236,7 @@
    {/if}
 
    <div class="actions">
-    <button type="submit" class="primary" disabled={busy}>{busy?'Encrypting…':'✦ Launch sapphire star into orbit'}</button>
+    <button type="submit" class="primary" disabled={busy||!message.trim()||(unlockMode==='trigger'&&!triggerPhrase.trim()&&!triggerEntity.trim())||(unlockMode==='date'&&!unlockDate)}>{busy?'Encrypting…':'✦ Launch sapphire star into orbit'}</button>
    </div>
   </form>
 

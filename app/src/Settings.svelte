@@ -28,6 +28,8 @@
  let seal=$state<Seal|null>(null);
  let sealing=$state(false);
  let confirmClear=$state(false);
+ let confirmReset=$state<'reset'|'restore'|null>(null);
+ let backedUpBeforeReset=$state(false);
  // Whether Talk is remembering right now (Home knows), so the choice opens on the truth.
  // svelte-ignore state_referenced_locally
  let offRecord=$state(!recording);
@@ -65,6 +67,7 @@
   flash('studioVoice');
  }
  async function resetStore(restore=false){
+  confirmReset=null;
   resetting=true;error='';
   try{await(await import('./lib/web/store-reset')).swapBrowserStore(restore);}
   catch(e){error=e instanceof Error?e.message:String(e);resetting=false;}
@@ -80,7 +83,13 @@
  const where=$derived.by(()=>{
   if(__WEB__){
    if(!status?.provider)return 'Checking your selected AI…';
-   return status.provider.kind==='browser'?'Your selected local model writes replies on this device. Your messages and memories stay in this browser.':'Your saved memory library stays private on this device. Personal identifiers are protected before fast inference.';
+   if(status.provider.kind==='browser')return 'Your selected local model writes replies on this device. Your messages and memories stay in this browser.';
+   if(status.provider.kind==='ollama')return 'Your local Ollama / LM Studio daemon writes replies directly on this device. Your messages and memories stay local.';
+   if(status.provider.hasKey){
+    try{const h=new URL(status.provider.url).hostname;return `Your saved memory library stays private on this device. Personal identifiers are scrubbed before transit to ${h} with your key.`;}
+    catch{return 'Your saved memory library stays private on this device. Personal identifiers are scrubbed before transit to your chosen AI provider.';}
+   }
+   return 'Your saved memory library stays private on this device. Personal identifiers are protected before fast hosted inference.';
   }
   const p=status?.provider;
   if(!p)return 'No AI is chosen yet.';
@@ -127,8 +136,8 @@
  }
  async function exportCopy(){
   exporting=true;error='';
-  try{const {downloadCopy}=await import('./lib/web/export');await downloadCopy();flash('export');}
-  catch{error='Your copy could not be downloaded. Please try again.';}
+  try{const {downloadCopy}=await import('./lib/web/export');await downloadCopy();backedUpBeforeReset=true;flash('export');return true;}
+  catch{error='Your copy could not be downloaded. Please try again.';return false;}
   finally{exporting=false;}
  }
  function clearChats(){chats.clear();emit('chatsCleared',true);confirmClear=false;flash('chats');}
@@ -143,7 +152,9 @@
   void owner.status().then(s=>status=s).catch(()=>{});
   void owner.plan().then(p=>plan=p).catch(()=>{});
   void owner.prefs().then(p=>app=p).catch(()=>{});
-  return on('aiChanged',s=>{status=s;});
+  const offAi=on('aiChanged',s=>{status=s;});
+  const offRec=on('offRecord',v=>{offRecord=v;});
+  return()=>{offAi();offRec();};
  });
 </script>
 
@@ -245,8 +256,39 @@
    {/if}
    <p class="acts"><button class="textlink" disabled={exporting} onclick={()=>void exportCopy()}>{exporting?'Preparing your copy…':'Download my chats and memories'}</button>{#if saved==='export'}<span class="ok" role="status">Download prepared ✓</span>{/if}</p>
    <p class="hint">A JSON copy of saved chats, active memories, receipts and customization from this browser; no license key is included. Source archives are separate files: download their originals and review selections from Import your history. A Stara copy can restore its memories through that import; chat restoration is not available yet.</p>
-   <p class="acts"><button class="textlink warn" disabled={resetting||mind.busy} onclick={()=>void resetStore()}>Reset chats and memories</button><button class="textlink" disabled={resetting||mind.busy||!hasRecovery} onclick={()=>void resetStore(true)}>Restore previous store</button></p>
-   <p class="hint">Start with an empty chat and memory library. A recovery copy stays on this device, ready to restore. Your model download, source archives and settings are kept.</p>
+   <p class="acts"><button class="textlink warn" disabled={resetting||mind.busy} onclick={()=>{confirmReset='reset';backedUpBeforeReset=false;}}>Reset chats and memories</button><button class="textlink" disabled={resetting||mind.busy||!hasRecovery} onclick={()=>{confirmReset='restore';}}>Restore previous store</button></p>
+   {#if confirmReset==='reset'}
+    <div class="danger-card" role="alertdialog" aria-labelledby="reset-warn-title" aria-describedby="reset-warn-body">
+     <p class="danger-eyebrow">⚠ PERMANENT RESET · READ FIRST</p>
+     <h4 id="reset-warn-title">Are you sure?</h4>
+     <p id="reset-warn-body">Resetting clears all active chats and memories from this browser. Once overwritten, this <b>cannot be undone</b> — <b>back up your memories first</b> so you never lose them.{plan?.tier==='free'?' Your Free plan usage counters remain intact.':''}</p>
+     <div class="danger-acts">
+      <button type="button" class="backup-btn" disabled={exporting||resetting} onclick={()=>void exportCopy()}>
+       {exporting?'Preparing backup…':backedUpBeforeReset?'✓ Backup downloaded':'↓ Back up my memories first'}
+      </button>
+      <button type="button" class="confirm-wipe" disabled={resetting||mind.busy} onclick={()=>void resetStore(false)}>
+       {resetting?'Resetting…':'Yes, reset all memories'}
+      </button>
+      <button type="button" class="textlink" disabled={resetting} onclick={()=>confirmReset=null}>Cancel</button>
+     </div>
+    </div>
+   {:else if confirmReset==='restore'}
+    <div class="danger-card restore" role="alertdialog" aria-labelledby="restore-warn-title">
+     <p class="danger-eyebrow">✦ RESTORE RECOVERY COPY</p>
+     <h4 id="restore-warn-title">Restore your previous store?</h4>
+     <p>This replaces your current active chats and memories with the last saved recovery snapshot on this device. Back up your current memories first if you want to keep both.</p>
+     <div class="danger-acts">
+      <button type="button" class="backup-btn" disabled={exporting||resetting} onclick={()=>void exportCopy()}>
+       {exporting?'Preparing backup…':'↓ Back up current memories first'}
+      </button>
+      <button type="button" class="confirm-wipe" disabled={resetting||mind.busy} onclick={()=>void resetStore(true)}>
+       {resetting?'Restoring…':'Yes, restore previous store'}
+      </button>
+      <button type="button" class="textlink" disabled={resetting} onclick={()=>confirmReset=null}>Cancel</button>
+     </div>
+    </div>
+   {/if}
+   <p class="hint">Start with an empty chat and memory library. Always download a JSON backup before resetting. Your model download, source archives and settings are kept.</p>
   {/if}
  </div>
 
@@ -351,4 +393,18 @@
  .primary{all:unset;position:relative;cursor:pointer;padding:5px 1px;color:#fff;font:600 14px ui-sans-serif,system-ui;text-shadow:0 0 16px #b48cffaa}
  .primary::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,#b48cff,#efe4ff 55%,#b48cff00);box-shadow:0 0 10px #b48cff}
  .primary:hover,.primary:focus-visible{text-shadow:0 0 22px #d9c6ff}
+ .danger-card{display:grid;gap:10px;margin-top:6px;padding:16px 18px;border-radius:14px;background:linear-gradient(180deg,rgba(56,16,24,.78),rgba(24,8,14,.92));border:1px solid rgba(255,148,132,.48);box-shadow:0 12px 36px rgba(0,0,0,.45)}
+ .danger-card.restore{background:linear-gradient(180deg,rgba(26,20,56,.82),rgba(14,10,32,.92));border-color:rgba(185,163,255,.45)}
+ .danger-eyebrow{margin:0;font:600 10.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;color:#ffaa9b}
+ .danger-card.restore .danger-eyebrow{color:#cdb8ff}
+ .danger-card h4{margin:0;font:650 18px/1.2 ui-sans-serif,system-ui;color:#fff}
+ .danger-card p{margin:0;font-size:13.5px;color:#f4dde0;line-height:1.5}
+ .danger-card p b{color:#fff}
+ .danger-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:4px}
+ .backup-btn{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;background:rgba(255,217,138,.16);border:1px solid rgba(255,217,138,.55);color:#fff2cf;font:600 13px ui-sans-serif,system-ui;transition:background .18s,border-color .18s}
+ .backup-btn:hover:not(:disabled){background:rgba(255,217,138,.28);border-color:#ffd98a}
+ .backup-btn:disabled{opacity:.5;cursor:default}
+ .confirm-wipe{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;background:rgba(255,112,96,.22);border:1px solid rgba(255,132,116,.62);color:#ffdcd6;font:600 13px ui-sans-serif,system-ui;transition:background .18s,color .18s}
+ .confirm-wipe:hover:not(:disabled){background:rgba(255,98,82,.38);color:#fff}
+ .confirm-wipe:disabled{opacity:.45;cursor:default}
 </style>

@@ -31,12 +31,13 @@
   const tab=document.querySelector('.tab-came')?.getBoundingClientRect();
   const talk=document.querySelector('.talk .composer')?.getBoundingClientRect();
   const gold=document.querySelector('.talk .example .cameback')?.getBoundingClientRect();
-  const sky=Math.max(260,left-56);
+  const sky=Math.max(316,Math.min(W-24,left-56));
+  const centerX=Math.max(180,Math.min(W-180,h.x));
   const back=gold??talk;
   // hardcode-scan: protocol (orientation UI callout anchors)
   notes=[
    {kind:'heart',title:'Your heart',text:`Every memory you share becomes a light around it. It beats as you type, and pulses in gold when a forgotten piece of your past wakes up.`,
-    target:{x:h.x,y:h.y+h.r*0.55},at:{x:h.x,y:Math.min(H-150,h.y+h.r+96)},align:'center'},
+    target:{x:h.x,y:h.y+h.r*0.55},at:{x:centerX,y:Math.min(H-150,h.y+h.r+96)},align:'center'},
    ...(tab?[{kind:'universe' as const,title:'Your universe',text:'The people, places, and boundaries you care about—and every moment that woke up in hindsight, with why.',
     target:{x:tab.left+14,y:tab.top+tab.height/2},at:{x:sky,y:tab.top+tab.height/2+64},align:'right' as const}]:[]),
    ...(talk?[{kind:'talk' as const,title:`Talk with ${persona.companion}`,text:`Say anything. No folders, no tags. Stara acts as your external working memory so you never have to predict what will matter.`,
@@ -45,7 +46,7 @@
     text:`When a casual detail from years ago suddenly collides with today, Retroactive Salience wakes it up before you make a mistake. In the chat it arrives in gold with an exact receipt. In the sky its light rises and lands in Your universe.`,
     // Under the heart, on open sky: the light rises above it and flies to the top, so the words stay clear of both.
     // The beacon sits on the gold thread just left of the words, so it never covers them.
-    target:{x:back.left-(gold?16:0),y:back.top+back.height/2},at:{x:h.x,y:Math.min(H-230,h.y+h.r+80)},align:'center' as const}]:[]),
+    target:{x:back.left-(gold?16:0),y:back.top+back.height/2},at:{x:centerX,y:Math.min(H-230,h.y+h.r+80)},align:'center' as const}]:[]),
   ];
  }
  /**
@@ -141,8 +142,8 @@
  @keyframes ring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(4)}}
 
  /* The note: words on the sky, on a soft shade with no edge. */
- .note{position:absolute;width:300px;display:grid;gap:8px;pointer-events:auto;isolation:isolate;animation:rise .5s cubic-bezier(.2,.7,.1,1) both}
- .gold .note{width:360px}
+ .note{position:absolute;width:min(300px,calc(100vw - 32px));display:grid;gap:8px;pointer-events:auto;isolation:isolate;animation:rise .5s cubic-bezier(.2,.7,.1,1) both}
+ .gold .note{width:min(360px,calc(100vw - 32px))}
  .note.center{transform:translateX(-50%);text-align:center}
  .note.right{transform:translateX(-100%) translateY(-50%);text-align:right}
  .note::before{content:'';position:absolute;inset:-36px -54px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,#05040bd9 0%,#05040b99 55%,#05040b00 100%)}

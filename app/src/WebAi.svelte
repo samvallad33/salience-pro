@@ -57,18 +57,40 @@
  async function selectCloud(){
   if(working||disabled)return;
   if(mind.busy){error='Wait for current reply first.';return;}
+  byokNotice='';ollamaNotice='';
   setVoiceProvider('stara-cloud');
   provider='stara-cloud';
   await choose(false);
  }
 
+ function isSafeEndpoint(raw:string,allowHttpLocal:boolean):boolean{
+  try{
+   const u=new URL(raw);
+   if(u.protocol==='https:')return true;
+   if(allowHttpLocal&&u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))return true;
+   return false;
+  }catch{return false;}
+ }
+
  async function saveByok(){
+  if(working||disabled)return;
+  if(mind.busy){error='Wait for the current reply first.';return;}
+  byokNotice='';ollamaNotice='';
   if(!byok.key.trim()){
    error='Please enter an API key to use BYOK mode.';
    return;
   }
+  if(!byok.model.trim()){
+   error='Please enter a model ID (for example, meta-llama/llama-3.3-70b-instruct:free).';
+   return;
+  }
+  const ep=byok.endpoint.trim();
+  if(!isSafeEndpoint(ep,true)){
+   error='Please enter a valid https:// endpoint URL (or http://localhost for local gateways).';
+   return;
+  }
   error='';
-  setByokConfig(byok);
+  setByokConfig({...byok,key:byok.key.trim(),endpoint:ep,model:byok.model.trim()});
   setVoiceProvider('byok-api');
   provider='byok-api';
   byokNotice='BYOK provider activated. Your key is stored strictly on your local device.';
@@ -96,11 +118,23 @@
  }
 
  async function saveOllama(){
+  if(working||disabled)return;
+  if(mind.busy){error='Wait for the current reply first.';return;}
+  byokNotice='';ollamaNotice='';
+  const ep=ollama.endpoint.trim();
+  if(!isSafeEndpoint(ep,true)){
+   error='Enter a valid local endpoint (e.g. http://localhost:11434/v1/chat/completions or http://localhost:1234/v1/chat/completions).';
+   return;
+  }
+  if(!ollama.model.trim()){
+   error='Enter the model name installed in Ollama or LM Studio.';
+   return;
+  }
   error='';
-  setOllamaConfig(ollama);
+  setOllamaConfig({endpoint:ep,model:ollama.model.trim()});
   setVoiceProvider('local-ollama');
   provider='local-ollama';
-  ollamaNotice='Local Ollama activated. Connecting directly from your browser to '+ollama.endpoint;
+  ollamaNotice=`Local daemon activated (${ep}). For browser CORS with Ollama, start Ollama with OLLAMA_ORIGINS=*`;
   const status=await owner.status();emit('aiChanged',status);onReady?.(status);
  }
 
@@ -179,10 +213,10 @@
   <p>Plug in your personal key (OpenRouter, Groq, OpenAI, or custom). Keys are stored strictly on your local device.</p>
   
   <div class="byok-presets">
-   <button type="button" class="preset-pill" onclick={()=>applyByokPreset('openrouter')}>OpenRouter</button>
-   <button type="button" class="preset-pill" onclick={()=>applyByokPreset('groq')}>Groq</button>
-   <button type="button" class="preset-pill" onclick={()=>applyByokPreset('openai')}>OpenAI</button>
-   <button type="button" class="preset-pill" onclick={()=>applyByokPreset('custom')}>Custom</button>
+   <button type="button" class="preset-pill" class:active={byok.providerPreset==='openrouter'} onclick={()=>applyByokPreset('openrouter')}>OpenRouter</button>
+   <button type="button" class="preset-pill" class:active={byok.providerPreset==='groq'} onclick={()=>applyByokPreset('groq')}>Groq</button>
+   <button type="button" class="preset-pill" class:active={byok.providerPreset==='openai'} onclick={()=>applyByokPreset('openai')}>OpenAI</button>
+   <button type="button" class="preset-pill" class:active={byok.providerPreset==='custom'} onclick={()=>applyByokPreset('custom')}>Custom</button>
   </div>
 
   <div class="field-row">
@@ -299,7 +333,8 @@
  summary{cursor:pointer}
  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.5;max-height:260px;overflow:auto}
  .byok-presets{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
- .preset-pill{padding:4px 10px;background:#2d1f47;border-radius:12px;font-size:11px;text-decoration:none}
+ .preset-pill{padding:4px 10px;background:#2d1f47;border:1px solid transparent;border-radius:12px;font-size:11px;text-decoration:none}
+ .preset-pill.active{background:#4b3078;border-color:#c8a1ff;color:#fff}
  .hint-pill{display:inline-block;margin:6px 0;padding:6px 10px;background:linear-gradient(90deg,#3b2759,#211538);border:1px solid #7a54b3;border-radius:8px;color:#f3e8ff;font-size:11px;text-decoration:none}
  .inputs-grid{display:grid;gap:8px;margin:10px 0}
  .inputs-grid label span{font-size:11px;color:#a395be;text-transform:uppercase;letter-spacing:.05em}

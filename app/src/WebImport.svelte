@@ -19,8 +19,9 @@
  async function page(after=-1){if(!job)return;const result=await searchImport(job.id,query,after);rows=result.items;cursor=after;nextCursor=result.cursor;more=result.more;scanned=result.scanned;}
  async function open(value:ImportJob){job=value;tagText=value.tags.join(', ');query='';back=[];error='';await page();}
  async function pick(event:Event){
-  const file=(event.currentTarget as HTMLInputElement).files?.[0];if(!file||!consent)return;busy=true;error='';
-  try{if(!(await owner.prefs()).adult)throw new Error('Confirm you are 18 or older in Talk before storing an archive.');copyController=new AbortController();copying={loaded:0,total:file.size};job=await createImport(file,consent,(loaded,total)=>copying={loaded,total},copyController.signal);copying=null;await readJob();}catch(e){error=message(e);}finally{busy=false;copying=null;copyController=undefined;}
+  const input=event.currentTarget as HTMLInputElement;
+  const file=input.files?.[0];if(!file||!consent)return;busy=true;error='';
+  try{if(!(await owner.prefs()).adult)throw new Error('Confirm you are 18 or older in Talk before storing an archive.');copyController=new AbortController();copying={loaded:0,total:file.size};job=await createImport(file,consent,(loaded,total)=>copying={loaded,total},copyController.signal);copying=null;await readJob();}catch(e){error=message(e);}finally{busy=false;copying=null;copyController=undefined;input.value='';}
  }
  async function readJob(){
   if(!job||reading||committing)return;error='';reading=true;paused=false;
@@ -120,7 +121,7 @@
    {#if !rows.length}<p>No matching excerpts in this part of the archive.</p>{/if}
    <div class="actions"><button disabled={!back.length} onclick={()=>{const previous=back.at(-1)!;back=back.slice(0,-1);void page(previous);}}>Previous</button><span>{scanned} examined on this page</span><button disabled={!more} onclick={()=>{back=[...back,cursor];void page(nextCursor);}}>Continue through archive</button></div>
    <label>Labels for selected memories <input bind:value={tagText} disabled={committing} placeholder="person:Mia, topic:family"/></label>
-   {#if __WEB__}<p class="hint">Memory ingestion and local Strata storage are 100% free and uncapped on your device. This browser version indexes up to 1,000 imported excerpts per batch; remaining archive records stay searchable here.</p>{/if}
+   {#if __WEB__}<p class="hint">Memory ingestion and local Strata storage are 100% free and uncapped on your device. This browser version indexes up to 10,000 imported excerpts; remaining archive records stay searchable here.</p>{/if}
    <div class="actions">{#if committing}<button onclick={()=>void pause()}>Pause after this batch</button><span>Saving a batch of up to 25…</span>{:else}<button disabled={!job.selected||job.rolledBack} onclick={()=>void commit(job!.phase==='paused'&&!!job!.runId)}>Add selected excerpts to active memory</button>{/if}</div>
   {/if}
   {#if job.phase==='complete'}<p role="status">This selection is indexed. Your source archive remains here for search and download.</p>{/if}

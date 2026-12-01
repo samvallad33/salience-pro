@@ -175,7 +175,12 @@
  let result:HTMLElement|undefined=$state();
  const previewChanges=$derived(preview?changes(preview.changes as unknown as Record<string,unknown>[]):[]);
  async function tryBackfill(m:OwnerMemory){
-  if(__WEB__){view='explore';picked=m.id;return;}
+  if(__WEB__){
+   const ids=identities(m.tags);
+   if(ids.length){view='overview';entity=ids.find(t=>t.startsWith('person:'))??ids[0];picked=m.id;replay=null;}
+   else{view='explore';entity=null;query=m.content.slice(0,48);picked=m.id;}
+   return;
+  }
   view='activity';tryOpen=true;
   selected=m;preview=null;previewError='';previewing=true;
   await tick();result?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -247,7 +252,7 @@
    const m=memories[focusMemory]??await owner.memory(focusMemory).catch(()=>null);
    if(m)void tryBackfill(m);
   });
-  void loadAgents();
+  if(!__WEB__)void loadAgents();
   const off=on('arrival',m=>{born=m.receiptId??`${m.memoryId}:${m.triggerId}`;bornTrigger=m.triggerId;entity=m.entity||entity;replay=m.triggerId;picked=m.memoryId;view='overview';void load();window.scrollTo({top:0,behavior:'smooth'});});
   const pending=takeSection();
   if(pending)goTo(pending);
@@ -256,7 +261,7 @@
  });
 </script>
 
-<svelte:head><title>Vestige · Your universe</title></svelte:head>
+<svelte:head><title>Stara · Your universe</title></svelte:head>
 <svelte:window bind:innerWidth={winW}/>
 
 {#snippet why(c:Change)}
@@ -400,7 +405,7 @@
 {/snippet}
 
 <main class="page" class:inside={!!status?.connected&&view!=='connections'}>
- {#if !status?.connected}
+ {#if status && !status.connected}
  <header class="hello">
   <p class="eyebrow">✦ YOUR UNIVERSE</p>
   <h1>Hi{(persona.user??status?.name)?` ${persona.user??status?.name}`:''}</h1>

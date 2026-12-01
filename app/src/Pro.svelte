@@ -8,8 +8,10 @@
 
  let {compact=false,onDone}:{compact?:boolean;onDone?:(s:PlanStatus|null)=>void}=$props();
  let plan=$state<PlanStatus|null>(null);
+ let loadError=$state('');
  let key=$state('');
  let working=$state(false);
+ let checkingOut=$state(false);
  let error=$state('');
  let opened=$state(false);
  let unlocked=$state('');
@@ -17,10 +19,18 @@
  const today=()=>new Date().toISOString().slice(0,10);
  const waiting=$derived((plan?.held??0)+(plan?.heldImports??0));
 
+ async function loadPlan(){
+  loadError='';
+  try{plan=await owner.plan();}
+  catch(e){loadError=e instanceof Error?e.message:'Could not read your plan status right now.';}
+ }
+
  async function checkout(){
-  error='';
+  if(checkingOut)return;
+  checkingOut=true;error='';
   try{await owner.proCheckout();opened=true;await tick();panel?.querySelector<HTMLInputElement>('input')?.focus();}
-  catch(e){error=(e as Coded).message;}
+  catch(e){error=(e as Coded).message||'Checkout could not be opened right now.';}
+  finally{checkingOut=false;}
  }
  async function activate(){
   if(!key.trim()||working)return;
@@ -48,23 +58,30 @@
  }
 
  onMount(()=>{
-  void owner.plan().then(p=>plan=p).catch(()=>{});
+  void loadPlan();
   void tick().then(()=>panel?.querySelector<HTMLElement>('[data-first]')?.focus());
  });
 </script>
 
 <section class="pro" class:compact bind:this={panel} aria-label="Salience Pro">
  <p class="eyebrow">✦ SALIENCE PRO</p>
- {#if !plan}
+ {#if !plan && loadError}
+  <h2>Could not check your plan.</h2>
+  <p class="err" role="alert">{loadError}</p>
+  <div class="row">
+   <button class="primary" data-first onclick={()=>void loadPlan()}>Try again</button>
+   <button class="ghost small" onclick={()=>onDone?.(null)}>Close</button>
+  </div>
+ {:else if !plan}
   <h2>Checking your plan…</h2>
  {:else if plan.tier==='pro'}
   <h2>Salience Pro is connected.</h2>
   {#if unlocked}<p class="lede" role="status">{unlocked}</p>{/if}
   <p class="soft">Lifelong external working memory is active without limits{plan.displayKey?` (key ${plan.displayKey})`:''}{plan.email?` for ${plan.email}`:''}. Vestige checks it with Polar twice a day; away from the internet, Pro keeps working for a week.</p>
   {#if __WEB__}
-   <p class="soft"><b>Unlimited RSB Moments + 400 daily hosted turns</b> are active, with optional on-device neural voice (Kokoro-82M / KittenTTS Nano) cached in your browser.</p>
+   <p class="soft"><b>Unlimited RSB Moments + 2,000 daily hosted turns</b> are active, with optional on-device neural voice (Kokoro-82M / KittenTTS Nano) cached in your browser.</p>
    <div class="row">
-    <button class="ghost small" onclick={()=>{onDone?.(plan);emit('settings',true);}}>Open Settings to enable Offline Voice Pack</button>
+    <button class="ghost small" onclick={()=>{onDone?.(plan);emit('settings',true);}}>Open Settings to enable On-Device Neural Voice</button>
    </div>
   {/if}
   <div class="row">
@@ -86,7 +103,11 @@
   </ul>
   <p class="soft">Your saved memories stay private on this device with unlimited local Strata storage. Free gives you 5 Retroactive Salience Ignition moments. Salience Pro unlocks unlimited continuous RSB moments forever.</p>
   <div class="row">
-   <button class="primary" data-first onclick={()=>void checkout()}>Unlock Salience Pro · $20/month</button>
+   {#if plan.proAvailable!==false}
+    <button class="primary" data-first disabled={checkingOut} onclick={()=>void checkout()}>{checkingOut?'Opening Polar checkout…':'Unlock Salience Pro · $20/month'}</button>
+   {:else}
+    <p class="soft">New web checkout is opening soon. If you already have a Polar Salience Pro key, paste it below to unlock immediately.</p>
+   {/if}
   </div>
   <form class="keyform" onsubmit={(e)=>{e.preventDefault();void activate();}}>
    <label for="pro-key">{opened?'After checkout, copy your Pro key from your purchase page and paste it here:':'Already have a Pro key? Paste it here:'}</label>

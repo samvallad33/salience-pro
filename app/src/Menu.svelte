@@ -36,7 +36,7 @@
    {id:'seal',label:'Check my memory’s seal',hint:'Your Vestige recomputes its signed chain right now.',keep:true,run:checkSeal},
   ]},
   {title:'Your AIs',items:[
-   {id:'choose',label:'Choose your AI',hint:'Free on this device, Claude, or any other service.',run:()=>{emit('goto',{tab:'talk'});emit('choose',true);}},
+   {id:'choose',label:'Choose your AI',hint:__WEB__?'Hosted Gemma 4, BYOK key, local Ollama, or offline WebGPU.':'Free on this device, Claude, or any other service.',run:()=>{emit('goto',{tab:'talk'});emit('choose',true);}},
    {id:'connect',label:'Connections',hint:'Your companion, AI services and memory connections.',run:()=>emit('goto',{tab:'connections'})},
    {id:'dash',label:'Open your dashboard',hint:'The full Vestige dashboard for this memory.',run:()=>void owner.openDashboard()},
   ]},
@@ -147,7 +147,7 @@
  .caret{font-size:9px;opacity:.7;transition:transform .2s}
  .trigger.open .caret{transform:rotate(180deg)}
  /* A pool of night under the ribbon: solid behind every word, feathered at its edges, no outline. */
- .panel{position:absolute;top:calc(100% + 10px);left:0;width:330px;max-height:min(78vh,640px);overflow:auto;padding:14px 10px 18px;background:#07051af7;box-shadow:0 0 50px 34px #07051aee;backdrop-filter:blur(14px);animation:drop .18s cubic-bezier(.2,.7,.2,1);z-index:30}
+ .panel{position:absolute;top:calc(100% + 10px);left:0;width:min(330px,calc(100vw - 24px));box-sizing:border-box;max-height:min(78vh,640px);overflow:auto;padding:14px 10px 18px;background:#07051af7;box-shadow:0 0 50px 34px #07051aee;backdrop-filter:blur(14px);animation:drop .18s cubic-bezier(.2,.7,.2,1);z-index:30}
  @keyframes drop{from{opacity:0;transform:translateY(-6px)}}
  .group{margin:10px 10px 4px;font:600 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#8e8aa8}
  .group:first-child{margin-top:4px}

@@ -10,6 +10,7 @@ const env = {
   POLAR_BENEFIT_ID: benefit,
   POLAR_CHECKOUT_URL: 'https://buy.polar.sh/polar_cl_example',
   POLAR_WEB_PRO_READY: 'true',
+  PRO_LEASE_PRIVATE_JWK: '{"kty":"EC"}',
 };
 
 vi.mock('../src/lib/web/pro-lease', async importOriginal => {
@@ -42,8 +43,9 @@ describe('Polar web configuration', () => {
     expect(await billing.billingConfig()).toMatchObject({ available: false });
   });
 
-  it('stays closed with missing product details or without the launch switch', async () => {
+  it('stays closed with missing product details, missing lease secret, or without the launch switch', async () => {
     expect((await onRequestGet({ env: {} }).json()).available).toBe(false);
+    expect((await onRequestGet({ env: { ...env, PRO_LEASE_PRIVATE_JWK: '' } }).json()).available).toBe(false);
     expect((await onRequestGet({ env: { ...env, POLAR_WEB_PRO_READY: 'false' } }).json()).checkout).toBeNull();
   });
 

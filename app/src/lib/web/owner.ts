@@ -1,5 +1,5 @@
 // Browser-native memory for the serverless edition. No fixture or invented recall events.
-import {generate,ready,currentModel,isLocalModel,isQuoteMode,selectModel,chromeBuiltinAiAvailable,chromeBuiltinGenerate} from './model';
+import {generate,ready,currentModel,isLocalModel,isQuoteMode,selectModel,chromeBuiltinAiAvailable,chromeBuiltinGenerate,getVoiceProvider,getByokConfig,getOllamaConfig} from './model';
 import {appendTurnWal} from './opfs-wal';
 import {speakOfflineReply,unlockSpeechOnGesture} from './speech-pico';
 import {registerWebMcpTools} from './webmcp';
@@ -33,7 +33,7 @@ type Journal={event:unknown;previous:string;digest:string};
 type Pick={id:string;reason:string};
 type Answer={reply:string;memory:string;kind:string;tags:string[];health:boolean;came_back:Pick[]};
 type Held={answer:Answer;picked:Pick[];message:string;at:string};
-type State={memories:Memory[];receipts:Record<string,unknown>[];prefs:Prefs;journal:Journal[];messages:number;generation?:string;license?:WebLicense;held?:Held[];imports?:Record<string,ImportCheckpoint>;invalidatedImports?:Record<string,{at:string;receiptId:string}>};
+type State={memories:Memory[];receipts:Record<string,unknown>[];prefs:Prefs;journal:Journal[];messages:number;momentsUsed?:number;generation?:string;license?:WebLicense;held?:Held[];imports?:Record<string,ImportCheckpoint>;invalidatedImports?:Record<string,{at:string;receiptId:string}>};
 
 // hardcode-scan: closed-class (English closed-class function words for token overlap filtering)
 const STOPWORDS=new Set(['the','user','their','they','them','my','this','that','our','his','her','with','from','have','will','about','would','could','should','what','when','where','your','been','were','just','into','before','here','there','then','some','really','today','tonight']);
@@ -57,6 +57,7 @@ function stripBleedTags(rawTags:readonly string[],message:string):string[]{
  });
 }
 const fresh=():State=>({memories:[],receipts:[],prefs:{notify:false,health:null,adult:false,version:'0.3.7-browser'},journal:[],messages:0});
+const usedMoments=(s:State)=>Math.max(s.momentsUsed??0,s.receipts.filter(r=>r.direction==='raise').length);
 const id=(prefix:string)=>prefix+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
 const digest=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
 let db:Promise<IDBDatabase>|undefined;
@@ -84,8 +85,11 @@ async function swapStore(restore:boolean,ui:Record<string,unknown>){
   const next:State=previous?structuredClone(previous.state):fresh();
   const hasVerifiedPro=Boolean(current.license&&await verifyProLease(current.license.leaseToken,{expectedKey:current.license.key}));
   next.prefs=current.prefs;next.license=current.license;next.generation=id('store-');
-  // Free users cannot reset their 50-message Free allowance by resetting or restoring the store.
-  if(!hasVerifiedPro)next.messages=Math.max(next.messages,current.messages);
+  // Free users cannot reset their 50-message or 5-moment Free allowance by resetting or restoring the store.
+  if(!hasVerifiedPro){
+   next.messages=Math.max(next.messages,current.messages);
+   next.momentsUsed=Math.max(usedMoments(next),usedMoments(current));
+  }
   const backup=id('reset-backup-'),version=id('rev-'),d=await database();
   await new Promise<void>((resolve,reject)=>{const tx=d.transaction('state','readwrite'),state=tx.objectStore('state');
    try{state.put({state:current,ui:snapshot,at:new Date().toISOString()} satisfies Recovery,backup);
@@ -140,7 +144,7 @@ async function plan(s:State){
  // server-signed ECDSA P-256 proof verifies cleanly (forged or future-dated licenses stay Free).
  const gateOpen=c?Boolean(c.activationAvailable??c.available):true;
  const active=Boolean(gateOpen&&license&&verified);
- return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:Number.MAX_SAFE_INTEGER,moments:s.receipts.filter(r=>r.direction==='raise').length,momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
+ return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:Number.MAX_SAFE_INTEGER,moments:usedMoments(s),momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
 }
 async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string,turnEnv?:{surprisal?:number;vocalRegister?:string;engagementMove?:string;hops?:number}){
  const tags=stripBleedTags([...new Set((answer.tags??[]).map(t=>t.replace(/^exact\s+/,''))
@@ -178,7 +182,7 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
   const shared=old.tags.find(t=>tags.includes(t))??old.tags.find(t=>t.startsWith('person:')||t.startsWith('object:')||t.startsWith('pet:')||t.startsWith('place:'))??old.tags[0]??'';
   old.sLong=next.sLong;old.sShort=next.sShort;old.difficulty=next.difficulty;old.lastReviewedMs=next.lastReviewedMs;old.reviewCount=next.reviewCount;old.importance=after;
   const receipt={receipt_id:receiptId,memory_id:old.id,trigger_id:trigger,shared_entity:shared,reason:pick.reason,old_score:before,new_score:after,direction:'raise',timestamp:now,timestamp_ms:nowMs,undo_of:null,engine:result.memoryEngine??'browser-local-v1'};
-  state.receipts.push(receipt);await journal(state,{kind:'came_back',receipt});
+  state.receipts.push(receipt);state.momentsUsed=Math.max(state.momentsUsed??0,state.receipts.filter(r=>r.direction==='raise').length);await journal(state,{kind:'came_back',receipt});
   const h2skConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
   const h2skConflict=Boolean(old.supersededBy||old.supersedes);
   const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
@@ -211,12 +215,13 @@ async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:s
   state.messages++;
   if(!remember)return;
   if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
-  const moments=state.receipts.filter(r=>r.direction==='raise').length;
+  const moments=usedMoments(state);
   const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
-  if(limit){if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}(state.held??=[]).push({answer,picked,message,at});result.held={memory:message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};await journal(state,{kind:'held_for_pro',limit});return;}
+  if(limit){if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}(state.held??=[]).push({answer,picked,message,at});result.used=[];result.reply='A past memory just woke up for what you said, and it’s waiting safely on your device. You’ve used all 5 free Retroactive Salience moments — unlock Salience Pro to bring it home right now.';result.held={memory:message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};await journal(state,{kind:'held_for_pro',limit});return;}
   await rememberMemory(state,answer,picked,message,result,at,origin);
   if(result.saved&&admitted.edges.length){const edges=admitted.edges.map(edge=>({...edge,from:result.saved!.id,seq:state.journal.length+1}));await journal(state,{kind:'h2sk_links',edges});}
  });
+ if(result.held)return result;
  if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:structuredClone(result)}}));
  const current=await read(),visible=current.memories.filter(record=>!isBatchInvalidated(record.importBatch,current.invalidatedImports));
  const prefix=await kernel.sourcePrefix(visible,current.journal);
@@ -600,7 +605,10 @@ LAWS FOR THIS REPLY:
     const h2skConflict=Boolean(old.supersededBy||old.supersedes);
     const hops=(quoted.reconsolidated_neighbors?.length??0)>=2?2:(shared?1:0);
     const retrievabilityJump=typeof old.retentionStrength==='number'?Math.max(0,1-old.retentionStrength):undefined;
-    return [{memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:old.importance,new_score:old.importance*1.5,receipt_id:'',h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops,surprisal:quoted.initial_surprisal_s0,retrievabilityJump}}];
+    const nowMs=Date.now();
+    const curState=fsrs7FromRecord(old,nowMs);
+    const previewNext=fsrs7Review(curState,3,nowMs,1.25).next;
+    return [{memory_id:old.id,content:old.content,shared_entity:shared,reason:pick.reason,why:pick.reason,path:shared?[shared]:[],old_score:Number(curState.sLong.toFixed(4)),new_score:Number(previewNext.sLong.toFixed(4)),receipt_id:'',h2sk:{hasConstraint:h2skConstraint,hasConflict:h2skConflict,hops,surprisal:quoted.initial_surprisal_s0,retrievabilityJump}}];
    });
    if(offlineCameBack.length){
     window.dispatchEvent(new CustomEvent('stara-reflex-result',{detail:{message,turn:{model:'Offline Constellation · Rust RSB',reply:'',saved:null,save_error:null,came_back:offlineCameBack,used:offlineCameBack.map(c=>c.memory_id),memoryEngine:'browser-local-v1'}}}));
@@ -875,12 +883,13 @@ LAWS FOR THIS REPLY:
   state.messages++;
   if(!remember)return;
   if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
-  const undoneRaiseIds=new Set(state.receipts.filter(r=>r.undo_of).map(r=>r.undo_of));
-  const moments=state.receipts.filter(r=>r.direction==='raise'&&!undoneRaiseIds.has(r.receipt_id)).length;
+  const moments=usedMoments(state);
   const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
   if(limit){
    if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}
    (state.held??=[]).push({answer,picked,message,at:new Date().toISOString()});
+   result.used=[];
+   result.reply='A past memory just woke up for what you said, and it’s waiting safely on your device. You’ve used all 5 free Retroactive Salience moments — unlock Salience Pro to bring it home right now.';
    result.held={memory:answer.memory||message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};
    await journal(state,{kind:'held_for_pro',limit});return;
   }
@@ -948,7 +957,12 @@ async function dispatch(command:string,r:Record<string,any>):Promise<unknown>{
  if(command==='store_reset'||command==='store_restore')return swapStore(command==='store_restore',r.ui??{});
  const s=await read();
  switch(command){
-  case 'owner_status':return {connected:true,ai:ready(),provider:{kind:isLocalModel()?'browser':'open_ai',model:currentModel(),url:location.origin,hasKey:false},health:{status:'healthy',version:'browser-local-v1',totalMemories:activeMemories(s).length,averageRetention:1},error:null,name:null,port:0,dashboard:'',store:'This browser · IndexedDB',install:'cloudflare-free'};
+  case 'owner_status':{
+   const vp=getVoiceProvider();
+   const kind:ProviderKind=vp==='browser-webgpu'||vp==='quote'?'browser':vp==='local-ollama'?'ollama':'open_ai';
+   const url=vp==='byok-api'?getByokConfig().endpoint:vp==='local-ollama'?getOllamaConfig().endpoint:location.origin;
+   return {connected:true,ai:ready(),provider:{kind,model:currentModel(),url,hasKey:vp==='byok-api'&&Boolean(getByokConfig().key.trim())},health:{status:'healthy',version:'browser-local-v1',totalMemories:activeMemories(s).length,averageRetention:1},error:null,name:null,port:0,dashboard:'',store:'This browser · IndexedDB',install:'cloudflare-free'};
+  }
   case 'memories_recent':return listing(s,undefined,24);case 'memories_field':return listing(s);case 'memories_history':return {memories:s.memories.filter(m=>!isBatchInvalidated(m.importBatch,s.invalidatedImports)),chainRoot:s.journal.at(-1)?.digest??'genesis'};case 'owner_memory':{const m=memory(s,r.id);return isBatchInvalidated(m.importBatch,s.invalidatedImports)?{...m,importInvalidated:true}:m;}
   case 'rsb_receipts':return {receipts:s.receipts.slice().reverse()};
   case 'universe_topics':{const counts:Record<string,number>={};for(const m of activeMemories(s))for(const tag of m.tags)counts[tag]=(counts[tag]??0)+1;return counts;}

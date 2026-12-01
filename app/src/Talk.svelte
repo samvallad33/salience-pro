@@ -49,6 +49,7 @@
  const free=$derived(plan?.tier==='free');
  const left=(used:number,limit:number)=>Math.max(0,limit-used);
  const outOfMessages=$derived(free&&!!plan&&plan.messagesUsed>=plan.messagesLimit);
+ const outOfMoments=$derived(free&&!!plan&&plan.moments>=plan.momentsLimit);
  const refreshPlan=()=>owner.plan().then(p=>plan=p).catch(()=>{});
  // The person's own choices, kept and enforced in Rust: they confirmed 18+, and whether health
  // details may be saved (null until they answer). A host without settings leaves both open.
@@ -65,11 +66,10 @@
  const ageAsked=$derived(!!app&&!app.adult);
  let under18=$state(false);
  let whisper=$state<import('./lib/web/reflex-preview').ReflexMatch[]>([]);
- let dismissedDraft=$state('');
  $effect(()=>{
   const text=draft.trim();
   whisper=[];
-  if(!__WEB__||!active||busy||!app?.adult||text.length<3||text===dismissedDraft)return;
+  if(!__WEB__||!active||busy||!app?.adult||outOfMoments||text.length<3)return;
   let alive=true;
   const timer=setTimeout(()=>{void import('./lib/web/reflex-preview').then(m=>m.previewDraft(text)).then(matches=>{if(alive){whisper=matches;if(matches.length)mind.engine?.flare(matches.map(m=>m.id));}}).catch(()=>{});},45);
   return()=>{alive=false;clearTimeout(timer);};
@@ -132,6 +132,7 @@
  let voiceWarmPct=$state<number|null>(null);
  let demoLoading=$state(false);
  let demoActive=$state(false);
+ let confirmExitDemo=$state(false);
  let demoPrompts=$state<string[]>([]);
  let demoError=$state('');
  async function startDemoLife(){
@@ -152,6 +153,7 @@
  }
  async function exitDemoLife(){
   if(demoLoading||busy)return;
+  confirmExitDemo=false;
   demoLoading=true;demoError='';
   try{
    await resetLivingDemoLife();
@@ -262,9 +264,13 @@
  const answering=$derived(!status?.provider?'':status.provider.kind==='ollama'?`${status.provider.model} on this device`:status.provider.kind==='anthropic'?'Claude':status.provider.model);
  // Where this conversation goes, said plainly: a model on this device keeps it here; a cloud key sends it to that service.
  const where=$derived.by(()=>{
-  if(__WEB__)return 'stays on this device';
   const p=status?.provider;
   if(!p)return '';
+  if(__WEB__){
+   if(p.kind==='browser'||p.kind==='ollama')return 'stays on this device';
+   if(p.hasKey){try{return `sent to ${new URL(p.url).hostname} with Ghost Shield`;}catch{return 'sent to your AI provider with Ghost Shield';}}
+   return 'sent to Stara Edge with Ghost Shield';
+  }
   if(p.kind==='ollama')return 'stays on this device';
   if(p.kind==='anthropic')return 'sent to Anthropic with your key';
   try{const h=new URL(p.url).hostname;return /^(localhost|127\.|\[?::1)/.test(h)?'stays on this device':`sent to ${h} with your key`;}catch{return 'sent to your AI service';}
@@ -406,13 +412,19 @@
   try{await navigator.clipboard.writeText(chats.transcript(c,persona.user??'You',persona.companion));copied=c.id;setTimeout(()=>{if(copied===c.id)copied=null;},2000);}catch{/* the words can still be selected by hand */}
  }
  function resetView(){peek=null;draft='';detailsOpen=false;choosing=false;openCame=null;openSaved=null;openLens=null;openUsed=null;litRows=[];unlink();}
- /** What came back in earlier conversations, read again from the store. */
+ /** What came back and what was saved in earlier conversations, read again from the store. */
  async function rehydrate(){
   const cards=lines.flatMap(l=>l.turn?.came_back??[]).filter(c=>!c.content);
   for(const c of cards){
    const m=await owner.memory(c.memory_id).catch(()=>null);
    c.content=m?.content??'This memory is no longer shown.';
   }
+  const savedRefs=lines.map(l=>l.turn?.saved).filter((s):s is NonNullable<Turn['saved']>=>Boolean(s&&s.id&&!s.memory));
+  for(const s of savedRefs){
+   const m=await owner.memory(s.id).catch(()=>null);
+   if(m){cache([m]);s.memory=m.content;}
+  }
+  if(cards.length||savedRefs.length)lines=[...lines];
  }
 
  /** person:Maya -> Maya, allergy:peanut -> peanut allergy, preference:sleep=stuffed bunny -> sleep: stuffed bunny,
@@ -708,7 +720,13 @@
       <span class="spark-topic">“{q}”</span>
      </button>
     {/each}
-    <p class="umeta"><span>demo universe active</span><button type="button" class="textlink" disabled={demoLoading} onclick={()=>void exitDemoLife()}>exit demo & start fresh</button></p>
+    {#if confirmExitDemo}
+     <p class="umeta"><span>Are you sure? This clears your active chats &amp; demo memories (back up in Settings first if needed).</span>
+      <button type="button" class="textlink gold" disabled={demoLoading} onclick={()=>void exitDemoLife()}>yes, reset demo</button>
+      <button type="button" class="textlink" onclick={()=>confirmExitDemo=false}>cancel</button></p>
+    {:else}
+     <p class="umeta"><span>demo universe active</span><button type="button" class="textlink" disabled={demoLoading} onclick={()=>confirmExitDemo=true}>exit demo &amp; start fresh</button></p>
+    {/if}
    </div>
   {:else if lines.length===0&&freshSparks.length>0}
    <div class="fresh-sparks" aria-label="Threads in your universe">
@@ -825,6 +843,7 @@
        {#if ['browser-rust-quote-v1','browser-h2sk-v1'].includes(line.turn.memoryEngine??'')&&cb.length===1&&cb[0].receipt_id}
         <button class="textlink quick-undo" aria-label={`Undo recall for ${pretty(cb[0].shared_entity)||'this memory'}`} disabled={undone.includes(cb[0].receipt_id)} onclick={()=>void undoCame(cb[0].receipt_id!)}>{undone.includes(cb[0].receipt_id)?'Undone ✓':'Undo'}</button>
         <code class="quick-receipt">{cb[0].receipt_id}</code>
+        {#if undoError&&undoError.receipt===cb[0].receipt_id&&openCame!==i}<p class="cl-why" role="alert">{undoError.text}</p>{/if}
        {/if}
        {#if openCame===i}
         <ol class="stars goldline">
@@ -916,7 +935,7 @@
       <ol class="stars goldline">
        <li class="lit gold">
         <span class="udot" style:--c="#ffd58a" aria-hidden="true"></span>
-        <p class="cl-who">Maya · <span>{__WEB__?'1.00':'2.40'}</span> → <b>{__WEB__?'1.50':'3.60'}</b> {__WEB__?'importance':'days'}</p>
+        <p class="cl-who">Maya · <span>{__WEB__?'0.11':'2.40'}</span> → <b>{__WEB__?'3.92':'3.60'}</b> {__WEB__?'importance':'days'}</p>
         <p class="cl-old">Dinner with Maya last month. She felt off afterwards.</p>
         <p class="cl-why">It came back because both memories name Maya. A shared name, not proof that one caused the other.</p>
         <p class="cl-why">A real one carries its receipt, with an Undo.</p>
@@ -941,7 +960,7 @@
    <span class="acts">
     <button class="textlink" onclick={()=>{if(peek)ask(peek.memory);}}>ask about it ↵</button>
     {#if peek.pinned}
-     <button class="textlink" onclick={()=>{const m=peek?.memory;peek=null;if(m)emit('goto',{tab:'came',memoryId:m.id});}}>what would it bring back?</button>
+     <button class="textlink" onclick={()=>{const m=peek?.memory;peek=null;if(m)emit('goto',{tab:'came',memoryId:m.id});}}>{__WEB__?'open in universe →':'what would it bring back?'}</button>
      <button class="textlink x" aria-label="Close" onclick={()=>peek=null}>×</button>
     {/if}
    </span>
@@ -998,8 +1017,6 @@
 
 <style>
  .quick-undo{margin-left:12px;color:#ffdda8}.quick-receipt{display:block;color:#bda581;font-size:9px;letter-spacing:.03em;overflow-wrap:anywhere;margin:2px 0 5px}
- .whisper{flex:none;position:relative;z-index:4;margin:4px 0 8px;padding:2px 24px 2px 14px;border-left:1.5px solid #ffd58aaa;max-height:110px;overflow:auto}
- .whisper-memory{all:unset;display:block;cursor:pointer;width:100%;color:#f7e8cb;text-shadow:0 1px 10px #000}.whisper-memory span{display:block;font:600 10px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;color:#ffe2a8;text-shadow:0 0 12px #ffb04a66}.whisper-memory small{color:#c9b4d8;margin-left:6px;font-size:10px;letter-spacing:.04em}.whisper-memory q{display:block;font-size:13px;line-height:1.42;margin-top:2px;font-style:italic}.whisper-memory .whisper-reason{display:block;margin:2px 0 0;color:#b89fd4;font-size:10.5px;line-height:1.3}.whisper-close{all:unset;position:absolute;right:4px;top:0;cursor:pointer;color:#d8c4ea;font-size:18px}.whisper-memory:focus-visible,.whisper-close:focus-visible{outline:1px solid #ffd58a;outline-offset:3px}
  .radar-line{flex:none;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0 2px;font-size:12px;color:#b8aed6;animation:fadeup .2s ease-out}
  .radar-line .spark{color:#ffd58a;text-shadow:0 0 10px #ffb04a}
  .radar-lead{font:600 9.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#8f84b8}
