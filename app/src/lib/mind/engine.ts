@@ -676,8 +676,8 @@ export class MindEngine {
   /** The composer has focus: the heart turns a little toward the chat. */
   setTyping(focused: boolean) {
     if (focused) {
-      this.heatFloor = 0.24;
-      this.heat = Math.max(this.heat, 0.30);
+      this.heatFloor = 0.04;
+      this.heat = Math.max(this.heat, 0.05);
     } else {
       this.heatFloor = 0;
     }
@@ -717,11 +717,11 @@ export class MindEngine {
     this.voiceRms = clamp01(rms);
     this.voiceTreble = clamp01(treble);
   }
-  /** A key in the composer: a soft beat in the heart, and the whole field glows brighter. */
+  /** A key in the composer: gently awakens the outer stars as you type. */
   keystroke(y: number) {
     this.keyY = y;
     this.keyAt = this.now();
-    this.heat = Math.min(1.0, this.heat + 0.18);
+    this.heat = Math.min(0.85, this.heat + 0.045);
   }
   setThinking(on: boolean) { this.thinking = on ? 1 : 0; }
   /** No input for a while: the beat slows and the light rests. Coming back wakes it with a beat. */
@@ -1046,7 +1046,7 @@ export class MindEngine {
     const u = this.uniforms;
     u.fill(0);
     const wake = this.reduced ? 1 : clamp01((t - this.wakeAt) / 2.4);
-    this.heat = Math.max(this.heatFloor, this.heat * Math.exp(-dt / 1.85));
+    this.heat = Math.max(this.heatFloor, this.heat * Math.exp(-dt / 1.35));
     this.idleLevel += ((this.idle ? 1 : 0) - this.idleLevel) * (1 - Math.exp(-dt / 1.5));
     this.thinkLevel += (this.thinking - this.thinkLevel) * (1 - Math.exp(-dt * 6.5));
 
@@ -1067,10 +1067,10 @@ export class MindEngine {
     }
     let beat = 0.52 * Math.exp(-(((ph - 0.04) / 0.055) ** 2)) + 0.30 * Math.exp(-(((ph - 0.24) / 0.065) ** 2));
     const kt = t - this.keyAt;
-    beat += (kt >= 0 && kt < 1 ? 0.38 * Math.exp(-kt / 0.18) : 0) + 0.18 * this.heat + 0.48 * rsb * rsbPulse + 0.55 * this.voiceRms + 0.26 * this.introShine;
+    beat += (kt >= 0 && kt < 1 ? 0.08 * Math.exp(-kt / 0.14) : 0) + 0.48 * rsb * rsbPulse + 0.55 * this.voiceRms + 0.26 * this.introShine;
     if (this.reduced) beat *= 0.4;
     const sd = t - this.surge.at;
-    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + (this.reduced ? 0 : 0.22 * this.heat) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
+    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
 
     // The heart leans toward the chat while you type, toward your cursor, and shifts in 3D parallax with phone gyroscope tilt.
     const target: [number, number] = [this.heat * 0.03 + this.tilt[0] * 0.055, this.tilt[1] * 0.045];

@@ -164,7 +164,7 @@
     else interim+=txt;
    }
    const combined=(finalText+interim).trim();
-   if(combined){draft=combined;pulseUniverseHeat();}
+   if(combined){draft=combined;pulseUniverseHeat(0.06);}
   };
   rec.onerror=(ev:any)=>{
    listening=false;recognition=null;
@@ -520,8 +520,8 @@
  function warm(){
   if(heatRaf)return;
   const step=()=>{
-   const floor=focused?0.26:0;
-   heat=Math.max(floor,heat*0.974);
+   const floor=focused?0.06:0;
+   heat=Math.max(floor,heat*0.962);
    heatRaf=heat>floor+0.004?requestAnimationFrame(step):0;
   };
   heatRaf=requestAnimationFrame(step);
@@ -628,8 +628,8 @@
   finally{busy=false;keep();}
  }
 
- function pulseUniverseHeat(boost=0.28){
-  heat=Math.min(1,heat+boost);warm();
+ function pulseUniverseHeat(boost=0.06){
+  heat=Math.min(0.85,heat+boost);warm();
   mind.engine?.setIdle(false);
   const r=composer?.getBoundingClientRect();
   const top=input?.ownerDocument.defaultView?.visualViewport?.offsetTop??0;
@@ -637,7 +637,7 @@
  }
  function onInput(){
   if(speakingLine!==null){stopStaraVoice();speakingLine=null;voiceWarmPct=null;}
-  pulseUniverseHeat(0.28);
+  pulseUniverseHeat(0.06);
  }
  function onKey(ev:KeyboardEvent){
   if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();void send();}
@@ -1375,8 +1375,8 @@
  .offrecord.limit>span{color:#ffd98a;text-shadow:0 0 10px #ffc95a}
 
  /* Where you write: translucent starlight glass that warms with your cadence and breathes molten gold on RSB recall. */
- .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 14px;flex-shrink:0;min-width:0;border:1px solid color-mix(in srgb,#b48cff55,#e5d4ff calc(var(--heat,0) * 70%));border-radius:16px;background:rgba(16,11,32,.78);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 32px #0006,0 0 calc(8px + var(--heat,0) * 34px) rgba(176,128,255,calc(.12 + var(--heat,0) * .42)),inset 0 1px 0 rgba(235,222,255,calc(.08 + var(--heat,0) * .16));isolation:isolate;transition:border-color .22s ease,box-shadow .22s ease,background .22s ease}
- .composer:focus-within{border-color:color-mix(in srgb,#d2b8ff,#ffffff calc(var(--heat,0) * 45%));background:rgba(18,12,38,.82);box-shadow:0 0 0 2px rgba(186,142,255,calc(.18 + var(--heat,0) * .28)),0 0 calc(28px + var(--heat,0) * 42px) rgba(164,112,255,calc(.28 + var(--heat,0) * .48)),inset 0 1px 0 rgba(242,232,255,.18)}
+ .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 14px;flex-shrink:0;min-width:0;border:1px solid #b48cff55;border-radius:16px;background:rgba(16,11,32,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 32px #0006,inset 0 1px 0 rgba(235,222,255,.08);isolation:isolate;transition:border-color .28s ease,box-shadow .28s ease,background .28s ease}
+ .composer:focus-within{border-color:#d2b8ff;background:rgba(18,12,38,.92);box-shadow:0 0 0 2px #b48cff26,0 0 28px #9b6bff3d,inset 0 1px 0 rgba(242,232,255,.14)}
  .composer.rsb-glow,.composer.rsb-glow:focus-within{border-color:#ffe4a8;background:rgba(26,18,34,.92);box-shadow:0 0 0 2px rgba(255,213,138,.55),0 0 34px rgba(255,196,92,.72),0 0 70px rgba(232,168,76,.34),inset 0 1px 0 rgba(255,244,214,.28);animation:rsbBreathe 2.4s ease-in-out infinite}
  .composer.rsb-glow::before{opacity:.95;height:1.5px;animation:sheen 2.4s linear infinite}
  .composer.rsb-glow button{color:#ffe8b3;text-shadow:0 0 14px #ffc95acc}
