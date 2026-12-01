@@ -169,9 +169,6 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
  }
  for(const pick of picked){
   const old=state.memories.find(m=>m.id===pick.id);if(!old||old.supersededBy)continue;
-  const isConstraint=old.tags.some(t=>CONSTRAINT_TAG_RE.test(t));
-  const createdMs=Date.parse((old as {sourceDate?:string;validFrom?:string}).sourceDate||(old as {validFrom?:string}).validFrom||old.createdAt||'');
-  if(!isConstraint&&Number.isFinite(createdMs)&&(nowMs-createdMs)<300_000)continue;
   const activeThreadRaised=state.receipts.some(r=>r.memory_id===old.id&&r.direction==='raise'&&!r.undo_of&&(nowMs-Number(r.timestamp_ms??0))<120_000);
   if(activeThreadRaised)continue;
   const curState=fsrs7FromRecord(old,nowMs);
@@ -855,7 +852,7 @@ LAWS FOR THIS REPLY:
          const sharedUser=[...mTok].filter(w=>uTok.has(w));
          const nonCompanionHits=(vestigeRanked.matchedById.get(c.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
          const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
-         if(((sharedUser.length>=1||nonCompanionHits.length>=1)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=1)||recalledReply.length>=2){
+         if((vestigeRanked.standingRuleIds.includes(c.id)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=2)){
           merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??recalledReply[0]??'past moment'}: "${c.content.slice(0,120)}"`});
          }
         }
@@ -868,7 +865,7 @@ LAWS FOR THIS REPLY:
   }
  }
  if(!answer||typeof answer.reply!=='string'||!answer.reply.trim()||typeof answer.memory!=='string'||typeof answer.health!=='boolean'||!['fact','event','preference','note'].includes(answer.kind)||!Array.isArray(answer.tags)||answer.tags.some(t=>typeof t!=='string')||!Array.isArray(answer.came_back)||answer.came_back.some(p=>!p||typeof p.id!=='string'||typeof p.reason!=='string'))throw new Error('Stara did not finish a valid reply. Your memories have not changed. Please try again.');
- const result:Turn={model:replyModel,reply:answer.reply,saved:null,save_error:null,came_back:[],used:[],...(compact?{memoryEngine:'browser-rust-routing-v1' as const}:instant?{memoryEngine:'browser-rust-quote-v1' as const}:{memoryEngine:'vestige-core-v6.2.3-wasm' as const})};
+ const result:Turn={model:replyModel,reply:answer.reply,saved:null,save_error:null,came_back:[],used:[],...(compact?{memoryEngine:'browser-rust-routing-v1' as const}:instant?{memoryEngine:'browser-rust-quote-v1' as const}:{memoryEngine:'vestige-core-v7.1.0-wasm' as const})};
  const picked=[...new Map((answer.came_back??[]).filter(p=>promptCandidates.some(m=>m.id===p.id)&&typeof p.reason==='string'&&p.reason.trim()).map(p=>[p.id,p])).values()].slice(0,2);
  result.used=picked.map(p=>p.id);
  await change(async state=>{
@@ -878,7 +875,8 @@ LAWS FOR THIS REPLY:
   state.messages++;
   if(!remember)return;
   if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
-  const moments=state.receipts.filter(r=>r.direction==='raise').length;
+  const undoneRaiseIds=new Set(state.receipts.filter(r=>r.undo_of).map(r=>r.undo_of));
+  const moments=state.receipts.filter(r=>r.direction==='raise'&&!undoneRaiseIds.has(r.receipt_id)).length;
   const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
   if(limit){
    if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}
@@ -893,7 +891,7 @@ LAWS FOR THIS REPLY:
     if(!origin)continue;
     if(rsb.superseded_fact&&!origin.supersededBy){
      origin.supersededBy=result.saved?.id??id('curate-');
-     const receipt={receipt_id:id('eff-'),memory_id:origin.id,trigger_id:result.saved?.id??null,operation:'curate_supersession',trigger_kind:rsb.trigger,blake3_receipt_hash:rsb.blake3_receipt_hash,old_score:rsb.fsrs_stability_before,new_score:rsb.fsrs_stability_after,direction:'curate',timestamp_ms:Date.now(),undo_of:null,engine:'vestige-v6.2-rsb'};
+     const receipt={receipt_id:id('eff-'),memory_id:origin.id,trigger_id:result.saved?.id??null,operation:'curate_supersession',trigger_kind:rsb.trigger,blake3_receipt_hash:rsb.blake3_receipt_hash,old_score:rsb.fsrs_stability_before,new_score:rsb.fsrs_stability_after,direction:'curate',timestamp_ms:Date.now(),undo_of:null,engine:'vestige-v7.1-rsb'};
      state.receipts.push(receipt);await journal(state,{kind:'curate_supersession',receipt});
     }
    }

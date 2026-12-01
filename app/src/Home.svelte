@@ -259,7 +259,7 @@
    if(skipped)return;
    e.thread('heart',{id:m.memoryId},'gold',2.2,0.5);
    const spot=e.where(m.memoryId);
-   if(spot)tag={key,m,text:words,x:spot.x,y:spot.y-spot.r-26};
+   if(spot)tag={key,m,text:words,x:spot.x,y:Math.max(16,spot.y-spot.r-26)};
   },detMs));
 
   await finishWait;

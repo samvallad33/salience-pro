@@ -155,7 +155,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
  const endings=active.filter(m=>m.tags.some(t=>t.startsWith('ends:')));
  const live=active.filter(m=>!ended(m,endings));
  if(!live.length||!message.trim()){
-  return {records:live,standingRuleIds:[],matchedById:new Map(),engine:'vestige-core-v6.2.3-wasm'};
+  return {records:live,standingRuleIds:[],matchedById:new Map(),engine:'vestige-core-v7.1.0-wasm'};
  }
  if(isNonMemoryChatter(message)){
   return {
@@ -361,20 +361,16 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
     }
     const mTerms=ah.matched_terms??[];
     if(wasSilent){
-     const hasAffectRsb=mTerms.includes('fst:affect-rsb');
      const strongConceptBridge=mTerms.length>=2&&ah.score>=8.5;
-     if(!hasAffectRsb&&!strongConceptBridge)continue;
+     if(!strongConceptBridge)continue;
     }
-    const isAffectRsb=mTerms.includes('fst:affect-rsb');
     const ratio=ah.score/maxArenaScore;
-    if(ratio<0.35&&!isAffectRsb)continue;
+    if(ratio<0.35)continue;
     if(mTerms.length&&!matchedById.has(ah.id)){
      matchedById.set(ah.id,mTerms);
     }
     const existing=rawTurns.find(t=>t.id===ah.id);
-    const boost=isAffectRsb
-     ?Math.max(1.25,topTurnScore*1.15)
-     :sparseLexical
+    const boost=sparseLexical
      ?ratio*Math.max(1.25,topTurnScore*1.15)
      :ratio*Math.max(0.5,topTurnScore*0.45);
     if(existing){

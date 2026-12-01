@@ -1188,12 +1188,13 @@
  .event .spark{flex:none;color:#ffd58a;text-shadow:0 0 10px #ffb04a}.event.other .spark{color:#6ff3d6;text-shadow:0 0 10px #6ff3d6}
  .event span:nth-child(2){flex:1;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
- /* What came back for a reply: gold words that glow once, then open into a gold thread. */
- .cameback{all:unset;cursor:pointer;justify-self:start;display:inline-flex;align-items:center;gap:8px;margin-top:4px;color:#ffe2a8;font:600 13px ui-sans-serif,system-ui;text-shadow:0 0 14px #ffc95a66;transition:text-shadow .2s,color .2s}
- .cameback .spark{color:#ffd58a;text-shadow:0 0 10px #ffb04a}
- .cameback:hover,.cameback:focus-visible,.cameback[aria-expanded="true"]{color:#fff3d6;text-shadow:0 0 18px #ffc95acc}
- .cameback.fresh{animation:glowonce 1.6s ease-out both;animation-delay:var(--d,0s)}
- @keyframes glowonce{0%{opacity:0;text-shadow:0 0 0 #ffd58a00}35%{opacity:1;text-shadow:0 0 26px #ffd58a,0 0 4px #fff3d6}100%{opacity:1}}
+ /* What came back for a reply: champagne-gold shimmer that opens into a radiant gold filament. */
+ .cameback{all:unset;cursor:pointer;justify-self:start;display:inline-flex;align-items:center;gap:8px;margin-top:4px;color:#ffe2a8;font:600 13px ui-sans-serif,system-ui;letter-spacing:.01em;text-shadow:0 0 16px #ffc95a77;transition:text-shadow .2s,color .2s,transform .2s}
+ .cameback .spark{color:#ffd58a;text-shadow:0 0 12px #ffb04a,0 0 4px #fff6dc}
+ .cameback:hover,.cameback:focus-visible,.cameback[aria-expanded="true"]{color:#fff5dc;text-shadow:0 0 22px #ffc95add}
+ .cameback.fresh{background:linear-gradient(95deg,#ffd58a 0%,#fff8e4 46%,#ffb84d 72%,#ffe2a8 100%) 0 0/220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:glowonce 1.6s ease-out both,goldSweep 3.4s ease-in-out infinite;animation-delay:var(--d,0s)}
+ @keyframes glowonce{0%{opacity:0;filter:drop-shadow(0 0 0 #ffd58a00)}35%{opacity:1;filter:drop-shadow(0 0 18px #ffd58acc)}100%{opacity:1;filter:drop-shadow(0 0 8px #ffc95a55)}}
+ @keyframes goldSweep{0%{background-position:120% 0}100%{background-position:-120% 0}}
 
  /* The memories behind a reply: its stars, then the words "N memories behind this reply". */
  .proof{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -1208,7 +1209,7 @@
     stays dim until its memory's light arrives from the sky, then it shines. */
  .stars{list-style:none;margin:6px 0 2px;padding:0 0 0 24px;position:relative;display:grid;gap:14px;animation:fadeup .25s ease-out both}
  .stars::before{content:'';position:absolute;left:4px;top:8px;bottom:8px;width:1px;background:linear-gradient(#b48cff00,#b48cffaa 12%,#b48cff66 88%,#b48cff00)}
- .stars.goldline::before{background:linear-gradient(#ffd58a00,#ffd58acc 12%,#ffd58a77 88%,#ffd58a00)}
+ .stars.goldline::before{width:1.5px;background:linear-gradient(#ffd58a00,#ffe7b0ee 14%,#ffb84d88 86%,#ffd58a00);box-shadow:0 0 14px #ffc95a88}
  .stars li{position:relative;display:grid;gap:3px;opacity:.5;transition:opacity .6s}
  .stars li.lit{opacity:1}
  .udot{position:absolute;left:-24px;top:6px;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--c) 45%,#1a0f30 100%);box-shadow:0 0 6px var(--c);transition:box-shadow .5s,transform .5s}
@@ -1218,7 +1219,7 @@
  .umeta{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-size:9.5px;color:#77729a;margin:0}
  .umeta .textlink{font-size:12px;text-transform:none;letter-spacing:.01em}
  .cl-who{font-size:10.5px;color:#ffd58a;margin:0}
- .cl-who b{color:#ffe2a8}
+ .cl-who b{color:#fff3d6;background:rgba(255,213,138,.12);border:1px solid rgba(255,213,138,.28);border-radius:999px;padding:1px 7px;text-shadow:0 0 10px #ffc95a88}
  .cl-old{font-size:14px;line-height:1.45;color:#fff;margin:0}
  .cl-why{font-size:12px;color:#a9a5c2;margin:0}
  .proof-id{font-size:10px;color:#6f6a8a;margin:0;letter-spacing:.06em;text-transform:none}
@@ -1253,10 +1254,13 @@
  .offrecord.ask .textlink{margin-left:0}
  .offrecord.limit>span{color:#ffd98a;text-shadow:0 0 10px #ffc95a}
 
- /* Where you write: a line of light that warms as you type, a sheen running along it. */
- .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 12px;flex-shrink:0;min-width:0;border:1px solid #b48cff55;border-radius:16px;background:#100b20f5;box-shadow:0 8px 28px #0005;isolation:isolate;transition:border-color .28s ease,box-shadow .28s ease}
- .composer:focus-within{border-color:#cbb0ff;box-shadow:0 0 0 2px #b48cff22,0 0 24px #9b6bff33}
- .composer.rsb-glow,.composer.rsb-glow:focus-within{border-color:#f3d5a5;box-shadow:0 0 0 2px rgba(232,184,109,0.52),0 0 32px rgba(232,184,109,0.68),0 0 64px rgba(232,184,109,0.30)}
+ /* Where you write: translucent starlight glass that warms with your cadence and breathes molten gold on RSB recall. */
+ .composer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;padding:10px 14px;flex-shrink:0;min-width:0;border:1px solid #b48cff55;border-radius:16px;background:rgba(16,11,32,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 32px #0006,inset 0 1px 0 rgba(235,222,255,.08);isolation:isolate;transition:border-color .28s ease,box-shadow .28s ease,background .28s ease}
+ .composer:focus-within{border-color:#d2b8ff;background:rgba(18,12,38,.92);box-shadow:0 0 0 2px #b48cff26,0 0 28px #9b6bff3d,inset 0 1px 0 rgba(242,232,255,.14)}
+ .composer.rsb-glow,.composer.rsb-glow:focus-within{border-color:#ffe4a8;background:rgba(26,18,34,.92);box-shadow:0 0 0 2px rgba(255,213,138,.55),0 0 34px rgba(255,196,92,.72),0 0 70px rgba(232,168,76,.34),inset 0 1px 0 rgba(255,244,214,.28);animation:rsbBreathe 2.4s ease-in-out infinite}
+ .composer.rsb-glow::before{opacity:.95;height:1.5px;animation:sheen 2.4s linear infinite}
+ .composer.rsb-glow button{color:#ffe8b3;text-shadow:0 0 14px #ffc95acc}
+ @keyframes rsbBreathe{0%,100%{box-shadow:0 0 0 2px rgba(255,213,138,.48),0 0 28px rgba(255,196,92,.62),0 0 60px rgba(232,168,76,.28),inset 0 1px 0 rgba(255,244,214,.22)}50%{box-shadow:0 0 0 2.5px rgba(255,226,162,.72),0 0 42px rgba(255,204,104,.86),0 0 84px rgba(232,174,80,.42),inset 0 1px 0 rgba(255,248,224,.36)}}
  .composer::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;
   background:linear-gradient(90deg,transparent,color-mix(in srgb,#5a4f86,#e6dbff calc(var(--heat,0) * 100%)) 18%,color-mix(in srgb,#5a4f86,#e6dbff calc(var(--heat,0) * 100%)) 82%,transparent);
   box-shadow:0 0 calc(4px + var(--heat,0) * 18px) color-mix(in srgb,transparent,#b48cff calc(30% + var(--heat,0) * 60%))}
@@ -1292,5 +1296,5 @@
   :global(html.keyboard-open) .helpline{display:none}
   textarea,input{font-size:16px}
  }
- @media (prefers-reduced-motion:reduce){.pulse,.avatar .orb-a,.avatar .orb-b,.avatar .sigil-star,.avatar .sigil-heart,.reply,.w,.pdot,.user .text::after,.composer.warm::before,.cameback.fresh,.stars{animation:none}}
+ @media (prefers-reduced-motion:reduce){.pulse,.avatar .orb-a,.avatar .orb-b,.avatar .sigil-star,.avatar .sigil-heart,.reply,.w,.pdot,.user .text::after,.composer.warm::before,.composer.rsb-glow,.composer.rsb-glow::before,.cameback.fresh,.stars{animation:none}}
 </style>

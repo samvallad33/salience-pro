@@ -108,7 +108,7 @@ export type H2skSignals = {hasConstraint?:boolean;hasConflict?:boolean;hops?:num
 export type CameBack = {memory_id:string;content:string;shared_entity:string;reason:string;why?:string;path?:string[];old_score:number|null;new_score:number|null;receipt_id:string|null;h2sk?:H2skSignals};
 export type Turn = {model:string;reply:string;saved:{id:string;memory:string;tags:string[]}|null;save_error:string|null;came_back:CameBack[];needs?:string[];used:string[];held?:{memory:string;kind:string;tags:string[];atMs:number;situations?:string[];limit?:string}|null;save_skipped?:string|null;
  /** What Stara asked before guessing: a word of the person's own, or a name that sounds like one she knows. */
- memoryEngine?:'browser-rust-quote-v1'|'browser-rust-routing-v1'|'browser-local-v1'|'browser-h2sk-v1'|'vestige-core-v6.2.3-wasm';
+ memoryEngine?:'browser-rust-quote-v1'|'browser-rust-routing-v1'|'browser-local-v1'|'browser-h2sk-v1'|'vestige-core-v6.2.3-wasm'|'vestige-core-v7.1.0-wasm';
  memoryProof?:string;
  voice_error?:string;
  asked?:{Word:string}|{Name:[string,string]}|null;
