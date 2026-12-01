@@ -840,7 +840,7 @@ LAWS FOR THIS REPLY:
         const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
          ||vestigeRanked.matchedById.has(cand.id)
          ||routed.came_back.some(p=>p.id===cand.id)
-         ||subtextFloorIds.has(cand.id)
+         ||(subtextFloorIds.has(cand.id)&&replyReferencesMemory(cand))
          ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
          ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
         if(deterministicHit)merged.set(item.id,item);

@@ -102,6 +102,19 @@ function saveTimeCapsules(list: SealedCapsule[]) {
   }
 }
 
+function parseCapsuleDateMs(raw: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (m) {
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) {
+      return dt.getTime();
+    }
+    return NaN;
+  }
+  return Date.parse(raw);
+}
+
 export async function sealTimeCapsule(input: {
   title: string;
   message: string;
@@ -119,7 +132,8 @@ export async function sealTimeCapsule(input: {
   if (input.unlockMode === 'trigger' && !triggerTokens.length && !triggerEntity) {
     throw new Error('Add at least one trigger word or entity so Strata knows when to wake this star.');
   }
-  if (input.unlockMode === 'date' && (!input.unlockDate || !Number.isFinite(Date.parse(input.unlockDate)))) {
+  const unlockMs = input.unlockMode === 'date' && input.unlockDate ? parseCapsuleDateMs(input.unlockDate) : NaN;
+  if (input.unlockMode === 'date' && !Number.isFinite(unlockMs)) {
     throw new Error('Choose a valid future unlock date.');
   }
 
@@ -132,7 +146,7 @@ export async function sealTimeCapsule(input: {
   const capsule: SealedCapsule = {
     id: `cap-${randHex}`,
     label: input.unlockMode === 'date'
-      ? `Opens ${new Date(input.unlockDate!).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+      ? `Opens ${new Date(unlockMs).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
       : `Wakes on: ${triggerEntity ? triggerEntity.replace(/^[^:]+:/, '') : triggerTokens.join(' + ')}`,
     unlockMode: input.unlockMode,
     ...(input.unlockMode === 'date' ? { unlockDate: input.unlockDate } : {}),
@@ -205,7 +219,7 @@ export async function evaluateTimeCapsules(ctx: {
 
     let hitReason: string | null = null;
     if (cap.unlockMode === 'date' && cap.unlockDate) {
-      const targetMs = Date.parse(cap.unlockDate);
+      const targetMs = parseCapsuleDateMs(cap.unlockDate);
       if (Number.isFinite(targetMs) && nowMs >= targetMs) {
         hitReason = `Calendar gate reached (${new Date(targetMs).toLocaleDateString()})`;
       }

@@ -326,8 +326,19 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   const cov=first.premise_coverage;
   const rawTurnList=[...(first.turns??[])].filter(t=>t.score>0);
   const topRawScore=rawTurnList.reduce((mx,t)=>Math.max(mx,t.score),0);
+  // hardcode-scan: protocol (Strata entity tag prefixes exempt from single-term small-corpus abstention)
+  const ENTITY_MATCH_TAG=/^(?:person|pet|place|food|object|project):/;
+  const hasEntityMatch=rawTurnList.some(t=>{
+   const m=byId.get(t.id);
+   if(!m||!(t.matched?.length))return false;
+   return m.tags.some(tag=>{
+    if(!ENTITY_MATCH_TAG.test(tag))return false;
+    const labelWords=words(tag.slice(tag.indexOf(':')+1)).map(stem).filter(w=>w.length>=2);
+    return labelWords.length>0&&labelWords.some(lw=>t.matched!.some(mt=>stem(mt.toLowerCase())===lw));
+   });
+  });
   const weakSingleAccident=Boolean(
-   cov&&cov.union_groups<=1&&topRawScore<3.5&&standingSet.size===0&&rawTurnList.every(t=>(t.matched?.length??0)<=1)
+   !hasEntityMatch&&cov&&cov.union_groups<=1&&topRawScore<3.5&&standingSet.size===0&&rawTurnList.every(t=>(t.matched?.length??0)<=1)
   );
   const rawTurns=((first.silent&&cov?.status==='ABSTAIN')||weakSingleAccident)
    ?[]

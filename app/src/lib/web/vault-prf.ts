@@ -135,7 +135,15 @@ export async function enrollBiometricVault(userName = 'Stara Owner'): Promise<bo
     return true;
   }
   // If single-ceremony eval wasn't returned on create (e.g. older iOS / Safari), run immediate assertion.
-  return unlockBiometricVault();
+  // Roll back the stored credential ID if assertion fails or is cancelled so WAL writes never get locked out.
+  try {
+    const unlocked = await unlockBiometricVault();
+    if (!unlocked) removeBiometricVault();
+    return unlocked;
+  } catch (err) {
+    removeBiometricVault();
+    throw err;
+  }
 }
 
 export async function unlockBiometricVault(): Promise<boolean> {

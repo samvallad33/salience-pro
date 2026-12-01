@@ -3,7 +3,7 @@
 // and NEVER wastes memory slots on wake-up calls, check-ins, greetings, pings, farewells, or phatic chatter.
 
 // hardcode-scan: closed-class (English greeting interjections and vocatives)
-const LEADING_GREETING_RE = /^(?:(?:hey|hi|hello|hiya|howdy|yo|sup|heyy+|hii+|gm|gn|morning|evening|good\s+(?:morning|afternoon|evening|night)|goodnight|greetings|welcome\s+back|back\s+again)(?:\s+(?:there|stara|friend|buddy|man|dude|bro|girl|guys|everyone|you|all))?[\s,!.:;—–-]*)+/i;
+const LEADING_GREETING_RE = /^(?:(?:h+e+y+|h+i+|h+e+l+o+|h+i+y+a+|h+o+w+d+y+|y+o+|s+u+p+|a+y+o*|gm|gn|morning|evening|good\s+(?:morning|afternoon|evening|night)|goodnight|greetings|welcome\s+back|back\s+again)\b(?:\s+(?:there|stara|friend|buddy|man|dude|bro|girl|guys|everyone|you|all)\b)?[\s,!.:;—–-]*)+/i;
 
 // hardcode-scan: closed-class (English discourse vocatives and temporal deictics)
 const TRAILING_VOCATIVE_RE = /[\s,!.:;—–-]*(?:\b(?:stara|friend|buddy|man|dude|bro|girl|please|pls|plz|thanks|thank\s+you|thx|ty|today|tonight|now|rn|yet|again|too|though|tho|really|lol|lmao|haha|hehe)\b[\s,!.?]*)+$/i;
@@ -26,7 +26,7 @@ const NON_MEMORY_FULL_PATTERNS: RegExp[] = [
   // hardcode-scan: closed-class (how-are-you status greeting frame)
   /^how(?:'s|\s+is|\s+are|\s+have|\s+was|\s+has)\s+(?:it\s+going|you|u|you\s+doing|you\s+been|everything|things|your\s+(?:day|morning|night|evening|week|weekend))$/,
   // hardcode-scan: closed-class (what's-up status greeting frame)
-  /^(?:what'?s|whats|wassup|wazzup|whatcha|wyd)\s*(?:up|new|good|happening|going\s+on|doing)?$/,
+  /^(?:what'?s|whats|wass+u+p+|wazz+u+p+|whatcha|wyd)\s*(?:u+p+|new|good|happening|going\s+on|doing)?$/,
   // hardcode-scan: closed-class (nothing-much phatic status reply)
   /^(?:not\s+much|nothing\s+much|nm|same\s+old(?:\s+same\s+old)?|just\s+(?:chilling|chillin|hanging\s+out|vibing|relaxing|here))$/,
   // hardcode-scan: closed-class (phatic status replies)

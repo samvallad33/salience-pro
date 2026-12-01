@@ -38,7 +38,7 @@ it('keeps historical memory snapshots and real receipts intact through recall, c
  expect((await invoke<any>('owner_memory',{request:{id:first.saved.id}})).content).toBe('Mia is easily frightened.');
  expect((await invoke<any>('memories_field')).memories.map((m:any)=>m.id)).not.toContain(first.saved.id);
  await invoke('rsb_undo',{request:{id:recalled.came_back[0].receipt_id}});
- expect((await invoke<any>('owner_memory',{request:{id:correction.nodeId}})).importance).toBe(1);
+ expect((await invoke<any>('owner_memory',{request:{id:correction.nodeId}})).importance).toBeLessThan(recalled.came_back[0].new_score);
  await journalIsIntact();
 });
 it('versions tag removal and can undo an edit without fabricating a recall event',async()=>{

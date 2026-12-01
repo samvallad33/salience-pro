@@ -132,6 +132,36 @@ describe('#5 Event-Locked "Time Capsule Stars" (AES-GCM-256)', () => {
     expect(hit[0].message).toBe(secretNote);
     expect(listTimeCapsules()[0].status).toBe('unlocked');
   });
+
+  it('parses YYYY-MM-DD unlock dates at local midnight (no UTC off-by-one) and rejects impossible dates', async () => {
+    await expect(
+      sealTimeCapsule({
+        title: 'Invalid date',
+        message: 'Should never seal.',
+        unlockMode: 'date',
+        unlockDate: '2026-02-31',
+      })
+    ).rejects.toThrow('valid future unlock date');
+
+    const sealed = await sealTimeCapsule({
+      title: 'New Year Note',
+      message: 'Keep building boldly.',
+      unlockMode: 'date',
+      unlockDate: '2027-01-15',
+    });
+    const localMidnight = new Date(2027, 0, 15).getTime();
+    expect(sealed.label).toContain('15');
+    expect(sealed.label).toContain('2027');
+
+    // 1 ms before local midnight stays sealed
+    const early = await evaluateTimeCapsules({ nowMs: localMidnight - 1 });
+    expect(early).toHaveLength(0);
+
+    // At local midnight unlocks cleanly
+    const onTime = await evaluateTimeCapsules({ nowMs: localMidnight });
+    expect(onTime).toHaveLength(1);
+    expect(onTime[0].message).toBe('Keep building boldly.');
+  });
 });
 
 describe('#1 Cryptographic "Proof-of-Care" Receipts (ECDSA P-256 + SHA-256)', () => {

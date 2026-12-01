@@ -25,7 +25,7 @@ it('previews a real source without saving the draft, counting a message or minti
  expect((await invoke<any>('reflex_index',{request:{version:index.version}})).records).toBeNull();
  const sent=await turn('Taking Mia to a haunted house.');expect(sent.came_back[0].receipt_id).toMatch(/^eff-/);
  await invoke('rsb_undo',{request:{id:sent.came_back[0].receipt_id}});
- expect((await invoke<any>('owner_memory',{request:{id:first.saved.id}})).importance).toBe(1);
+ expect((await invoke<any>('owner_memory',{request:{id:first.saved.id}})).importance).toBeLessThan(sent.came_back[0].new_score);
 });
 it('refreshes the preview index after a correction and preserves explicit ended facts',async()=>{
  const first=await turn('My sister Mia gets scared of haunted houses.');

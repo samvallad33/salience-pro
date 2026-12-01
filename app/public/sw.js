@@ -1,4 +1,4 @@
-const CACHE='stara-shell-v18-launch';
+const CACHE='stara-shell-v19-launch';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),
@@ -8,7 +8,7 @@ self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
  const asset=/^\/assets\/[^/]+-[\w-]+\.(?:js|css|wasm)$/.test(url.pathname);
- const lexicon=/^\/data\/stara-lexicon-v2\.bin(?:\.gz)?$/.test(url.pathname);
+ const lexicon=/^\/data\/(?:stara-lexicon-v2\.bin(?:\.gz)?|lexicons\/[^/]+\.gz)$/.test(url.pathname);
  const shell=['/stara-heart-icon.png','/manifest.webmanifest'].includes(url.pathname);
  const navigation=event.request.mode==='navigate';
  if(!asset&&!lexicon&&!shell&&!navigation)return;
