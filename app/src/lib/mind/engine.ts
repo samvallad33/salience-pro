@@ -676,8 +676,8 @@ export class MindEngine {
   /** The composer has focus: the heart turns a little toward the chat. */
   setTyping(focused: boolean) {
     if (focused) {
-      this.heatFloor = 0.08;
-      this.heat = Math.max(this.heat, 0.12);
+      this.heatFloor = 0.24;
+      this.heat = Math.max(this.heat, 0.30);
     } else {
       this.heatFloor = 0;
     }
@@ -717,11 +717,11 @@ export class MindEngine {
     this.voiceRms = clamp01(rms);
     this.voiceTreble = clamp01(treble);
   }
-  /** A key in the composer: a soft beat in the heart, and the whole field glows a little more. */
+  /** A key in the composer: a soft beat in the heart, and the whole field glows brighter. */
   keystroke(y: number) {
     this.keyY = y;
     this.keyAt = this.now();
-    this.heat = Math.min(0.42, this.heat + 0.08);
+    this.heat = Math.min(1.0, this.heat + 0.18);
   }
   setThinking(on: boolean) { this.thinking = on ? 1 : 0; }
   /** No input for a while: the beat slows and the light rests. Coming back wakes it with a beat. */
@@ -1046,7 +1046,7 @@ export class MindEngine {
     const u = this.uniforms;
     u.fill(0);
     const wake = this.reduced ? 1 : clamp01((t - this.wakeAt) / 2.4);
-    this.heat = Math.max(this.heatFloor, this.heat * Math.exp(-dt / 1.1));
+    this.heat = Math.max(this.heatFloor, this.heat * Math.exp(-dt / 1.85));
     this.idleLevel += ((this.idle ? 1 : 0) - this.idleLevel) * (1 - Math.exp(-dt / 1.5));
     this.thinkLevel += (this.thinking - this.thinkLevel) * (1 - Math.exp(-dt * 6.5));
 
@@ -1067,10 +1067,10 @@ export class MindEngine {
     }
     let beat = 0.52 * Math.exp(-(((ph - 0.04) / 0.055) ** 2)) + 0.30 * Math.exp(-(((ph - 0.24) / 0.065) ** 2));
     const kt = t - this.keyAt;
-    beat += (kt >= 0 && kt < 1 ? 0.24 * Math.exp(-kt / 0.14) : 0) + 0.48 * rsb * rsbPulse + 0.55 * this.voiceRms + 0.26 * this.introShine;
+    beat += (kt >= 0 && kt < 1 ? 0.38 * Math.exp(-kt / 0.18) : 0) + 0.18 * this.heat + 0.48 * rsb * rsbPulse + 0.55 * this.voiceRms + 0.26 * this.introShine;
     if (this.reduced) beat *= 0.4;
     const sd = t - this.surge.at;
-    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
+    const surge = (sd < 0 ? 0 : this.surge.amp * Math.min(1, sd / 0.06) * Math.exp(-sd / 0.45)) + (this.reduced ? 0 : 0.22 * this.heat) + 0.35 * this.voiceTreble + 0.28 * this.introShine;
 
     // The heart leans toward the chat while you type, toward your cursor, and shifts in 3D parallax with phone gyroscope tilt.
     const target: [number, number] = [this.heat * 0.03 + this.tilt[0] * 0.055, this.tilt[1] * 0.045];
@@ -1147,14 +1147,14 @@ export class MindEngine {
       const twinkle = this.reduced ? 0 : 0.14 * Math.sin(t * (1.2 + 1.4 * o.h) + o.h * 40);
       const rest = (boost > 0 ? 0.94 : 0.82) + twinkle;
       const rsbGold = rsb > 0.01 ? rsb * (0.45 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4.0 + o.h * 23))) : 0;
-      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.45 * this.heat + 0.65 * focus + teal + glim + 0.45 * rsb);
+      const lit = sw > 0.01 ? 1 : clamp01(rest + 0.55 * this.heat + 0.65 * focus + teal + glim + 0.45 * rsb);
       const disabledStar = this.counterfactualDisabled.has(o.m.id);
       const wakeK = this.reduced ? 1 : ease((t - this.wakeAt - 0.5 - o.rank) / 0.6);
       const targetAlpha = o.hidden ? 0 : wakeK * lit * (disabledStar ? 0.14 : 1);
       o.alpha += (targetAlpha - o.alpha) * ka;
 
       const breathe = this.reduced ? 1 : 1 + 0.08 * Math.sin(t * TAU / 3.8 + o.h * TAU);
-      const star = (5.8 + 3.0 * clamp01(o.m.retention)) * (1 - 0.22 * o.rank) * (boost > 0 ? 1.18 : 1) * breathe * (1 + 0.72 * focus + 0.30 * glim + 0.28 * rsb) * (1 - 0.45 * o.hush);
+      const star = (5.8 + 3.0 * clamp01(o.m.retention)) * (1 - 0.22 * o.rank) * (boost > 0 ? 1.18 : 1) * breathe * (1 + 0.16 * this.heat + 0.72 * focus + 0.30 * glim + 0.28 * rsb) * (1 - 0.45 * o.hush);
       o.r = star + (rs - star) * Math.max(0, sw);
       const cfDimmed = this.cfDimIds ? this.cfDimIds.has(o.m.id) : false;
       const cfOrigin = this.cfOriginId === o.m.id;
@@ -1167,7 +1167,7 @@ export class MindEngine {
       const j = n * 12;
       od[j] = o.x * d; od[j + 1] = o.y * d; od[j + 2] = (o.r * (cfDimmed ? 0.65 : cfOrigin ? 1.35 : 1 - 0.18 * driftCold)) * d; od[j + 3] = o.alpha * (1 - 0.85 * o.hush) * cfAlpha;
       od[j + 4] = orbRgb[0]; od[j + 5] = orbRgb[1]; od[j + 6] = orbRgb[2];
-      od[j + 7] = (0.55 + 0.55 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb + (cfOrigin ? 0.65 : 0)) * (cfDimmed ? 0.18 : 1);
+      od[j + 7] = (0.55 + 0.95 * this.heat + 0.25 * this.thinking + 0.8 * flare + 0.5 * o.focus + 0.6 * glim + 0.42 * rsb + (cfOrigin ? 0.65 : 0)) * (cfDimmed ? 0.18 : 1);
       od[j + 8] = cfDimmed ? 0 : Math.max(o.gold, rsbGold, cfOrigin ? 0.85 : 0); od[j + 9] = clamp01(sw); od[j + 10] = cfOrigin ? 1 : focus; od[j + 11] = teal;
       n++;
     }
@@ -1228,7 +1228,7 @@ export class MindEngine {
     this.meteors = this.meteors.filter(m => t - m.at < m.dur + 0.6);
     this.meteors.forEach((m, i) => {
       const age = t - m.at;
-      const alpha = ease(age / 0.15) * (1 - ease((age - m.dur) / 0.6)) * (1 - 0.7 * this.heat);
+      const alpha = ease(age / 0.15) * (1 - ease((age - m.dur) / 0.6)) * (1 + 0.45 * this.heat);
       u.set([m.a[0] / g.w, m.a[1] / g.h, m.b[0] / g.w, m.b[1] / g.h], 68 + i * 8);
       u.set([age / m.dur * 1.35, alpha, 0, 0], 72 + i * 8);
     });

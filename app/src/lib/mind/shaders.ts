@@ -132,7 +132,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let scalePulse = (1.0 + sysPulse + 0.022 * surge + 0.026 * tapKick - 0.035 * rsbFreeze + 0.042 * rsbScene + 0.024 * rsbPulse + 0.04 * shockKick + 0.025 * introGold) * (1.0 + uniDissolve * 2.35);
     px = heart + vec2f(lp.x, -lp.y) * unit * scalePulse;
     // Plush overlapping velvet sprites so the Heart fuses into a seamless glowing rose-orchid cloud (zero gritty dots or sharp outline!).
-    size = (3.05 + 0.10 * innerLantern + 0.08 * lubWave + 0.18 * keySpark + 0.24 * tapKick + 0.26 * surge + 0.20 * rsbScene + 0.16 * introGold) * dpr;
+    size = (3.05 + 0.10 * innerLantern + 0.08 * lubWave + 0.28 * keySpark + 0.24 * tapKick + 0.26 * surge + 0.20 * rsbScene + 0.16 * introGold + 0.12 * heat) * dpr;
 
     // 4. Deep saturated rose-magenta & ruby-orchid (low green so it NEVER looks grey!) + full body with buttery outer feathering.
     let core = 1.0 - smoothstep(0.0, 0.88, shellF);
@@ -145,14 +145,14 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let baseHeart: vec3f = mix(roseBase, goldHeart, clamp(introGold, 0.0, 1.0));
     let beatGlowCol: vec3f = mix(vec3f(0.82, 0.40, 0.70), vec3f(1.0, 0.86, 0.52), max(0.22, introGold));
     let beatLantern: vec3f = beatGlowCol * (0.008 * innerLantern + 0.007 * lubWave + 0.004 * dubWave);
-    let synCol: vec3f = mix(vec3f(0.96, 0.42, 0.84), vec3f(1.0, 0.84, 0.54), 0.50) * keySpark * 0.08;
+    let synCol: vec3f = mix(vec3f(0.98, 0.46, 0.88), vec3f(1.0, 0.86, 0.56), 0.45) * keySpark * 0.22;
     let thinkCol: vec3f = mix(vec3f(1.0, 0.82, 0.48), vec3f(0.46, 0.94, 0.88), 0.40) * vortexGlow * 0.12;
     let tapCol: vec3f = vec3f(1.0, 0.84, 0.56) * tapKick * 0.14;
     let goldVein: vec3f = vec3f(1.0, 0.82, 0.48) * surge * U.v[7].z * (0.14 + 0.12 * core);
     let modeTint: vec3f = mix(vec3f(1.0, 0.80, 0.44), rsbAcc, 0.24);
     let goldSuper: vec3f = mix(modeTint, vec3f(1.0, 0.90, 0.68), core * 0.55) * rsbScene * (0.11 + 0.10 * rsbPulse + 0.13 * shockKick) * (0.72 + 0.28 * rsbImp);
-    col = (baseHeart * (0.062 + 0.055 * surge + 0.050 * introGold) + beatLantern + synCol + thinkCol + tapCol + goldVein + goldSuper) * feather;
-    col = col * smoothstep(0.0, 0.16, wake) * (1.0 + 0.18 * heat) * heartPresence * heartPresence;
+    col = (baseHeart * (0.062 + 0.055 * surge + 0.050 * introGold + 0.032 * heat) + beatLantern + synCol + thinkCol + tapCol + goldVein + goldSuper) * feather;
+    col = col * smoothstep(0.0, 0.16, wake) * (1.0 + 0.68 * heat + 0.18 * keySpark) * heartPresence * heartPresence;
   } else {
     var d: f32;
     let depth = c.a.z;
@@ -222,18 +222,21 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let haloBeatRipple = step(0.0, beatPhDust) * exp(-beatWaveD * beatWaveD) * exp(-d * 1.45) * 0.042;
     let tapWaveD = (d - (0.24 + max(0.0, tapAgeDust) * 1.65)) * 4.2;
     let tapHaloRing = step(0.0, tapAgeDust) * exp(-max(0.0, tapAgeDust) * 1.8) * exp(-tapWaveD * tapWaveD) * 0.32;
+    let keyAgeDust = U.v[4].z;
+    let keyWaveD = (d - (0.28 + max(0.0, keyAgeDust) * 2.4)) * 3.2;
+    let keyRippleDust = step(0.0, keyAgeDust) * exp(-max(0.0, keyAgeDust) * 2.1) * exp(-keyWaveD * keyWaveD) * 0.42;
     let spark = step(0.92, hash21(vec2f(c.a.w * 97.0, floor(t * 8.0 + c.a.w * 7.0))));
-    exc = exc + heat * (0.18 + 1.05 * spark) + haloBeatRipple + tapHaloRing + surge * 0.09 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.10 * shockKick) * exp(-d * d * 0.55);
+    exc = exc + heat * (0.52 + 1.85 * spark) + keyRippleDust + haloBeatRipple + tapHaloRing + surge * 0.09 * exp(-d * d * 0.7) + rsbScene * (0.07 + 0.10 * shockKick) * exp(-d * d * 0.55);
     let tw = 0.35 + 0.65 * sin(t * (1.1 + c.a.w * 2.4) + c.a.w * 60.0);
     let near = exp(-d * d * 0.85);
     let seen = 1.0 - smoothstep(wake * 3.4 - 0.5, wake * 3.4, d);
-    size = (0.65 + 1.15 * depth + 0.85 * exc + 0.32 * introShine * tw + (0.24 * near + 0.15 * shockKick) * rsbScene) * dpr;
+    size = (0.65 + 1.15 * depth + 0.95 * exc + 0.35 * heat + 0.32 * introShine * tw + (0.24 * near + 0.15 * shockKick) * rsbScene) * dpr;
     let rsbDustCol: vec3f = mix(vec3f(1.0, 0.84, 0.52), rsbAcc, 0.26);
-    let tint = mix(mix(vec3f(0.68, 0.42, 1.0), vec3f(0.98, 0.50, 0.88), c.a.w), rsbDustCol, max(0.74 * rsbScene, 0.72 * introShine));
-    let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.05 + introShine * tw * (0.08 + 0.14 * depth) + rsbScene * (0.045 + 0.07 * rsbPulse + 0.09 * shockKick) * (0.34 + 0.66 * near));
-    let uniBoost = 1.0 + (1.0 - heartPresence) * 0.85;
+    let tint = mix(mix(vec3f(0.68, 0.42, 1.0), vec3f(0.98, 0.50, 0.88), c.a.w), mix(rsbDustCol, vec3f(1.0, 0.80, 0.96), (1.0 - rsbScene) * 0.36 * heat), max(0.74 * rsbScene, max(0.72 * introShine, 0.36 * heat)));
+    let goldDust: vec3f = rsbDustCol * (surge * U.v[7].z * near * 0.05 + introShine * tw * (0.08 + 0.14 * depth) + rsbScene * (0.045 + 0.07 * rsbPulse + 0.09 * shockKick) * (0.34 + 0.66 * near) + keyRippleDust * 0.22);
+    let uniBoost = (1.0 + (1.0 - heartPresence) * 0.85) * (1.0 + 0.62 * heat);
     let haloClear = mix(1.0, smoothstep(0.18, 0.44, d), step(1.5, c.c.w) * heartPresence);
-    col = (tint * ((0.036 * tw * (0.4 + 0.6 * depth) + 0.042 * near * heartPresence * (1.0 + 0.18 * beat) + exc * 0.32) * uniBoost) + goldDust) * max(seen, introShine) * haloClear;
+    col = (tint * ((0.036 * tw * (0.4 + 0.6 * depth) + 0.042 * near * heartPresence * (1.0 + 0.18 * beat + 0.45 * heat) + exc * 0.34) * uniBoost) + goldDust) * max(seen, introShine) * haloClear;
     // Subtle distant violet micro-sparks (never large white dots and never crossing the Heart!).
     let fire = step(0.9986, fract(c.a.w * 7919.0 + depth * 13.0)) * smoothstep(0.42, 0.68, d);
     if (fire > 0.5) {
@@ -467,7 +470,7 @@ fn aces(x: vec3f) -> vec3f {
   let uvB: vec2f = clamp(sampleUv - caDir * caMag * 1.35, vec2f(0.001), vec2f(0.999));
 
   let hdr = textureSampleLevel(hdrT, smp, sampleUv, 0.0).rgb;
-  let phys: vec3f = textureSampleLevel(physarumT, smp, sampleUv, 0.0).rgb * physMix * (0.20 + 0.62 * heat + 0.45 * rsbScene);
+  let phys: vec3f = textureSampleLevel(physarumT, smp, sampleUv, 0.0).rgb * physMix * (0.20 + 1.05 * heat + 0.45 * rsbScene);
   let bC: vec3f = textureSampleLevel(bloomT, smp, sampleUv, 0.0).rgb;
   let bR: vec3f = textureSampleLevel(bloomT, smp, uvR, 0.0).rgb;
   let bY: vec3f = textureSampleLevel(bloomT, smp, uvY, 0.0).rgb;
@@ -484,10 +487,12 @@ fn aces(x: vec3f) -> vec3f {
   let glow = exp(-dh * dh * 0.34) * heartPresence;
   let uniDim = 1.0 - heartPresence;
   // Deep midnight-indigo cosmic floor (#09031A) contrasted against luminous royal-purple & amethyst nebula clouds (#4E1698..#862CE2) so the sky SHINES with 3D depth!
-  var neb = mix(vec3f(0.005, 0.0015, 0.018), mix(vec3f(0.088, 0.014, 0.195), vec3f(0.045, 0.042, 0.165), uniDim), pow(max(n, 0.0), 2.15)) * (0.65 + 0.72 * glow + 0.55 * uniDim) * (1.0 + 0.72 * heat);
-  neb = neb + mix(vec3f(0.068, 0.012, 0.155), vec3f(0.028, 0.095, 0.165), uniDim) * pow(max(n2, 0.0), 2.55) * (0.88 + 0.55 * uniDim) * (1.0 + 0.58 * heat);
-  neb = neb + vec3f(0.092, 0.016, 0.205) * silkBand * (0.72 + 0.45 * uniDim) * (1.0 + 0.58 * heat);
-  neb = neb + vec3f(0.075, 0.012, 0.068) * pow(max(n * n2, 0.0), 1.85) * glow * (0.65 + 0.14 * beat);
+  var neb = mix(vec3f(0.005, 0.0015, 0.018), mix(vec3f(0.088, 0.014, 0.195), vec3f(0.045, 0.042, 0.165), uniDim), pow(max(n, 0.0), 2.15)) * (0.65 + 0.72 * glow + 0.55 * uniDim) * (1.0 + 1.55 * heat);
+  neb = neb + mix(vec3f(0.068, 0.012, 0.155), vec3f(0.028, 0.095, 0.165), uniDim) * pow(max(n2, 0.0), 2.55) * (0.88 + 0.55 * uniDim) * (1.0 + 1.40 * heat);
+  neb = neb + vec3f(0.092, 0.016, 0.205) * silkBand * (0.72 + 0.45 * uniDim) * (1.0 + 1.45 * heat);
+  neb = neb + vec3f(0.145, 0.045, 0.235) * silkBand * heat * (0.55 + 0.45 * n);
+  neb = neb + vec3f(0.075, 0.012, 0.068) * pow(max(n * n2, 0.0), 1.85) * glow * (0.65 + 0.14 * beat + 0.85 * heat);
+  neb = neb + vec3f(0.120, 0.048, 0.140) * (0.45 + 0.55 * n) * exp(-dh * dh * 0.28) * heat * heartPresence;
   neb = neb + vec3f(0.085, 0.058, 0.024) * (0.32 + 0.58 * n) * introShine * exp(-dh * dh * 0.16);
   // Quiet chiaroscuro sky during RSB so the single recalled star and its golden thread shine effortlessly.
   neb = neb * (1.0 - 0.38 * rsbScene) + vec3f(0.88, 0.56, 0.22) * n * exp(-dh * dh * 0.45) * rsbScene * (0.045 + 0.025 * rsbPulse);
@@ -496,9 +501,9 @@ fn aces(x: vec3f) -> vec3f {
   // Dreamy rose-orchid atmospheric cushion softening the Heart's edges + subtle poised beat warmth (never pumping!).
   let heartOff: vec2f = (uv - heartUv - U.v[7].xy) * corr;
   let da = length(heartOff) / (unitUv * 0.78);
-  let aura = exp(-da * da * 0.88) * (0.032 + 0.010 * beat + 0.040 * surge * (1.0 - 0.6 * reduced) + 0.060 * introGold + (0.075 * (0.68 + 0.32 * rsbPulse) - 0.02 * rsbFreeze) * rsbScene) * (1.0 + 0.18 * heat) * heartPresence;
-  let auraTone: vec3f = mix(vec3f(0.72, 0.34, 0.64), mix(vec3f(1.0, 0.82, 0.48), rsbAcc, 0.22 * rsbScene), max(introGold, max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene)));
-  var col = (neb + phys + modeFx + hdr * (1.0 + U.v[1].z * 0.06 + 0.04 * rsbScene) + bloom * (0.42 + 0.08 * rsbScene)) * kerrShadow
+  let aura = exp(-da * da * 0.88) * (0.032 + 0.010 * beat + 0.034 * heat + 0.040 * surge * (1.0 - 0.6 * reduced) + 0.060 * introGold + (0.075 * (0.68 + 0.32 * rsbPulse) - 0.02 * rsbFreeze) * rsbScene) * (1.0 + 1.25 * heat) * heartPresence;
+  let auraTone: vec3f = mix(vec3f(0.72, 0.34, 0.64), mix(vec3f(1.0, 0.82, 0.48), rsbAcc, 0.22 * rsbScene), max(introGold, max(U.v[7].z * min(surge * 3.0, 1.0), max(rsbScene, 0.44 * heat))));
+  var col = (neb + phys + modeFx + hdr * (1.0 + U.v[1].z * 0.06 + 0.22 * heat + 0.04 * rsbScene) + bloom * (0.42 + 0.38 * heat + 0.08 * rsbScene)) * kerrShadow
           + kerrGlow + auraTone * aura;
 
   // Shooting stars carry real events: a bright head and a tail that tapers to a hair.
@@ -557,11 +562,11 @@ fn aces(x: vec3f) -> vec3f {
   let px = U.v[6].x;
   let gt = U.v[8].x;
   if (U.v[6].w > 0.5) {
-    // On phones the universe stays luminous above the docked conversation, and full-bright during RSB center-stage.
-    out = out * mix(1.0, 0.68 + 0.32 * rsbScene, smoothstep(0.27, 0.41, uv.y));
+    // On phones the universe stays luminous above the docked conversation, and brightens with typing heat & RSB.
+    out = out * mix(1.0, min(1.0, 0.68 + 0.24 * heat + 0.32 * rsbScene), smoothstep(0.27, 0.41, uv.y));
   } else if (px > 0.0 || gt > 0.0) {
     let frost = pow(aces(bloom * 0.95 + hdr * 0.22 + neb), vec3f(1.0 / 2.2));
-    let g = min(mix(out, frost, 0.44) * (0.72 + 0.14 * heat) + vec3f(0.028, 0.010, 0.054), vec3f(0.26, 0.16, 0.36));
+    let g = min(mix(out, frost, 0.44) * (0.72 + 0.28 * heat) + vec3f(0.028, 0.010, 0.054), vec3f(0.38, 0.22, 0.50));
     var m = 0.0;
     if (px > 0.0) { m = smoothstep(px - 0.0012, px + 0.0012, uv.x); }
     if (gt > 0.0) { m = max(m, smoothstep(gt - 0.03, gt + 0.03, uv.y)); }
@@ -569,7 +574,7 @@ fn aces(x: vec3f) -> vec3f {
     if (px > 0.0) {
       let sx = (uv.x - px) * res.x / dpr;
       let pulse = 0.72 + 0.28 * sin(uv.y * 28.0 - t * 4.5) * heat;
-      out = out + vec3f(0.86, 0.58, 1.0) * exp(-sx * sx / 2.6) * (0.055 + 0.22 * heat) * pulse;
+      out = out + vec3f(0.88, 0.62, 1.0) * exp(-sx * sx / 5.5) * (0.065 + 0.46 * heat) * pulse;
     }
   }
   return vec4f(out, 1.0);
