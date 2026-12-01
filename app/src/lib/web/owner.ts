@@ -336,7 +336,7 @@ TODAY: ${today}`:fullInstruction;
  let candidates:Memory[]=[],context:typeof recent=[];
  const cost=(messages:{role:string;content:string}[])=>messages.reduce((n,m)=>n+new TextEncoder().encode(m.content).length+32,32);
  const fits=(records:Memory[],prior:typeof recent)=>cost([{role:'system',content:render(records)},...prior,user])<=localPromptBudget();
- if(instant){candidates=ranked.slice(0,32);}
+ if(instant){candidates=(ranked.length?ranked:allActive).slice(0,32);}
  else if(isLocalModel()){
   if(!fits([],[]))throw new Error('That message is too long for the on-device context. Try a shorter message or choose hosted AI. Your memories have not changed.');
   for(const record of ranked){if(candidates.length===16)break;if(fits([...candidates,record],context))candidates.push(record);}

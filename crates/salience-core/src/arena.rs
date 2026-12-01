@@ -356,7 +356,7 @@ impl ArenaRuntime {
             }
 
             let has_semantic_tags = tags.iter().any(|t| t.contains(':'));
-            if has_semantic_tags && !matched_terms.is_empty() && (q_valence <= -0.18 || q_valence >= 0.70 || q_arousal >= 0.48) {
+            if has_semantic_tags && (q_valence <= -0.18 || q_valence >= 0.70 || q_arousal >= 0.48 || !matched_terms.is_empty()) {
                 let d_words = words(content);
                 let (d_val, d_aro) = crate::instant::compute_affect(content, &d_words);
                 let surprisal_s0 = surprisal_initial_stability(content);
@@ -368,8 +368,13 @@ impl ArenaRuntime {
                     (q_arousal * d_aro) * 0.65
                 };
                 let rsb_resonance = (surprisal_s0 * 0.55) + affect_contrast;
-                if rsb_resonance >= 0.42 {
+                let has_lexical_or_fst = !matched_terms.is_empty();
+                let zero_overlap_contrast = affect_contrast >= 0.15 && rsb_resonance >= 0.48;
+                if (has_lexical_or_fst && rsb_resonance >= 0.42) || zero_overlap_contrast {
                     ic_sum += rsb_resonance;
+                    if matched_terms.is_empty() {
+                        matched_terms.push("fst:affect-rsb".to_string());
+                    }
                 }
             }
 

@@ -269,8 +269,8 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   const matchedById=new Map<string,string[]>();
   const standingRuleIds:string[]=[];
   const qTerms=terms(message);
-  const arenaWithTerms=arenaRankedHits.filter(ah=>Boolean(ah.matched_terms?.some(t=>t!=='fst:affect-rsb')));
-  const arenaMatchedIds=new Set(arenaWithTerms.map(ah=>ah.id));
+  const arenaWithTerms=arenaRankedHits.filter(ah=>Boolean(ah.matched_terms&&ah.matched_terms.length>0));
+  const arenaMatchedIds=new Set(arenaRankedHits.filter(ah=>Boolean(ah.matched_terms?.some(t=>t!=='fst:affect-rsb'))).map(ah=>ah.id));
 
   // 1. Standing rules from Vestige policy detector + condition/FST/preference-matched safety clauses
   const standingSet=new Set<string>();
@@ -281,6 +281,8 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
     if(item.matched?.length)matchedById.set(m.id,item.matched);
    }
   }
+  // hardcode-scan: closed-class (English wh-interrogative copula openers for fact vs boundary disambiguation)
+  const isFactWhQuery=/^what(?:'s|\s+is|\s+are|\s+was|\s+were)\b/i.test(message.trim());
   for(const m of live){
    if(isMultiSentenceStandingRule(m)&&m.tags.some(t=>CONSTRAINT.test(t))&&(m.tags.some(t=>/^(?:allergy|avoid|boundary):/.test(t))||!message.trim().endsWith('?'))){
     const mTerms=terms(m.content);
@@ -289,11 +291,11 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
       for(const nw of terms(t.slice(t.indexOf(':')+1)))mTerms.delete(nw);
      }
     }
-    let overlap=m.tags.some(t=>/^(?:allergy|diet|condition|medication):/.test(t))&&arenaMatchedIds.has(m.id);
-    if(!overlap){
+    let overlap=!isFactWhQuery&&m.tags.some(t=>/^(?:allergy|diet|condition|medication):/.test(t))&&arenaMatchedIds.has(m.id);
+    if(!overlap&&!isFactWhQuery){
      for(const qw of qTerms)if(mTerms.has(qw)){overlap=true;break;}
     }
-    if(!overlap){
+    if(!overlap&&!isFactWhQuery){
      for(const tag of m.tags){
       if(!CONSTRAINT.test(tag))continue;
       for(const tw of terms(tag.slice(tag.indexOf(':')+1))){
@@ -302,7 +304,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
       if(overlap)break;
      }
     }
-    if(!overlap&&first.intent?.preference&&m.tags.some(t=>/^(?:allergy|diet|condition|medication):/.test(t))){
+    if(!overlap&&!isFactWhQuery&&first.intent?.preference&&m.tags.some(t=>/^(?:allergy|diet|condition|medication):/.test(t))){
      overlap=true;
     }
     if(overlap)standingSet.add(m.id);
@@ -361,16 +363,20 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
     }
     const mTerms=ah.matched_terms??[];
     if(wasSilent){
+     const hasAffectRsb=mTerms.includes('fst:affect-rsb');
      const strongConceptBridge=mTerms.length>=2&&ah.score>=8.5;
-     if(!strongConceptBridge)continue;
+     if(!hasAffectRsb&&!strongConceptBridge)continue;
     }
+    const isAffectRsb=mTerms.includes('fst:affect-rsb');
     const ratio=ah.score/maxArenaScore;
-    if(ratio<0.35)continue;
+    if(ratio<0.35&&!isAffectRsb)continue;
     if(mTerms.length&&!matchedById.has(ah.id)){
      matchedById.set(ah.id,mTerms);
     }
     const existing=rawTurns.find(t=>t.id===ah.id);
-    const boost=sparseLexical
+    const boost=isAffectRsb
+     ?Math.max(1.25,topTurnScore*1.15)
+     :sparseLexical
      ?ratio*Math.max(1.25,topTurnScore*1.15)
      :ratio*Math.max(0.5,topTurnScore*0.45);
     if(existing){
