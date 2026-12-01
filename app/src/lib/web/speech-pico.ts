@@ -132,21 +132,5 @@ export function speakOfflineReply(text: string, rsbMode?: RsbSceneMode): void {
     Boolean(window.AudioContext || (window as Window & { webkitAudioContext?: unknown }).webkitAudioContext);
   if (hasRealAudioWorker) {
     void import('./neural-voice').then(m => m.speakWithStaraVoice(text, { rsbMode })).catch(() => {});
-    return;
-  }
-  if (!('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 0.98;
-    utter.pitch = 1.02;
-    const voices = refreshVoices();
-    const preferred =
-      voices.find(v => /samantha|ava|siri|natural|aria|google us english/i.test(v.name) && v.lang.startsWith('en')) ??
-      voices.find(v => v.lang.startsWith('en'));
-    if (preferred) utter.voice = preferred;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    // Ignore speech synthesis errors in restricted contexts
   }
 }

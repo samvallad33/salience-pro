@@ -5,6 +5,11 @@ import {
   extractVoiceEnvelope,
   getCustomVoiceEndpoint,
   setCustomVoiceEndpoint,
+  STARA_VOICES,
+  getSelectedVoiceId,
+  setSelectedVoiceId,
+  getSelectedVoicePersona,
+  splitIntoSpokenSentences,
 } from '../src/lib/web/neural-voice';
 import { mobileHeart } from '../src/lib/mind/viewport';
 
@@ -98,6 +103,34 @@ describe('Hardware-Split On-Device Neural Voice & Audio-Reactive Heart', () => {
     expect(h.unit).toBeLessThanOrEqual(340 * 0.69);
     expect(h.y).toBeGreaterThan(100);
     expect(h.y).toBeLessThan(260);
+  });
+
+  it('exposes curated natural neural voices, persists selection, and splits replies cleanly for streaming', () => {
+    expect(STARA_VOICES.length).toBeGreaterThanOrEqual(8);
+    expect(STARA_VOICES.map(v => v.id)).toContain('heart');
+    expect(STARA_VOICES.map(v => v.id)).toContain('emma');
+    expect(STARA_VOICES.map(v => v.id)).toContain('michael');
+
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    try {
+      expect(getSelectedVoiceId()).toBe('heart');
+      setSelectedVoiceId('nicole');
+      expect(getSelectedVoiceId()).toBe('nicole');
+      expect(getSelectedVoicePersona().kokoroVoice).toBe('af_nicole');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const sentences = splitIntoSpokenSentences(
+      '✦ Hold on before you order Thai tonight — Maya has a severe peanut allergy from last summer! Let us pick something safe that she actually loves instead. Want me to suggest three nut-free spots nearby?'
+    );
+    expect(sentences.length).toBeGreaterThanOrEqual(2);
+    expect(sentences[0]).not.toContain('✦');
   });
 
   it('persists and clears optional stateless studio voice endpoint cleanly', () => {

@@ -13,7 +13,7 @@
  import AiChooser from './AiChooser.svelte';
  import {isBiometricVaultSupported,isBiometricVaultEnrolled,enrollBiometricVault,removeBiometricVault} from './lib/web/vault-prf';
  import {isVoiceSpeechEnabled,setVoiceSpeechEnabled} from './lib/web/speech-pico';
- import {selectNeuralVoiceSpec,warmupNeuralVoice,isNeuralVoiceWarmed,primeStaraVoiceAudio,getCustomVoiceEndpoint,setCustomVoiceEndpoint} from './lib/web/neural-voice';
+ import {selectNeuralVoiceSpec,warmupNeuralVoice,isNeuralVoiceWarmed,primeStaraVoiceAudio,getCustomVoiceEndpoint,setCustomVoiceEndpoint,STARA_VOICES,getSelectedVoiceId,setSelectedVoiceId,previewStaraVoice,stopStaraVoice} from './lib/web/neural-voice';
 
  let {onDone,recording=true}:{onDone?:()=>void;recording?:boolean}=$props();
  let status=$state<OwnerStatus|null>(null);
@@ -39,6 +39,8 @@
  let vaultSupported=$state(__WEB__&&isBiometricVaultSupported());
  let voiceSpeak=$state(__WEB__&&isVoiceSpeechEnabled());
  const voiceSpec=selectNeuralVoiceSpec();
+ let selectedVoice=$state(__WEB__?getSelectedVoiceId():'heart');
+ let previewingVoice=$state<string|null>(null);
  let neuralWarmed=$state(__WEB__&&isNeuralVoiceWarmed());
  let picoProgress=$state<number|null>(null);
  const initialVoiceEp=__WEB__?getCustomVoiceEndpoint():null;
@@ -61,6 +63,19 @@
    const ok=await warmupNeuralVoice((pct)=>{picoProgress=pct;}).catch(()=>false);
    neuralWarmed=ok||isNeuralVoiceWarmed();picoProgress=null;
   }
+ }
+ async function pickVoice(id:string){
+  primeStaraVoiceAudio();
+  selectedVoice=setSelectedVoiceId(id).id;
+  flash('voice');
+  if(previewingVoice===id){stopStaraVoice();previewingVoice=null;picoProgress=null;return;}
+  previewingVoice=id;picoProgress=neuralWarmed?null:1;
+  await previewStaraVoice(id,{
+   onProgress:(pct)=>{if(previewingVoice===id)picoProgress=pct;},
+   onStart:()=>{if(previewingVoice===id){picoProgress=null;neuralWarmed=true;}},
+   onEnd:()=>{if(previewingVoice===id){previewingVoice=null;picoProgress=null;}},
+   onError:(msg)=>{error=msg;previewingVoice=null;picoProgress=null;}
+  });
  }
  function saveStudioVoice(){
   setCustomVoiceEndpoint(studioVoiceUrl,studioVoiceModel);
@@ -245,8 +260,16 @@
     <p class="acts"><button class="textlink" onclick={()=>void toggleBiometricVault()}>{vaultEnrolled?'Remove FaceID / TouchID Hardware Vault':'Lock Star Universe with FaceID / TouchID (WebAuthn PRF)'}</button>{#if saved==='vault'}<span class="ok">Saved ✓</span>{/if}</p>
     <p class="hint">Derives an AES-256-GCM key directly inside your device Secure Enclave or TPM (0 bytes added) to encrypt the OPFS Write-Ahead Log and gate WebMCP access.</p>
    {/if}
-   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`On-Device Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable On-Device Neural Voice (${voiceSpec.modelLabel})`}</button> · <button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Caching {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
-   <p class="hint">100% local neural synthesis in a background worker (Kokoro-82M WebGPU/WASM on desktop · KittenTTS Nano 25 MB on mobile), modulated by RSB emotion cadence and piped live into the Cosmic Heart.</p>
+   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`Auto-Speak Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable Auto-Speak Neural Voice (${voiceSpec.modelLabel})`}</button> · <button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Warming voice {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
+   <p class="hint">100% local studio-grade neural synthesis (Kokoro-82M on desktop · KittenTTS Nano on mobile), zero robotic OS voices. Modulated by Retroactive Salience emotional cadence and piped live into the Cosmic Heart.</p>
+   <div class="voice-grid" role="radiogroup" aria-label="Choose Stara's voice">
+    {#each STARA_VOICES as v (v.id)}
+     <button type="button" class="voice-opt" class:on={selectedVoice===v.id} class:playing={previewingVoice===v.id} role="radio" aria-checked={selectedVoice===v.id} onclick={()=>void pickVoice(v.id)}>
+      <span class="v-top"><b>{v.name}</b><small>{v.accent}</small></span>
+      <span class="v-vibe">{previewingVoice===v.id?'◈ speaking…':v.vibe}</span>
+     </button>
+    {/each}
+   </div>
    {#if showStudioVoice}
     <form class="fields" onsubmit={(e)=>{e.preventDefault();saveStudioVoice();}}>
      <label><span>Optional stateless `/v1/audio/speech` endpoint (Orpheus 3B / Chatterbox / vLLM)</span><input bind:value={studioVoiceUrl} placeholder="https://your-stateless-voice.example/v1/audio/speech"/></label>
@@ -407,4 +430,15 @@
  .confirm-wipe{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;background:rgba(255,112,96,.22);border:1px solid rgba(255,132,116,.62);color:#ffdcd6;font:600 13px ui-sans-serif,system-ui;transition:background .18s,color .18s}
  .confirm-wipe:hover:not(:disabled){background:rgba(255,98,82,.38);color:#fff}
  .confirm-wipe:disabled{opacity:.45;cursor:default}
+ .voice-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin-top:4px}
+ .voice-opt{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:2px;padding:9px 11px;border-radius:12px;border:1px solid #4a3d7866;background:rgba(16,12,32,.62);transition:border-color .18s,background .18s,box-shadow .18s}
+ .voice-opt:hover,.voice-opt:focus-visible{border-color:#cbb0ff;background:rgba(28,20,56,.82)}
+ .voice-opt.on{border-color:#ffd98a;background:rgba(44,30,18,.52);box-shadow:0 0 18px rgba(255,205,112,.22)}
+ .voice-opt.playing{border-color:#82f9dc;box-shadow:0 0 20px rgba(111,243,214,.28)}
+ .voice-opt .v-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+ .voice-opt b{font:600 13.5px ui-sans-serif,system-ui;color:#fff}
+ .voice-opt small{font:600 9.5px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#a89ec8}
+ .voice-opt.on small{color:#ffd98a}
+ .voice-opt .v-vibe{font-size:11.5px;color:#b8b0d4}
+ .voice-opt.playing .v-vibe{color:#82f9dc}
 </style>

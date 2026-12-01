@@ -13,7 +13,8 @@
  import {mind,asField,on,emit,cache,supersede,memories,takeCompose,takeEvents,askAbout,ago,panelLeft,type ChatEvent} from './lib/mind/bus';
  import {fly,burst} from './lib/mind/flight';
  import {primeRsbAudio,selectRsbScene} from './lib/mind/rsb-director';
- import {speakWithStaraVoice,stopStaraVoice,primeStaraVoiceAudio} from './lib/web/neural-voice';
+ import {speakWithStaraVoice,stopStaraVoice,primeStaraVoiceAudio,getSelectedVoicePersona,warmupNeuralVoice,isNeuralVoiceWarmed} from './lib/web/neural-voice';
+ import {isVoiceSpeechEnabled,setVoiceSpeechEnabled} from './lib/web/speech-pico';
  import {captureSupported} from './lib/mind/capture';
  import {loadLivingDemoLife,resetLivingDemoLife} from './lib/web/demo-life';
  import {evaluateTimeCapsules} from './lib/web/time-capsules';
@@ -115,7 +116,7 @@
  // The composer's warmth: every key adds heat, focus keeps an ember, and it cools when you stop.
  let heat=$state(0);
  let focused=$state(false);
- $effect(()=>{if(!active){input?.blur();focused=false;detailsOpen=false;mind.engine?.setTyping(false);stopStaraVoice();speakingLine=null;voiceWarmPct=null;}});
+ $effect(()=>{if(!active){input?.blur();focused=false;detailsOpen=false;mind.engine?.setTyping(false);stopLiveVoice();stopStaraVoice();speakingLine=null;voiceWarmPct=null;}});
  let detailsOpen=$state(false);
  let localProgress=$state<{phase:string;loaded:number;total:number;detail?:string;modelLabel?:string}|null>(null);
  let replyDraft=$state('');
@@ -130,6 +131,71 @@
  let heldLines=$state<number[]>([]);
  let speakingLine=$state<number|null>(null);
  let voiceWarmPct=$state<number|null>(null);
+ let liveVoice=$state(false);
+ let listening=$state(false);
+ let voiceError=$state('');
+ let recognition:{stop:()=>void;abort:()=>void}|null=null;
+ const micSupported=typeof window!=='undefined'&&Boolean((window as unknown as {SpeechRecognition?:unknown;webkitSpeechRecognition?:unknown}).SpeechRecognition||(window as unknown as {webkitSpeechRecognition?:unknown}).webkitSpeechRecognition);
+ function stopListening(){
+  if(recognition){try{recognition.abort();}catch{/* ignore */}recognition=null;}
+  listening=false;
+ }
+ function stopLiveVoice(){
+  liveVoice=false;
+  stopListening();
+ }
+ function startListening(){
+  if(!__WEB__||!micSupported||!active||busy||outOfMessages||ageAsked)return;
+  stopListening();
+  stopStaraVoice();speakingLine=null;voiceWarmPct=null;voiceError='';
+  const Ctor=(window as unknown as {SpeechRecognition?:new()=>any;webkitSpeechRecognition?:new()=>any}).SpeechRecognition??(window as unknown as {webkitSpeechRecognition?:new()=>any}).webkitSpeechRecognition;
+  if(!Ctor)return;
+  const rec=new Ctor();
+  rec.continuous=false;
+  rec.interimResults=true;
+  rec.lang=navigator.language||'en-US';
+  let finalText='';
+  rec.onstart=()=>{listening=true;mind.engine?.setIdle(false);};
+  rec.onresult=(ev:any)=>{
+   let interim='';
+   for(let k=ev.resultIndex;k<ev.results.length;k++){
+    const txt=String(ev.results[k][0]?.transcript??'');
+    if(ev.results[k].isFinal)finalText+=txt;
+    else interim+=txt;
+   }
+   const combined=(finalText+interim).trim();
+   if(combined){draft=combined;mind.engine?.setIdle(false);}
+  };
+  rec.onerror=(ev:any)=>{
+   listening=false;recognition=null;
+   if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){
+    liveVoice=false;
+    voiceError='Microphone access was denied. Allow mic permission to use Live Voice Mode.';
+   }
+  };
+  rec.onend=()=>{
+   listening=false;recognition=null;
+   const readyText=draft.trim();
+   if(readyText&&!busy&&!outOfMessages&&!ageAsked){void send();}
+   else if(liveVoice&&active&&!busy&&speakingLine===null){setTimeout(()=>{if(liveVoice&&active&&!busy&&speakingLine===null&&!listening)startListening();},450);}
+  };
+  recognition=rec;
+  try{rec.start();}catch{listening=false;recognition=null;}
+ }
+ function toggleLiveVoice(){
+  primeStaraVoiceAudio();
+  primeRsbAudio();
+  voiceError='';
+  if(liveVoice){
+   stopLiveVoice();
+   stopStaraVoice();speakingLine=null;voiceWarmPct=null;
+   return;
+  }
+  liveVoice=true;
+  setVoiceSpeechEnabled(true);
+  if(!isNeuralVoiceWarmed())void warmupNeuralVoice().catch(()=>{});
+  if(micSupported)startListening();
+ }
  let demoLoading=$state(false);
  let demoActive=$state(false);
  let confirmExitDemo=$state(false);
@@ -219,10 +285,11 @@
    void fly({from:{x:r.left+r.width/2,y:r.top+r.height/2,r:5},to:()=>{const h=e0.heart();return {x:h.x,y:h.y,r:5};},tone:'gold',duration:760,impact:'small',onDock:()=>e0.tapHeart()});
   }else e0?.tapHeart();
  }
- function speakLine(lineIdx:number,line:Line){
+ function speakLine(lineIdx:number,line:Line,autoResume=false){
   if(typeof window==='undefined')return;
-  if(speakingLine===lineIdx){stopStaraVoice();speakingLine=null;voiceWarmPct=null;return;}
+  if(speakingLine===lineIdx&&!autoResume){stopStaraVoice();speakingLine=null;voiceWarmPct=null;return;}
   primeStaraVoiceAudio();
+  voiceError='';
   const cb0=line.turn?.came_back[0];
   const mem=cb0?memories.get(cb0.memory_id):undefined;
   const rsbMode=cb0?selectRsbScene({
@@ -243,9 +310,16 @@
   voiceWarmPct=null;
   void speakWithStaraVoice(plain(line.text),{
    rsbMode,
+   rsbAwakened:Boolean(cb0),
    onProgress:(pct)=>{if(speakingLine===lineIdx)voiceWarmPct=pct;},
    onStart:()=>{if(speakingLine===lineIdx)voiceWarmPct=null;},
-   onEnd:()=>{if(speakingLine===lineIdx){speakingLine=null;voiceWarmPct=null;}}
+   onError:(msg)=>{voiceError=msg;},
+   onEnd:()=>{
+    if(speakingLine===lineIdx){speakingLine=null;voiceWarmPct=null;}
+    if((autoResume||liveVoice)&&active&&!busy&&micSupported&&!outOfMessages&&!ageAsked){
+     setTimeout(()=>{if(liveVoice&&active&&!busy&&speakingLine===null&&!listening)startListening();},380);
+    }
+   }
   });
  }
  function pullThread(line:Line){
@@ -524,7 +598,11 @@
    // The reply is ready. Let the real memory animation run alongside it.
    const delay=still?0:0.08;
    const voiceKey=crypto.randomUUID();
-   lines=[...lines,{role:'assistant',text:turn.reply,turn,voiceKey,...(replyDraft||turn.memoryEngine==='browser-rust-quote-v1'||turn.memoryEngine==='browser-h2sk-v1'?{}:{reveal:delay}),...(quiet?{offRecord:true}:{})}];
+   const replyLine:Line={role:'assistant',text:turn.reply,turn,voiceKey,...(replyDraft||turn.memoryEngine==='browser-rust-quote-v1'||turn.memoryEngine==='browser-h2sk-v1'?{}:{reveal:delay}),...(quiet?{offRecord:true}:{})};
+   lines=[...lines,replyLine];
+   if(__WEB__&&(liveVoice||isVoiceSpeechEnabled())&&!turn.held){
+    speakLine(lines.length-1,replyLine,liveVoice);
+   }
    setTimeout(()=>mind.engine?.flare(turn.used),(delay+0.3)*1000);
    status=await owner.status().catch(()=>status);
   }catch(err){
@@ -551,6 +629,7 @@
  }
 
  function onInput(){
+  if(speakingLine!==null){stopStaraVoice();speakingLine=null;voiceWarmPct=null;}
   heat=Math.min(1,heat+0.24);warm();
   mind.engine?.setIdle(false);
   const r=composer?.getBoundingClientRect();
@@ -1005,11 +1084,32 @@
    {/each}
   </p>
  {/if}
- <form class="composer" class:quiet={offRecord} class:rsb-glow={whisper.length>0} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
-  <textarea data-stara-compose bind:this={input} bind:value={draft} onkeydown={onKey} oninput={onInput} rows="2" placeholder={`Talk to ${persona.companion}…`} aria-label="Message"
+ {#if __WEB__&&liveVoice}
+  <p class="radar-line live-voice-bar" role="status" aria-live="polite">
+   <span class="spark" aria-hidden="true">◈</span>
+   <span class="radar-lead">Live voice · {getSelectedVoicePersona().name}</span>
+   <span>{listening?'listening…':speakingLine!==null?(voiceWarmPct!==null?`warming voice ${voiceWarmPct}%`:'speaking…'):busy?'remembering…':'ready'}</span>
+   <button type="button" class="textlink" onclick={()=>emit('settings',true)}>change voice</button>
+   <button type="button" class="textlink" onclick={stopLiveVoice}>end voice</button>
+  </p>
+ {/if}
+ {#if voiceError}<p class="chathint" role="alert">{voiceError}</p>{/if}
+ <form class="composer" class:quiet={offRecord} class:rsb-glow={whisper.length>0||listening} style:--heat={heat} bind:this={composer} onsubmit={(e)=>{e.preventDefault();void send();}}>
+  <textarea data-stara-compose bind:this={input} bind:value={draft} onkeydown={onKey} oninput={onInput} rows="2" placeholder={listening?'Listening… speak naturally':`Talk to ${persona.companion}…`} aria-label="Message"
    onfocus={()=>{focused=true;detailsOpen=false;mind.engine?.setTyping(true);}}
    onblur={()=>{focused=false;mind.engine?.setTyping(false);}}></textarea>
-  <button type="submit" disabled={busy||!draft.trim()||outOfMessages||ageAsked}>Send <span aria-hidden="true">↵</span></button>
+  <div class="compose-acts">
+   {#if __WEB__}
+    <button type="button" class="mic-btn" class:live={liveVoice} class:listening aria-pressed={liveVoice}
+     aria-label={liveVoice?'Stop Live Voice Mode':'Start Live Voice Mode'}
+     title={micSupported?'Live Voice Mode (speak & hear Stara respond)':'Auto-speak replies in Stara’s neural voice'}
+     disabled={outOfMessages||ageAsked}
+     onclick={toggleLiveVoice}>
+     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>
+    </button>
+   {/if}
+   <button type="submit" disabled={busy||!draft.trim()||outOfMessages||ageAsked}>Send <span aria-hidden="true">↵</span></button>
+  </div>
  </form>
  <button class="leave-compose" aria-label="Return to conversation" onclick={()=>input.blur()}>Back to chat</button>
   {#if showSupport}<p class="helpline">Need to talk to someone now? Call or text 988 in the US · <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>helplines everywhere</button></p>{/if}
@@ -1290,6 +1390,13 @@
  .composer button{all:unset;cursor:pointer;min-height:44px;padding:0 4px;font:600 13.5px ui-sans-serif,system-ui;color:color-mix(in srgb,#d9c9fa,#ffffff calc(var(--heat,0) * 100%));text-shadow:0 0 calc(var(--heat,0) * 16px) #b48cff;transition:color .2s}
  .composer button:hover:not(:disabled){color:#fff;text-shadow:0 0 14px #b48cff}
  .composer button:disabled{opacity:.4;cursor:default}
+ .compose-acts{display:flex;align-items:center;gap:8px}
+ .composer .mic-btn{display:grid;place-items:center;width:36px;height:36px;min-height:36px;padding:0;border-radius:999px;color:#c9b8f2;border:1px solid transparent;transition:color .2s,border-color .2s,box-shadow .2s,background .2s}
+ .composer .mic-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+ .composer .mic-btn:hover:not(:disabled),.composer .mic-btn:focus-visible{color:#fff;border-color:#b48cff66;background:#b48cff18}
+ .composer .mic-btn.live{color:#ffd98a;border-color:#ffd98a66;background:rgba(255,217,138,.12);box-shadow:0 0 14px rgba(255,205,112,.35)}
+ .composer .mic-btn.listening{color:#fff;border-color:#82f9dc;background:rgba(111,243,214,.20);box-shadow:0 0 18px rgba(111,243,214,.55)}
+ .live-voice-bar{color:#ffe6b5}
 
  /* The orientation's example: real lines, set apart by a quiet label and a thread down its side. */
  .example{display:grid;gap:18px;padding:4px 0 4px 16px;position:relative;animation:fadeup .4s ease-out both}

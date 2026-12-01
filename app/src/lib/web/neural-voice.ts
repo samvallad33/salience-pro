@@ -38,9 +38,127 @@ export interface VoiceEnvelope {
   treble: number;
 }
 
+export interface StaraVoicePersona {
+  id: string;
+  name: string;
+  vibe: string;
+  accent: 'US' | 'UK';
+  gender: 'female' | 'male';
+  kokoroVoice: string;
+  kittenVoice: string;
+  baseSpeed: number;
+  warmthHz: number;
+}
+
+/**
+ * Curated studio-grade neural voices (Kokoro-82M v1.0 on desktop, KittenTTS Nano on mobile).
+ * Every voice is selected strictly from the highest-naturalness tier — zero robotic voices.
+ */
+// hardcode-scan: protocol (Kokoro-82M v1.0 and KittenTTS Nano voice registry IDs)
+export const STARA_VOICES: readonly StaraVoicePersona[] = Object.freeze([
+  { id: 'heart', name: 'Heart', vibe: 'Warm & intimate', accent: 'US', gender: 'female', kokoroVoice: 'af_heart', kittenVoice: 'Bella', baseSpeed: 0.97, warmthHz: 8800 },
+  { id: 'bella', name: 'Bella', vibe: 'Bright & expressive', accent: 'US', gender: 'female', kokoroVoice: 'af_bella', kittenVoice: 'Luna', baseSpeed: 1.0, warmthHz: 10200 },
+  { id: 'nicole', name: 'Nicole', vibe: 'Soft late-night whisper', accent: 'US', gender: 'female', kokoroVoice: 'af_nicole', kittenVoice: 'Bella', baseSpeed: 0.94, warmthHz: 7400 },
+  { id: 'sarah', name: 'Sarah', vibe: 'Clear & grounded', accent: 'US', gender: 'female', kokoroVoice: 'af_sarah', kittenVoice: 'Luna', baseSpeed: 0.99, warmthHz: 9600 },
+  { id: 'emma', name: 'Emma', vibe: 'Warm British poise', accent: 'UK', gender: 'female', kokoroVoice: 'bf_emma', kittenVoice: 'Bella', baseSpeed: 0.96, warmthHz: 9200 },
+  { id: 'michael', name: 'Michael', vibe: 'Warm & steady', accent: 'US', gender: 'male', kokoroVoice: 'am_michael', kittenVoice: 'Bruno', baseSpeed: 0.98, warmthHz: 8200 },
+  { id: 'fenrir', name: 'Fenrir', vibe: 'Deep & resonant', accent: 'US', gender: 'male', kokoroVoice: 'am_fenrir', kittenVoice: 'Hugo', baseSpeed: 0.95, warmthHz: 7600 },
+  { id: 'fable', name: 'Fable', vibe: 'British storyteller', accent: 'UK', gender: 'male', kokoroVoice: 'bm_fable', kittenVoice: 'Leo', baseSpeed: 0.96, warmthHz: 8600 },
+]);
+
 const ENDPOINT_KEY = 'stara.voice.endpoint';
 const ENDPOINT_MODEL_KEY = 'stara.voice.endpoint.model';
 const WARMED_TIER_KEY = 'stara.voice.neural.warmed';
+const SELECTED_VOICE_KEY = 'stara.voice.persona.v1';
+
+export function getSelectedVoiceId(): string {
+  if (typeof localStorage === 'undefined') return 'heart';
+  try {
+    const saved = localStorage.getItem(SELECTED_VOICE_KEY);
+    if (saved && STARA_VOICES.some(v => v.id === saved)) return saved;
+  } catch {
+    /* ignore */
+  }
+  return 'heart';
+}
+
+export function setSelectedVoiceId(id: string): StaraVoicePersona {
+  const persona = STARA_VOICES.find(v => v.id === id) ?? STARA_VOICES[0];
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SELECTED_VOICE_KEY, persona.id);
+    }
+  } catch {
+    /* ignore */
+  }
+  return persona;
+}
+
+export function getSelectedVoicePersona(overrideId?: string): StaraVoicePersona {
+  const id = overrideId ?? getSelectedVoiceId();
+  return STARA_VOICES.find(v => v.id === id) ?? STARA_VOICES[0];
+}
+
+/** Clean markdown/symbols and split long replies into natural spoken sentences for low-latency streaming. */
+export function splitIntoSpokenSentences(raw: string): string[] {
+  const cleaned = raw
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[✦◈↳→←•*_`#]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= 130) return [cleaned];
+
+  const parts = cleaned.match(/[^.!?…]+(?:[.!?…]+|$)/g) ?? [cleaned];
+  const merged: string[] = [];
+  for (const part of parts) {
+    const s = part.trim();
+    if (!s) continue;
+    if (merged.length > 0 && merged[merged.length - 1].length < 36 && merged[merged.length - 1].length + s.length < 150) {
+      merged[merged.length - 1] = `${merged[merged.length - 1]} ${s}`;
+    } else {
+      merged.push(s);
+    }
+  }
+  return merged.length ? merged : [cleaned];
+}
+
+function applySoftEdges(pcm: Float32Array, sampleRate: number): Float32Array {
+  const fade = Math.min(Math.floor(sampleRate * 0.014), Math.floor(pcm.length / 4));
+  if (fade <= 1) return pcm;
+  const out = new Float32Array(pcm);
+  for (let i = 0; i < fade; i++) {
+    const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / fade);
+    out[i] *= g;
+    out[out.length - 1 - i] *= g;
+  }
+  return out;
+}
+
+/** Subtle studio-warm harmonic breath right before an RSB memory awakening speaks. */
+function playRsbVoiceBreath(ctx: AudioContext, mode: RsbSceneMode): void {
+  try {
+    const now = ctx.currentTime;
+    const freqs = mode === 'alert' ? [523.25, 659.25] : mode === 'eureka' ? [587.33, 880] : [392.0, 587.33];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[i], now + i * 0.035);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.035, now + i * 0.035 + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.035 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.035);
+      osc.stop(now + i * 0.035 + 0.36);
+    }
+  } catch {
+    /* non-critical shimmer */
+  }
+}
 
 /**
  * Hardware-split neural TTS tier selector matching `graphics-tier.ts`:
@@ -482,35 +600,52 @@ function playFallbackWebSpeechReactive(
 
 export interface SpeakStaraOptions {
   rsbMode?: RsbSceneMode;
+  rsbAwakened?: boolean;
+  voiceId?: string;
   onProgress?: (pct: number, detail: string) => void;
   onStart?: (engineUsed: 'neural' | 'endpoint' | 'speech-fallback') => void;
   onEnd?: () => void;
+  onError?: (reason: string) => void;
 }
 
 /**
- * Speaks `text` with Stara's Hardware-Split Neural Voice (Kokoro-82M on desktop,
- * KittenTTS Nano on mobile TBDR, or stateless studio endpoint if configured),
- * modulated by RSB emotional cadence and streaming live audio-reactive pulses into
- * the Cosmic Heart.
+ * Speaks `text` with Stara's curated On-Device Neural Voice (Kokoro-82M on desktop,
+ * KittenTTS Nano on mobile TBDR, or stateless studio endpoint if configured).
+ * Sentence-streamed for fast first-word playback, modulated by RSB emotional cadence,
+ * and piped live into the 3D Cosmic Heart. NEVER falls back to robotic OS speechSynthesis.
  */
 export async function speakWithStaraVoice(
   text: string,
   opts: SpeakStaraOptions = {}
 ): Promise<void> {
-  const clean = text.trim();
-  if (!clean) {
+  const sentences = splitIntoSpokenSentences(text);
+  if (!sentences.length) {
     opts.onEnd?.();
     return;
   }
 
   stopStaraVoice();
-  const cadence = cadenceForRsbScene(opts.rsbMode ?? 'embrace');
+  const baseCadence = cadenceForRsbScene(opts.rsbMode ?? 'embrace');
+  const persona = getSelectedVoicePersona(opts.voiceId);
+  const speedShift = baseCadence.speed - 0.98;
+  const effectiveSpeed = Math.max(0.84, Math.min(1.12, Number((persona.baseSpeed + speedShift).toFixed(2))));
+  const effectiveCadence: RsbVoiceCadence = {
+    ...baseCadence,
+    speed: effectiveSpeed,
+    warmLowpassHz: Math.round((persona.warmthHz + baseCadence.warmLowpassHz) / 2),
+  };
+
   const ctx = getOrCreateVoiceAudioCtx();
   let cancelled = false;
+  let stopPlayback: (() => void) | null = null;
 
   activeStopFn = () => {
     cancelled = true;
+    stopPlayback?.();
+    stopPlayback = null;
   };
+
+  const fullClean = sentences.join(' ');
 
   // 1. Optional Stateless Studio Endpoint (Orpheus 3B / Chatterbox / OpenAI-compatible /v1/audio/speech)
   const customEndpoint = getCustomVoiceEndpoint();
@@ -521,9 +656,9 @@ export async function speakWithStaraVoice(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           model: customEndpoint.model,
-          input: clean,
-          voice: cadence.kokoroVoice,
-          speed: cadence.speed,
+          input: fullClean,
+          voice: persona.kokoroVoice,
+          speed: effectiveCadence.speed,
           response_format: 'wav',
         }),
       });
@@ -531,11 +666,18 @@ export async function speakWithStaraVoice(
         const ab = await res.arrayBuffer();
         const decoded = await ctx.decodeAudioData(ab.slice(0));
         if (!cancelled) {
+          if (opts.rsbAwakened) playRsbVoiceBreath(ctx, effectiveCadence.mode);
           opts.onStart?.('endpoint');
-          activeStopFn = playAudioBufferReactive(ctx, decoded, cadence, () => {
+          await new Promise<void>(resolve => {
+            stopPlayback = playAudioBufferReactive(ctx, decoded, effectiveCadence, () => {
+              stopPlayback = null;
+              resolve();
+            });
+          });
+          if (!cancelled) {
             activeStopFn = null;
             opts.onEnd?.();
-          });
+          }
           return;
         }
       }
@@ -544,16 +686,15 @@ export async function speakWithStaraVoice(
     }
   }
 
-  // 2. On-Device Hardware-Split Neural Synthesis (Kokoro-82M q8 / KittenTTS Nano q8)
+  // 2. Sentence-Streamed On-Device Neural Synthesis (Kokoro-82M q8 / KittenTTS Nano q8)
   const worker = getOrSpawnWorker();
   if (worker && ctx) {
     const spec = selectNeuralVoiceSpec();
-    const id = ++reqSeq;
-    const voice = spec.tier === 'kokoro-82m-q8' ? cadence.kokoroVoice : cadence.kittenVoice;
-    const alreadyWarmed = isNeuralVoiceWarmed();
+    const voice = spec.tier === 'kokoro-82m-q8' ? persona.kokoroVoice : persona.kittenVoice;
 
-    const synthPromise = new Promise<{ pcm: Float32Array; sampleRate: number } | null>(
-      (resolve, reject) => {
+    const synthSentence = (sentence: string) =>
+      new Promise<{ pcm: Float32Array; sampleRate: number } | null>((resolve, reject) => {
+        const id = ++reqSeq;
         pendingJobs.set(id, {
           onProgress: opts.onProgress,
           resolve,
@@ -563,50 +704,73 @@ export async function speakWithStaraVoice(
           type: 'synthesize',
           id,
           tier: spec.tier,
-          text: clean,
+          text: sentence,
           voice,
-          speed: cadence.speed,
+          speed: effectiveCadence.speed,
           preferWebGpu: spec.preferWebGpu,
         });
-      }
-    );
+      });
 
     try {
-      // If weights are not yet cached and download takes > 2.4s on cold cellular/Wi-Fi,
-      // speak immediately via syllabic-reactive fallback while weights finish caching in background!
-      const result = alreadyWarmed
-        ? await synthPromise
-        : await Promise.race([
-            synthPromise,
-            new Promise<'cold-timeout'>(r => setTimeout(() => r('cold-timeout'), 2400)),
-          ]);
+      let started = false;
+      let nextPromise: Promise<{ pcm: Float32Array; sampleRate: number } | null> | null = synthSentence(sentences[0]);
 
-      if (cancelled) return;
+      for (let i = 0; i < sentences.length; i++) {
+        if (cancelled) return;
+        const currentPromise = nextPromise ?? synthSentence(sentences[i]);
+        // Pre-synthesize the next sentence in parallel while the current sentence plays!
+        nextPromise = i + 1 < sentences.length ? synthSentence(sentences[i + 1]) : null;
 
-      if (result && result !== 'cold-timeout' && result.pcm.length > 0) {
-        const audioBuf = ctx.createBuffer(1, result.pcm.length, result.sampleRate);
-        audioBuf.getChannelData(0).set(result.pcm);
-        opts.onStart?.('neural');
-        activeStopFn = playAudioBufferReactive(ctx, audioBuf, cadence, () => {
-          activeStopFn = null;
-          opts.onEnd?.();
+        const result = await currentPromise;
+        if (cancelled) return;
+        if (!result || result.pcm.length === 0) continue;
+
+        const smoothPcm = applySoftEdges(result.pcm, result.sampleRate);
+        const audioBuf = ctx.createBuffer(1, smoothPcm.length, result.sampleRate);
+        audioBuf.getChannelData(0).set(smoothPcm);
+
+        if (!started) {
+          started = true;
+          if (opts.rsbAwakened) playRsbVoiceBreath(ctx, effectiveCadence.mode);
+          opts.onStart?.('neural');
+        }
+
+        await new Promise<void>(resolve => {
+          stopPlayback = playAudioBufferReactive(ctx, audioBuf, effectiveCadence, () => {
+            stopPlayback = null;
+            resolve();
+          });
         });
-        return;
       }
 
-      if (result === 'cold-timeout') {
-        // Keep synthPromise alive in background so CacheStorage finishes warming!
-        void synthPromise.catch(() => {});
+      if (!cancelled) {
+        activeStopFn = null;
+        opts.onEnd?.();
       }
-    } catch {
-      // Fall through to reactive Web Speech fallback
+      return;
+    } catch (err) {
+      if (!cancelled) {
+        activeStopFn = null;
+        opts.onError?.(err instanceof Error ? err.message : 'Neural voice could not start right now.');
+        opts.onEnd?.();
+      }
+      return;
     }
   }
 
   if (cancelled) return;
-  opts.onStart?.('speech-fallback');
-  activeStopFn = playFallbackWebSpeechReactive(clean, cadence, () => {
-    activeStopFn = null;
-    opts.onEnd?.();
-  });
+  activeStopFn = null;
+  opts.onError?.('On-device neural voice requires Web Audio & Web Workers in this browser.');
+  opts.onEnd?.();
+}
+
+export function previewStaraVoice(
+  voiceId: string,
+  opts?: Omit<SpeakStaraOptions, 'voiceId'>
+): Promise<void> {
+  const persona = getSelectedVoicePersona(voiceId);
+  return speakWithStaraVoice(
+    `Hi, I’m ${persona.name}. When something from your past suddenly matters today, I’ll light it up before you miss a beat.`,
+    { ...opts, voiceId: persona.id, rsbMode: 'embrace', rsbAwakened: true }
+  );
 }
