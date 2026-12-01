@@ -332,7 +332,7 @@
    <h1>Hi{(persona.user??status?.name)?` ${persona.user??status?.name}`:''}</h1>
    {#if status?.health}
     <p class="tally">
-     <button onclick={()=>{view='explore';source=null;query='';}}><b use:countUp={status.health.totalMemories}>0</b> memories</button>
+     <button onclick={()=>{view='explore';source=null;query='';}}><b use:countUp={status.health.totalMemories}>0</b> {status.health.totalMemories===1?'memory':'memories'}</button>
      <button onclick={()=>view='activity'}><b use:countUp={cameToday}>0</b> came back today</button>
     </p>
    {/if}
@@ -342,7 +342,7 @@
     {/each}
    </div>
    <label class="sr" for="memory-search">Search your memories</label>
-   <input id="memory-search" class="seek" type="search" placeholder="Search people, places, words or an AI" bind:value={query} oninput={search}/>
+   <input id="memory-search" class="seek" type="search" placeholder="Search people, places, or memories" bind:value={query} oninput={search}/>
    {#if note}<p class="hint" class:bad={note.bad} role="status">{note.text}<button class="x" aria-label="Dismiss" onclick={()=>note=null}>×</button></p>{/if}
   </div>
  {/if}
@@ -437,7 +437,7 @@
       {#each sources as s (s)}<button class="ent src" class:on={source===s} aria-pressed={source===s} onclick={()=>source=source===s?null:s}>{s}</button>{/each}
      </div>
     {/if}
-     <p class="count">{query.trim()?`${found.length} ${found.length===1?'memory matches':'memories match'} “${query.trim()}”`:`${found.length} memories, newest first`}</p>
+     <p class="count">{query.trim()?`${found.length} ${found.length===1?'memory matches':'memories match'} “${query.trim()}”`:found.length===1?'1 memory':`${found.length} memories, newest first`}</p>
      <ol class="mems">{#each found.slice(0,shown) as m (m.id)}{@render memoryCard(m)}{/each}</ol>
      {#if found.length>shown}<button class="more" onclick={()=>shown+=30}>Show more</button>{/if}
      {#if !found.length}<p class="quiet">Nothing matches yet. Try a person’s name, a place, or the name of an AI.</p>{/if}
@@ -697,6 +697,6 @@
  .setup{max-width:760px}
 
  @media (prefers-reduced-motion:reduce){.why{animation:none}}
- @media (max-width:900px){.hud{left:18px;top:70px;max-width:calc(100vw - 36px)}.drift{left:18px;top:300px;width:calc(100vw - 36px)}}
+ @media (max-width:900px){.hud{left:18px;top:70px;max-width:calc(100vw - 36px)}.drift{left:18px;top:276px;bottom:18px;width:calc(100vw - 36px);box-sizing:border-box;padding-right:6px}}
  @media (max-width:760px){.page{padding:10vh 16px 10vh}}
 </style>

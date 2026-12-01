@@ -409,7 +409,7 @@
    {/each}
   </div>
 
-  {#if !constellations.length}
+  {#if !constellations.length && !clearLeft}
    <div class="empty-atlas">
     <p class="empty-eyebrow">✦ UNCHARTED DEEP SPACE</p>
     <h2>Your constellations form as you talk.</h2>
@@ -432,7 +432,8 @@
    </div>
   {/if}
 
-  <!-- High-Contrast Velvet Horizon Bottom Dock (100% legible!) -->
+  <!-- High-Contrast Velvet Horizon Bottom Dock (only in Constellation Atlas view, never under Explore/Activity) -->
+  {#if !clearLeft}
   <footer class="bottom-dock" role="group" aria-label="Celestial Atlas controls">
    {#if driftDays>0 && driftReport.driftingAnchors.length}
     <p class="drift-alert">
@@ -462,6 +463,7 @@
     </div>
    </div>
   </footer>
+  {/if}
 
  {:else}
   <!-- ==================== STEP 2: SPACIOUS CONSTELLATION DEEP-VIEW (ZERO CLIPPING!) ==================== -->
