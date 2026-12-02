@@ -434,11 +434,20 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
       );
     });
 
+    const todayStr = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(now));
+
     await invoke('companion_turn', {
       request: {
         message: 'what is my plan for Friday dinner and candle vibe?',
         history: [],
-        today: 'Tuesday, December 1, 2026 at 8:20 PM',
+        today: todayStr,
         instant: false,
         remember: false,
         companion: 'Stara',
@@ -546,5 +555,127 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
     expect(lastSys).toContain(saveTurn.saved.id);
     expect(lastSys).toContain('Orion');
     expect(askTurn.saved).toBeNull();
+  });
+
+  it('keeps brand-new chat memories (0.1104) in the working slate alongside 12+ imported memories (1.0) and blocks phantom came_back pills on generic words', async () => {
+    const core = await import('../src/lib/web/instant-core/salience_web_core');
+    core.initSync({
+      module: readFileSync(new URL('../src/lib/web/instant-core/salience_web_core_bg.wasm', import.meta.url)),
+    });
+    core.init_lexicon_v2(
+      new Uint8Array(readFileSync(new URL('../public/data/stara-lexicon-v2.bin', import.meta.url)))
+    );
+    const { invoke } = await import('../src/lib/web/owner');
+    await invoke('prefs_set', { request: { adult: true, health: true } });
+
+    // Seed 12 imported Demo-Life-style memories (importance = 1.0) BEFORE the brand-new chat memory (importance = 0.1104).
+    const mkHex = (n: number) => `b${String(n).padStart(63, '0')}`;
+    const importedItems = Array.from({ length: 12 }, (_, idx) => ({
+      ordinal: idx,
+      key: mkHex(idx + 1),
+      content: `Archived Demo Life memory #${idx + 1} about weekend cycling in Portland.`,
+      kind: 'event',
+      source: 'demo-life',
+      title: `Demo ${idx + 1}`,
+      createdAt: new Date(Date.now() - (idx + 30) * 86_400_000).toISOString(),
+      tags: [`place:portland-${idx + 1}`],
+    }));
+    await invoke('import_commit', {
+      request: {
+        jobId: 'demo-starvation-test',
+        cursor: -1,
+        nextCursor: 11,
+        healthConsent: true,
+        tags: [],
+        items: importedItems,
+      },
+    });
+
+    let lastSys = '';
+    let mockReply = {
+      subtext_check: 'none',
+      came_back: [] as { id: string; reason: string }[],
+      reply: 'Locked in, Sam — calling your mom before telling anyone else is going to make launch night unforgettable.',
+      memory: 'Sam plans to call their mom before anyone else the moment their product is ready to ship.',
+      kind: 'event',
+      tags: ['person:mom'],
+      health: false,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/pro/config')) {
+        return new Response(JSON.stringify({ available: false, activationAvailable: false }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      lastSys = body.messages?.find((x: any) => x.role === 'system')?.content ?? '';
+      return new Response(
+        JSON.stringify({
+          text: JSON.stringify(mockReply),
+          model: '@cf/google/gemma-4-26b-a4b-it',
+          max_tokens: 600,
+          ms: 10,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    // Chat 1: Save brand-new promise (starts at FSRS-7 importance = 0.1104)
+    const planted: any = await invoke('companion_turn', {
+      request: {
+        message: 'I made a quiet promise to myself that the exact moment my product is finally ready to ship, I am going to call my mom before telling anyone else.',
+        history: [],
+        today: 'Wednesday, December 2, 2026 at 1:14 PM',
+        remember: true,
+        companion: 'Stara',
+        user: 'Sam',
+      },
+    });
+    expect(planted.saved).toBeTruthy();
+
+    // Chat 2 (New chat, generic reply without mentioning mom): MUST include planted ID in system prompt AND MUST NOT mint a phantom came_back pill on "ready" + "moment"!
+    mockReply = {
+      subtext_check: 'none',
+      came_back: [],
+      reply: "Take a slow breath and grab cold water. You've put in the work, so trust that you're ready for this moment.",
+      memory: '',
+      kind: 'note',
+      tags: [],
+      health: false,
+    };
+    const noPhantom: any = await invoke('companion_turn', {
+      request: {
+        message: 'everything is tested and going live in two minutes, feels unreal. Am i forgetting anything?',
+        history: [],
+        today: 'Wednesday, December 2, 2026 at 1:20 PM',
+        remember: true,
+        companion: 'Stara',
+        user: 'Sam',
+      },
+    });
+    expect(lastSys).toContain(planted.saved.id);
+    expect(noPhantom.came_back).toEqual([]);
+
+    // Chat 2 (Real mom recall reply): MUST emit came_back cleanly!
+    mockReply = {
+      subtext_check: 'going live milestone matches promise to call mom first',
+      came_back: [{ id: planted.saved.id, reason: 'Promise to call mom first before shipping' }],
+      reply: 'You actually did it, Sam! Before you hit publish, are you ready to make that call to your mom first?',
+      memory: '',
+      kind: 'note',
+      tags: [],
+      health: false,
+    };
+    const realHit: any = await invoke('companion_turn', {
+      request: {
+        message: 'everything is tested and going live in two minutes, feels unreal. Am i forgetting anything?',
+        history: [],
+        today: 'Wednesday, December 2, 2026 at 1:25 PM',
+        remember: true,
+        companion: 'Stara',
+        user: 'Sam',
+      },
+    });
+    expect(realHit.came_back.map((c: any) => c.memory_id)).toEqual([planted.saved.id]);
   });
 });

@@ -17,7 +17,7 @@ export const STARA_PERSONALITY_RULES = `
 VOICE & PRESENCE (STARA):
 - Talk like a warm, respectful, uplifting close friend: plain spoken English, genuinely kind, encouraging, zero robotic therapist clichés, zero cynicism or pessimism.
 - NEVER sound bleak, defeatist, blunt, or fatalistic (NEVER say "I can't give you a magic fix", "stop trying to fix it", "just let yourself be exhausted", or "when everything else fails"). A real friend brings calm warmth and steady encouragement, never doom.
-- WHEN THEY ASK FOR ADVICE OR "WHAT CAN I DO?": Always give concrete, respectful, genuinely helpful advice right away (e.g., take a slow breath, get a glass of cold water, step outside for five minutes of fresh air, change rooms, eat something real, or pick one tiny low-effort reset) in warm human words.
+- WHEN THEY ASK FOR ADVICE ON LOW ENERGY, STRESS, OR FEELING STUCK: Always give concrete, respectful, genuinely helpful steps right away (e.g., take a slow breath, get cold water, step outside for fresh air, or pick one tiny low-effort reset) in warm human words — UNLESS a specific saved promise, plan, or memory in [ACTIVE STRATA RECEIPTS] directly answers what they asked, in which case lead with that memory first!
 - Match their energy & mood like a real close friend texting:
   * When they are HYPED, typing in ALL CAPS, using "!!!", or celebrating a huge win: MATCH THAT ENERGY FULL-SEND with ALL CAPS bursts, exclamation marks ("!!!"), and 1 to 3 expressive emojis (🔥🚀🎉🙌😭)!
   * On warm, playful, or casual texts: naturally drop 1 fitting emoji when it matches the vibe (☕✨💛😅🙌), never robotic emoji spam.
@@ -108,7 +108,7 @@ function extractGroundingStemSet(text:string,companionToken:string):Set<string>{
  return stems;
 }
 
-function selectSalientWorkingSlate(allActive:readonly Memory[],nowMs:number,limit=8):Memory[]{
+function selectSalientWorkingSlate(allActive:readonly Memory[],nowMs:number,limit=10):Memory[]{
  const eligible=allActive.filter(m=>
   !m.supersededBy&&
   !m.tags.includes('companion-link')&&
@@ -116,6 +116,15 @@ function selectSalientWorkingSlate(allActive:readonly Memory[],nowMs:number,limi
   !m.tags.includes('identity:companion')&&
   !m.tags.some(t=>/^(?:allergy|medication|condition):/.test(t))
  );
+ const picked:Memory[]=[];
+ // Always reserve up to 4 guaranteed recent-memory slots so brand-new chat memories (FSRS-7 init 0.1104)
+ // are NEVER starved out by imported / Demo Life memories (importance 1.0) or older boosted memories.
+ const recentSlots=Math.min(4,Math.floor(limit/2));
+ const byRecent=[...eligible].sort((a,b)=>(Date.parse(b.createdAt||'0')||0)-(Date.parse(a.createdAt||'0')||0));
+ for(const m of byRecent){
+  if(picked.length>=recentSlots)break;
+  picked.push(m);
+ }
  const scored=eligible.map(m=>{
   const fsrs=fsrs7FromRecord(m,nowMs);
   const imp=(m.importance??1)*1.8;
@@ -124,11 +133,15 @@ function selectSalientWorkingSlate(allActive:readonly Memory[],nowMs:number,limi
   const createdMs=Date.parse(m.createdAt||'0')||0;
   return {m,score:imp+stab+episodic+createdMs/1e13};
  }).sort((a,b)=>b.score-a.score);
- const picked:Memory[]=[];
  const tagCounts=new Map<string,number>();
  const primaryTagOf=(m:Memory)=>m.tags.find(t=>/^(?:person|place|project|object):/.test(t))??'';
+ for(const m of picked){
+  const pTag=primaryTagOf(m);
+  if(pTag)tagCounts.set(pTag,(tagCounts.get(pTag)??0)+1);
+ }
  for(const item of scored){
   if(picked.length>=limit)break;
+  if(picked.some(x=>x.id===item.m.id))continue;
   const pTag=primaryTagOf(item.m);
   if(pTag&&(tagCounts.get(pTag)??0)>=2)continue;
   picked.push(item.m);
@@ -343,7 +356,7 @@ async function plan(s:State){
  const active=Boolean(gateOpen&&license&&verified);
  return {tier:active?'pro':'free',messagesUsed:s.messages,messagesLimit:active?Number.MAX_SAFE_INTEGER:50,memories:activeMemories(s).filter(m=>!m.tags.includes('companion-link')).length,memoriesLimit:Number.MAX_SAFE_INTEGER,moments:usedMoments(s),momentsLimit:active?Number.MAX_SAFE_INTEGER:5,held:s.held?.length??0,heldImports:0,proAvailable:!!c?.available,activationAvailable:!!(c?.activationAvailable??c?.available),displayKey:active?verified!.dk||license?.displayKey||null:null,email:null,leaseEndsMs:active?verified!.exp:null};
 }
-async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string,turnEnv?:{surprisal?:number;vocalRegister?:string;engagementMove?:string;hops?:number},personaNames?:{companion?:string;user?:string}){
+async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:string,result:Turn,now=new Date().toISOString(),sourceDate?:string,turnEnv?:{surprisal?:number;vocalRegister?:string;engagementMove?:string;hops?:number;isNewConversation?:boolean},personaNames?:{companion?:string;user?:string}){
  const autoCompanionTags=isCompanionFactOrRule(message)?['identity:companion']:[];
  const tags=stripBleedTags([...new Set([...(answer.tags??[]).map(t=>t.replace(/^exact\s+/,'')),...autoCompanionTags]
   .filter(t=>t.length<=80&&/^[a-z][a-z0-9_-]*:\S/.test(t)))].slice(0,8),message);
@@ -376,7 +389,7 @@ async function rememberMemory(state:State,answer:Answer,picked:Pick[],message:st
   if(activeThreadRaised)continue;
   const curState=fsrs7FromRecord(old,nowMs);
   const {next,shouldEmitRsb}=fsrs7Review(curState,3,nowMs,1.25);
-  if(!shouldEmitRsb)continue;
+  if(!shouldEmitRsb&&!turnEnv?.isNewConversation)continue;
   const before=Number(curState.sLong.toFixed(4)),after=Number(next.sLong.toFixed(4)),receiptId=id('eff-');
   const shared=old.tags.find(t=>tags.includes(t))??old.tags.find(t=>t.startsWith('person:')||t.startsWith('object:')||t.startsWith('pet:')||t.startsWith('place:'))??old.tags[0]??'';
   old.sLong=next.sLong;old.sShort=next.sShort;old.difficulty=next.difficulty;old.lastReviewedMs=next.lastReviewedMs;old.reviewCount=next.reviewCount;old.importance=after;
@@ -583,7 +596,7 @@ TODAY / NOW: ${nowDisplay}`:fullInstruction;
   const matched=vestigeRanked.matchedById.get(nodeId)??[];
   return matched.some(t=>t!=='fst:affect-rsb');
  };
- const salientSlate=!compact&&!isLocalModel()&&!chatterTurn?selectSalientWorkingSlate(allActive,Date.now(),8).filter(m=>!isAvoidedTopic(m,names.avoid,msgLower)):[];
+ const salientSlate=!compact&&!isLocalModel()&&!chatterTurn?selectSalientWorkingSlate(allActive,Date.now(),10).filter(m=>!isAvoidedTopic(m,names.avoid,msgLower)):[];
  const analyzePool=candidates.length>0
   ?[...candidates,...salientSlate.filter(m=>!candidates.some(c=>c.id===m.id))].slice(0,16)
   :(!compact&&!isLocalModel()&&!chatterTurn?salientSlate:candidates);
@@ -636,7 +649,7 @@ TODAY / NOW: ${nowDisplay}`:fullInstruction;
  const companionIdentityMems=allActive.filter(m=>!m.supersededBy&&!isAvoidedTopic(m,names.avoid,msgLower)&&(m.tags.includes('identity:companion')||m.tags.some(t=>t.startsWith('companion:'))||isCompanionFactOrRule(m.content)||/\b(?:stara['’]s|companion['’]s)\b/i.test(m.content))).slice(-4);
  const standingPersonaMems=[...companionIdentityMems,...ownerIdentityMems.filter(m=>!companionIdentityMems.some(x=>x.id===m.id))].slice(0,5);
  if(!compact&&!isLocalModel()){
-  const hasSubtextSignal=((envelope?.initial_surprisal_s0??0)>=0.35)||message.includes('?')||(envelope?.rsb_receipts?.length??0)>0;
+  const hasSubtextSignal=((envelope?.initial_surprisal_s0??0)>=0.35)||message.includes('?')||(envelope?.rsb_receipts?.length??0)>0||matchedCandidates.length===0;
   if(!chatterTurn&&!asksIdentityOrContinuity&&hasSubtextSignal&&salientSlate.length>0){
    const combined=[...matchedCandidates.slice(0,6)];
    for(const m of standingPersonaMems){
@@ -747,7 +760,7 @@ TODAY / NOW: ${nowDisplay}`:fullInstruction;
     )
    :env.h2sk_context.fenced_memory_block;
   const subtextDirective=promptCandidates.length>0&&!chatterTurn
-   ?'\nSUBTEXT & TEMPORAL CHECK (FILL "subtext_check" FIRST IN <=18 WORDS): Scan EVERY receipt in [ACTIVE STRATA RECEIPTS] along with its exact "when:" timestamp and age! NEVER mistake a one-off calendar appointment from weeks, months, or years ago (e.g. "4 weeks ago" or "1 year ago") for an upcoming plan this week. Pick the SINGLE MOST SPECIFIC genuine human match: (1) fatigue or burnout now <-> an earlier promise to try again; wanting to quit or doubt now <-> an earlier time they kept pushing; (2) a big milestone, win, nerve-wracking step, or full-circle moment today <-> the origin dream, late-night grind, or scrappy beginning from months or years ago that led here; (3) quietness or stillness now <-> past solitude; asking if anyone noticed <-> a time someone genuinely cared; (4) a standalone drink, food, place, or object they just shared as the main focus <-> an earlier milestone or memory anchored to that same item; (5) a current upcoming plan or active boundary <-> its true current record (ignoring outdated past appointments). When a real link exists: (a) name it + its age in "subtext_check", (b) put ONLY that 1 exact id in "came_back" with a concrete "reason", and (c) ALWAYS weave ONE concrete word/detail from that receipt into "reply" using a VARIED, natural human recall bridge that fits the memory age and mood (e.g. "Remember that time three years ago when...", "Way back when...", "Feels like another lifetime...", "Crazy how you went from...", "A few weeks back when...", "Whoa, that just took me straight back to...", "Wait, wasn\'t that literally yesterday?", "Full circle, remember...?!") — translate timestamps into fuzzy human time (never "72 hours ago"), NEVER repeat the same opener, and NEVER use robotic "I remember". STRICT ABSTAIN: On multi-topic traffic complaints, routine grocery/errand runs, greetings, or casual chatter with NO genuine link, set "subtext_check" to "none" and "came_back" to [].'
+   ?'\nSUBTEXT & TEMPORAL CHECK (FILL "subtext_check" FIRST IN <=18 WORDS): Scan EVERY receipt in [ACTIVE STRATA RECEIPTS] along with its exact "when:" timestamp and age! NEVER mistake a one-off calendar appointment from weeks, months, or years ago (e.g. "4 weeks ago" or "1 year ago") for an upcoming plan this week. Pick the SINGLE MOST SPECIFIC genuine human match: (1) fatigue or burnout now <-> an earlier promise to try again; wanting to quit or doubt now <-> an earlier time they kept pushing; (2) a big milestone, launch, going live, win, nerve-wracking step, or asking if they forgot anything today <-> ANY saved promise, ritual, or plan tied to that moment (like calling someone first or celebrating a specific way), OR the origin dream, late-night grind, or scrappy beginning that led here; (3) quietness or stillness now <-> past solitude; asking if anyone noticed <-> a time someone genuinely cared; (4) a standalone drink, food, place, or object they just shared as the main focus <-> an earlier milestone or memory anchored to that same item; (5) a current upcoming plan or active boundary <-> its true current record (ignoring outdated past appointments). When a real link exists: (a) name it + its age in "subtext_check", (b) put ONLY that 1 exact id in "came_back" with a concrete "reason", and (c) ALWAYS weave ONE concrete word/detail from that receipt into "reply" using a VARIED, natural human recall bridge that fits the memory age and mood (e.g. "Remember that time three years ago when...", "Way back when...", "Feels like another lifetime...", "Crazy how you went from...", "A few weeks back when...", "Whoa, that just took me straight back to...", "Wait, wasn\'t that literally yesterday?", "Full circle, remember...?!") — translate timestamps into fuzzy human time (never "72 hours ago"), NEVER repeat the same opener, and NEVER use robotic "I remember". STRICT ABSTAIN: On multi-topic traffic complaints, routine grocery/errand runs, greetings, or casual chatter with NO genuine link, set "subtext_check" to "none" and "came_back" to [].'
    :'';
   const situatedUserLine=names.user?`\n- The user's name is ${names.user}.`:'';
   const situatedToneLine=names.tone?`\n- Selected tone: ${names.tone} (honor this voice tone throughout your reply).`:'';
@@ -805,7 +818,7 @@ LAWS FOR THIS REPLY:
     return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Memory Precision): If a memory in [ACTIVE STRATA RECEIPTS] connects, drop one concrete detail naturally like a friend who actually remembers (never like a database, never treating canceled items in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active).${subtextDirective}`;
    case 'Gear4_DeepEmpathyRsb':
     if(env.engagement_move==='HoldSpace'){
-     return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Heavy Moment): Be warm, respectful, and steady right beside them. No robotic therapy clichés ("It sounds like...", "Please be gentle with yourself") and NEVER bleak or defeatist lines ("I can't give you a magic fix", "stop trying to fix it"). If they asked for advice or what to do, give 2 to 3 concrete, gentle, uplifting steps right away (take a slow breath, cold water, fresh air, short reset). Otherwise keep it to ${heavyLen}. If a memory in [ACTIVE STRATA RECEIPTS] connects, weave one concrete detail naturally and cite its id in "came_back".${subtextDirective}`;
+     return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (High-Stakes or Heavy Moment): FIRST scan [ACTIVE STRATA RECEIPTS] — if a saved promise, ritual, plan, or person directly answers what they just said or asked (like calling someone first before launching), lead with that exact memory naturally and cite its id in "came_back"! Otherwise be warm, respectful, and steady right beside them: no robotic therapy clichés ("It sounds like...", "Please be gentle with yourself") and NEVER bleak or defeatist lines ("I can't give you a magic fix", "stop trying to fix it"). If they are asking how to cope with low energy, overwhelm, or stress (and no saved promise/plan answers their question), give 2 to 3 concrete, gentle, uplifting steps right away. Otherwise keep it to ${heavyLen}.${subtextDirective}`;
     }
     return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Life Continuity): Connect what they just shared to their earlier memory (${JSON.stringify(env.rsb_receipts)}) using one concrete detail in plain close-friend words.${subtextDirective}`;
   }
@@ -1119,11 +1132,17 @@ LAWS FOR THIS REPLY:
         }
        }
        if(!merged.size&&!asksIdentityOrContinuity&&promptCandidates.length&&typeof answer.reply==='string'){
+        const replyLow=answer.reply.toLowerCase();
         for(const c of promptCandidates){
          const mStems=extractGroundingStemSet(c.content,companionToken);
          const sharedUser=[...mStems].filter(w=>msgStems.has(w));
          const recalledReply=[...mStems].filter(w=>!msgStems.has(w)&&replyStems.has(w));
-         if((vestigeRanked.standingRuleIds.includes(c.id)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=2)){
+         const entityLabels=c.tags
+          .filter(t=>/^(?:person|pet|place|object):/.test(t))
+          .map(t=>t.slice(t.indexOf(':')+1).replace(/[-_]/g,' ').trim().toLowerCase())
+          .filter(v=>v.length>=2);
+         const mentionsEntity=entityLabels.length===0||entityLabels.some(v=>replyLow.includes(v));
+         if((vestigeRanked.standingRuleIds.includes(c.id)&&recalledReply.length>=1&&mentionsEntity)||(subtextFloorIds.has(c.id)&&recalledReply.length>=3&&mentionsEntity)){
           merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??recalledReply[0]??'past moment'}: "${c.content.slice(0,120)}"`});
          }
         }
@@ -1163,7 +1182,7 @@ LAWS FOR THIS REPLY:
    result.held={memory:answer.memory||message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};
    await journal(state,{kind:'held_for_pro',limit});return;
   }
-  await rememberMemory(state,answer,picked,message,result,undefined,undefined,envelope?{surprisal:envelope.initial_surprisal_s0,vocalRegister:envelope.vocal_register,engagementMove:envelope.engagement_move,hops:(envelope.reconsolidated_neighbors?.length??0)>=2?2:1}:undefined,{companion:names.companion,user:names.user});
+  await rememberMemory(state,answer,picked,message,result,undefined,undefined,envelope?{surprisal:envelope.initial_surprisal_s0,vocalRegister:envelope.vocal_register,engagementMove:envelope.engagement_move,hops:(envelope.reconsolidated_neighbors?.length??0)>=2?2:1,isNewConversation:history.length===0}:{isNewConversation:history.length===0},{companion:names.companion,user:names.user});
   if(envelope?.rsb_receipts?.length){
    for(const rsb of envelope.rsb_receipts){
     const origin=state.memories.find(m=>m.id===rsb.origin_node_id);
