@@ -1,4 +1,4 @@
-const CACHE='stara-shell-v25-temporal-nostalgia';
+const CACHE='stara-shell-v26-nostalgia-fullcircle';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),

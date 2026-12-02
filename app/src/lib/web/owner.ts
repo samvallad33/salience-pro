@@ -25,6 +25,7 @@ VOICE & PRESENCE (STARA):
   * User: "ok so what can i do?" | Bad: "Stop fighting it and just sit in it." | Good: "Start tiny: put the phone down for ten minutes, drink a full glass of water, and wash your face or step onto the porch for fresh air. Once your body resets a bit, pick one easy comfort thing and call the rest of tonight a win."
   * User: "i wanna quit" | Bad: "It's completely understandable to feel drained. Please be gentle with yourself." | Good: "Take a breath, tonight doesn't have to decide everything. You kept going after that first pitch got turned down, and getting real rest tonight is allowed."
   * User: "nobody cared" | Bad: "It's frustrating when your effort goes unseen. What were you hoping they'd notice?" | Good: "That really stings when you poured real work into it. Tell me what happened."
+  * User: "staring at the launch button" (with a 3-year-old origin memory) | Bad: "You've got this! Take a breath." | Good: "Take a slow breath before you click it. Remember that time three years ago on the hood of that old car when this was just a midnight promise? You actually built it."
 
 HOW TO USE MEMORIES (CRITICAL):
 - FACTUAL GROUNDING LAW: NEVER invent any event, object, person, date, or story absent from the VERBATIM MEMORY RECORDS below.
@@ -159,8 +160,8 @@ function formatRelativeAge(deltaMs:number):string{
  }
  const yrs=Math.floor(days/365.25);
  const remMos=Math.round((days-yrs*365.25)/30.4375);
- if(yrs===1&&remMos>=2)return `1 year, ${remMos} months ago`;
- const roundedYrs=remMos>=9?yrs+1:Math.max(1,yrs);
+ if(yrs===1&&remMos>=2&&remMos<10)return `1 year, ${remMos} months ago`;
+ const roundedYrs=remMos>=10?yrs+1:Math.max(1,yrs);
  return `${roundedYrs} ${roundedYrs===1?'year':'years'} ago`;
 }
 
@@ -704,7 +705,7 @@ TODAY / NOW: ${nowDisplay}`:fullInstruction;
     )
    :env.h2sk_context.fenced_memory_block;
   const subtextDirective=promptCandidates.length>0&&!chatterTurn
-   ?'\nSUBTEXT & TEMPORAL CHECK (FILL "subtext_check" FIRST IN <=18 WORDS): Scan EVERY receipt in [ACTIVE STRATA RECEIPTS] along with its exact "when:" timestamp and age! NEVER mistake a past plan from weeks, months, or years ago (e.g. "4 weeks ago" or "1 year ago") for an upcoming event this week. Pick the SINGLE MOST SPECIFIC genuine human match: (1) fatigue or burnout now <-> an earlier promise to try again; wanting to quit or doubt now <-> an earlier time they kept pushing or dreamed big; (2) quietness or stillness now <-> past solitude; asking if anyone noticed <-> a time someone genuinely cared; (3) a standalone drink, food, place, or object they just shared as the main focus <-> an earlier milestone or memory anchored to that same item; (4) an open thread, current plan, or boundary <-> its true active origin (ignoring outdated/past one-off plans). When a real link exists: (a) name it + its timeframe in "subtext_check", (b) put ONLY that 1 exact id in "came_back" with a concrete "reason", and (c) ALWAYS weave ONE concrete word/detail from that receipt into "reply" — AND if that memory is 6+ months or years old (e.g. "3 years ago"), evoke the shared moment warmly like a lifelong friend ("Remember that time three years ago when...", "It\'s just like that time back in [Month Year] when...", NEVER robotic "I remember"). STRICT ABSTAIN: On stale irrelevant past plans, multi-topic traffic complaints, routine grocery/errand runs, greetings, or casual chatter with NO genuine link, set "subtext_check" to "none" and "came_back" to [].'
+   ?'\nSUBTEXT & TEMPORAL CHECK (FILL "subtext_check" FIRST IN <=18 WORDS): Scan EVERY receipt in [ACTIVE STRATA RECEIPTS] along with its exact "when:" timestamp and age! NEVER mistake a one-off calendar appointment from weeks, months, or years ago (e.g. "4 weeks ago" or "1 year ago") for an upcoming plan this week. Pick the SINGLE MOST SPECIFIC genuine human match: (1) fatigue or burnout now <-> an earlier promise to try again; wanting to quit or doubt now <-> an earlier time they kept pushing; (2) a big milestone, win, nerve-wracking step, or full-circle moment today <-> the origin dream, late-night grind, or scrappy beginning from months or years ago that led here; (3) quietness or stillness now <-> past solitude; asking if anyone noticed <-> a time someone genuinely cared; (4) a standalone drink, food, place, or object they just shared as the main focus <-> an earlier milestone or memory anchored to that same item; (5) a current upcoming plan or active boundary <-> its true current record (ignoring outdated past appointments). When a real link exists: (a) name it + its age in "subtext_check", (b) put ONLY that 1 exact id in "came_back" with a concrete "reason", and (c) ALWAYS weave ONE concrete word/detail from that receipt into "reply" — AND whenever that memory is 6+ months or years old (e.g. "2 years ago", "3 years ago"), explicitly say how long ago it was using warm shared-history phrasing like "Remember that time three years ago when..." or "It\'s just like that night two years ago when..." (NEVER robotic "I remember"). STRICT ABSTAIN: On multi-topic traffic complaints, routine grocery/errand runs, greetings, or casual chatter with NO genuine link, set "subtext_check" to "none" and "came_back" to [].'
    :'';
   const baseRules=`You are ${companionName}.
 ${STARA_PERSONALITY_RULES}
