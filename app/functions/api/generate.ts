@@ -234,6 +234,14 @@ export async function onRequestPost({ request, env }: Context) {
         : [{ useSchema: false, useThinking: false }];
 
     for (const attempt of attempts) {
+      const elapsed = Date.now() - start;
+      // Never stack a second slow thinking attempt after a >9s timeout; fall straight through to fast non-thinking JSON.
+      if (attempt.useThinking && !attempt.useSchema && hasSchema && elapsed >= 9000) {
+        continue;
+      }
+      if (elapsed >= 34000) {
+        break;
+      }
       try {
         const attemptMaxTokens = attempt.useThinking
           ? Math.min(1400, baseMaxTokens + 450)
@@ -243,11 +251,12 @@ export async function onRequestPost({ request, env }: Context) {
           max_tokens: attemptMaxTokens,
           temperature: temp,
           chat_template_kwargs: { enable_thinking: attempt.useThinking },
+          ...(attempt.useThinking ? { reasoning_effort: 'low' } : {}),
           ...(attempt.useSchema
             ? { response_format: { type: 'json_schema', json_schema: body.schema } }
             : {}),
         };
-        const timeoutMs = attempt.useThinking ? 22000 : 16000;
+        const timeoutMs = attempt.useThinking ? 26000 : 12000;
         const output = await runWithTimeout(primaryModel, input, timeoutMs);
         const extracted = extractText(output);
         if (extracted !== undefined) {

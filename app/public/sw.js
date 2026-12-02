@@ -1,4 +1,4 @@
-const CACHE='stara-shell-v20-voice-rsb';
+const CACHE='stara-shell-v21-fast-think';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),

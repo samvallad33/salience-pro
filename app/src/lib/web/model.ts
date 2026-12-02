@@ -20,18 +20,16 @@ export interface ThinkingGateOptions {
 
 /**
  * Deterministic thinking gate driven strictly by Vestige's recall & salience metadata:
- * OFF for phatic chatter / empty-universe greetings (~1-2s);
- * ON whenever a non-chatter turn has an active Strata memory slate to adjudicate,
- * multi-cluster synthesis (>= 3), contested/superseded facts, or high surprisal (s0 >= 0.82),
- * REGARDLESS of message word/character length (so 2-4 word moments like "I'm tired" or "i wanna quit" get full Gemma 4 deliberation).
+ * Normal & short turns with an active memory slate use fast Schema-Guided Micro-CoT (`subtext_check` -> `came_back` -> `reply`, ~2-4s, zero timeout risk);
+ * Deep hidden thinking (`enable_thinking: true`) turns ON strictly for multi-cluster synthesis (>= 3),
+ * contested/superseded facts, or long high-surprisal prompts (>= 180 chars & s0 >= 0.82).
  */
 export function shouldEnableThinking(
  envelope: TurnEnvelope,
- _promptChars = 0,
+ promptChars = 0,
  options?: ThinkingGateOptions
 ): boolean {
  if (options?.chatterTurn === true) return false;
- if (options?.hasMemorySlate === true || (options?.candidateCount ?? 0) > 0) return true;
  const clusterCount = new Set([
   ...(envelope.came_back ?? []).map(c => c.id),
   ...(envelope.reconsolidated_neighbors ?? []).map(n => n.node_id),
@@ -39,7 +37,7 @@ export function shouldEnableThinking(
  const hasConflict =
   (envelope.h2sk_context?.superseded_graveyard?.length ?? 0) > 0 ||
   (envelope.rsb_receipts ?? []).some(r => r.trigger === 'BeliefSupersession' || Boolean(r.superseded_fact));
- const heavyQuery = (envelope.initial_surprisal_s0 ?? 0) >= 0.82;
+ const heavyQuery = (envelope.initial_surprisal_s0 ?? 0) >= 0.82 && promptChars >= 180;
  return clusterCount >= 3 || hasConflict || heavyQuery;
 }
 
@@ -465,7 +463,7 @@ export async function generate(
    });
    const parsed = await res.json().catch(() => ({error: 'Stara could not connect. Please try again.'}));
    return {response: res, body: parsed};
-  }, 40000, 'Stara could not reach the hosted AI in time. Your memories have not changed. Please try again.');
+  }, 48000, 'Stara could not reach the hosted AI in time. Your memories have not changed. Please try again.');
 
   if (!response.ok || typeof (body as any).text !== 'string') {
    throw Object.assign(new Error((body as any).error ?? 'Stara could not finish that thought.'), {

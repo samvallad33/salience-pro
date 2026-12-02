@@ -149,9 +149,11 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
 
     // 1. "I'm tired" (2 words) -> March 12 try again tomorrow (inflected "trying" <-> "try")
     nextMockResponder = (sys, _usr, body) => {
-      expect(body.thinking).toBe(true);
+      expect(body.thinking).toBe(false);
+      expect(body.schema?.required?.slice(0, 3)).toEqual(['subtext_check', 'came_back', 'reply']);
       expect(sys).toContain(targetIds.tired);
       return {
+        subtext_check: 'fatigue links to March 12 promise to try again',
         reply: 'Rest tonight, alex. On March 12 you promised yourself you would keep trying tomorrow, and tomorrow is still yours.',
         memory: '',
         kind: 'note',
@@ -170,9 +172,11 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
 
     // 2. "did anyone notice?" (3 words) -> "got one person to care" (inflected "cared" <-> "care")
     nextMockResponder = (sys, _usr, body) => {
-      expect(body.thinking).toBe(true);
+      expect(body.thinking).toBe(false);
+      expect(body.schema?.required?.slice(0, 3)).toEqual(['subtext_check', 'came_back', 'reply']);
       expect(sys).toContain(targetIds.notice);
       return {
+        subtext_check: 'asking if anyone noticed links to one person caring',
         reply: 'Someone already cared deeply about what you built, even on a day when the room feels silent.',
         memory: '',
         kind: 'note',
@@ -189,9 +193,11 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
 
     // 3. "today was quiet" (3 words) -> "lonely at the kitchen table"
     nextMockResponder = (sys, _usr, body) => {
-      expect(body.thinking).toBe(true);
+      expect(body.thinking).toBe(false);
+      expect(body.schema?.required?.slice(0, 3)).toEqual(['subtext_check', 'came_back', 'reply']);
       expect(sys).toContain(targetIds.quiet);
       return {
+        subtext_check: 'quiet day echoes late night at kitchen table',
         reply: 'That kind of stillness can echo those late nights sitting at the kitchen table. Want company for a bit?',
         memory: '',
         kind: 'note',
@@ -210,7 +216,8 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
     let quitAttempts = 0;
     nextMockResponder = (sys, _usr, body) => {
       quitAttempts += 1;
-      expect(body.thinking).toBe(true);
+      expect(body.thinking).toBe(false);
+      expect(body.schema?.required?.slice(0, 3)).toEqual(['subtext_check', 'came_back', 'reply']);
       expect(sys).toContain(targetIds.quit);
       // Verify kinship noun "dad" was NOT scrubbed into a fake name alias like "alex"!
       expect(sys).not.toContain('My alex leaves');
@@ -219,6 +226,7 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
       if (quitAttempts === 1) {
         // Simulate botty therapist draft — Rust verify_response MUST catch it and trigger a close-friend rewrite retry!
         return {
+          subtext_check: 'wanting to quit contrasts with garage grit',
           reply: `It’s frustrating that everything feels so heavy, ${lowerAlias}. I totally understand that you want to walk away. Please be gentle with yourself while you navigate this exhaustion.`,
           memory: '',
           kind: 'note',
@@ -229,6 +237,7 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
       }
       expect(sys).toContain('VOICE REWRITE REQUIRED');
       return {
+        subtext_check: 'wanting to quit contrasts with garage grit',
         reply: `Rough night, ${lowerAlias}. You still kept building in that garage after the first pitch got turned down flat.`,
         memory: '',
         kind: 'note',
@@ -249,9 +258,11 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
 
     // 5. Coffee order -> celebrated with coffee after first customer
     nextMockResponder = (sys, _usr, body) => {
-      expect(body.thinking).toBe(true);
+      expect(body.thinking).toBe(false);
+      expect(body.schema?.required?.slice(0, 3)).toEqual(['subtext_check', 'came_back', 'reply']);
       expect(sys).toContain(targetIds.coffee);
       return {
+        subtext_check: 'coffee order anchors back to celebrating first customer',
         reply: 'Enjoy every sip. That cup still carries a little of the magic from celebrating after landing your first customer.',
         memory: '',
         kind: 'note',
