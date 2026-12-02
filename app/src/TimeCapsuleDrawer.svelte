@@ -259,7 +259,7 @@
        <div class="item-info">
         <p class="item-label">{cap.status==='unlocked' ? (decryptedMap[cap.id]?.title || 'Unlocked star') : cap.label}</p>
         <p class="item-meta">
-         {cap.status==='sealed' ? `AES-GCM SEALED · ${cap.ciphertext.slice(0,18)}…` : `UNLOCKED · ${cap.unlockedBy || ''}`}
+         {cap.status==='sealed' ? `AES-GCM SEALED · ${new Date(cap.createdAt).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})} · ${cap.ciphertext.slice(0,18)}…` : `UNLOCKED${cap.unlockedAt?` · ${new Date(cap.unlockedAt).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}`:''} · ${cap.unlockedBy || ''}`}
         </p>
        </div>
        <button class="rm" onclick={()=>remove(cap.id)}>remove</button>

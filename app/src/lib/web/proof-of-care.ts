@@ -350,10 +350,12 @@ export async function renderProofCard(receipt: ProofOfCareReceipt): Promise<Blob
   ctx.fillRect(78, 114, 440, 2);
 
   // Timestamp subtitle
-  const prettyDate = new Date(receipt.payload.timestamp).toLocaleDateString(undefined, {
-    month: 'long',
+  const prettyDate = new Date(receipt.payload.timestamp).toLocaleString(undefined, {
+    month: 'short',
     day: 'numeric',
     year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   });
   ctx.fillStyle = '#cfc5ec';
   ctx.font = '500 20px ui-sans-serif, system-ui, -apple-system, sans-serif';

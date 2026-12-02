@@ -1,4 +1,4 @@
-const CACHE='stara-shell-v28-human-memory-bridges';
+const CACHE='stara-shell-v29-final-launch-audit';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),

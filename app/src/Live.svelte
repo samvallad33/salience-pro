@@ -48,8 +48,9 @@
  const keyOf=(c:Change)=>c.receiptId??`${c.memoryId}:${c.triggerId}`;
  const name=(tag:string)=>tag.includes(':')?tag.slice(tag.indexOf(':')+1):tag;
  const clip=(s:string|undefined,n=140)=>!s?'':s.length>n?s.slice(0,n-1)+'…':s;
- /** When a memory happened: an import's original day when it has one, else when it was saved. */
- const agoOf=(m:OwnerMemory)=>{const at=moment(m);return at===null?'date unknown':ago(new Date(at).toISOString());};
+ /** When a memory happened: exact local date + clock time alongside relative age. */
+ const stampMs=(ms:number)=>new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(ms));
+ const agoOf=(m:OwnerMemory)=>{const at=moment(m);if(at===null)return 'date unknown';const iso=new Date(at).toISOString();return `${stampMs(at)} (${ago(iso)})`;};
  const who=(m:OwnerMemory)=>m.tags.includes('companion')?'Talk':m.source||'another AI';
 
  // ---------- reading the person's own store ----------
@@ -88,7 +89,7 @@
  const groups=$derived.by(()=>{
   const by=new Map<string,Group>();
   for(const c of backfill){
-   const day=c.at===null?'Earlier':new Date(c.at).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+   const day=c.at===null?'Earlier':new Date(c.at).toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
    // One update is one trigger and every receipt it produced, never a shared name or day.
    const key=c.triggerId;
    const link=memories[c.triggerId];
@@ -237,6 +238,7 @@
 
  // The menu (and other rooms) ask for a place on this page.
  function goTo(section:string){
+  entity=null;replay=null;
   if(section==='who')view='explore';
   else if(section==='ais')emit('goto',{tab:'connections'});
   else if(section==='try'){view=__WEB__?'explore':'activity';tryOpen=!__WEB__;}
@@ -284,7 +286,7 @@
     {/if}
    </div>
    <div class="side">
-    <p class="cap">What changed{because?` · ${who(because)} · ${ago(because.createdAt)}`:''}</p>
+    <p class="cap">What changed{because?` · ${who(because)} · ${agoOf(because)}`:''}</p>
     <p class="memtext">{because?memoryVoice(because,persona.user):c.triggerId}</p>
    </div>
   </div>
@@ -371,7 +373,7 @@
      {/if}
     {/if}
    </div>
-   {#if c}<p class="hint">receipt {c.receiptId??'none'} · {score(c.before)} → {score(c.after)} {scoreUnit}</p>{/if}
+   {#if c}<p class="hint">receipt {c.receiptId??'none'}{c.at?` · ${stampMs(c.at)}`:''} · {score(c.before)} → {score(c.after)} {scoreUnit}</p>{/if}
   {/if}
   {#if note}<p class="hint" class:bad={note.bad} role="status">{note.text}</p>{/if}
  </div>

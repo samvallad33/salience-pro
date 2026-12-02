@@ -127,16 +127,49 @@ export function isNonMemoryChatter(message: string): boolean {
 }
 
 /**
+ * Returns true when the user is asking about their own identity, the companion's identity/traits,
+ * or what the companion remembers — must NOT be saved as a new memory, MUST still retrieve stored memories.
+ */
+export function isIdentityOrRecallQuery(message: string): boolean {
+  const lower = message.trim().toLowerCase().replace(/[’‘]/g, "'");
+  if (!lower) return false;
+  // hardcode-scan: closed-class (first/second-person identity and memory recall interrogative syntax)
+  return /\b(?:who\s+(?:am\s+i|i\s+am|are\s+you)|what\s+do\s+you\s+(?:know|remember)|do\s+you\s+(?:know|remember)\s+(?:me|who\s+i\s+am|anything\s+about\s+(?:me|yourself|you))|what(?:'s|\s+is)\s+(?:my|your|stara's)\s+(?:name|nickname|role|vibe|favorite|birthday|job)|what\s+did\s+(?:i|we)\s+(?:say|tell\s+you|decide)\s+about\s+(?:you|yourself|us)|what(?:'s|\s+is)\s+our\s+(?:secret|code|rule|tradition)|tell\s+me\s+about\s+yourself|show\s+(?:me\s+)?my\s+memories|list\s+my\s+memories)\b/i.test(lower);
+}
+
+/**
+ * Returns true when the user states a durable fact, nickname, trait, favorite, persona rule,
+ * or shared ritual about the companion (Stara) or their dynamic together.
+ */
+export function isCompanionFactOrRule(message: string): boolean {
+  const trimmed = message.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase().replace(/[’‘]/g, "'");
+  // Exclude pure questions unless phrased as a polite standing-rule request ("Can you always call...", "Could you remember...").
+  // hardcode-scan: closed-class (modal request auxiliaries for standing companion rules)
+  const politeRuleQuestion = /^(?:can|could|will|would)\s+you\s+(?:please\s+)?(?:always\s+|remember\s+(?:that|to)\s+|from\s+now\s+on\s+)?(?:call|name|be|act|remind|keep|remember|treat|use)\b/i.test(lower);
+  if (trimmed.endsWith('?') && !politeRuleQuestion) return false;
+  if (!politeRuleQuestion && isIdentityOrRecallQuery(trimmed)) return false;
+  // hardcode-scan: closed-class (second-person companion attribution, naming, and shared-rule syntax)
+  return /\b(?:your\s+(?:new\s+)?(?:name|nickname|role|vibe|personality|favorite\s+\w+|birthday|job|motto|sign|backstory|origin)|call\s+yourself\s+\w+|you(?:'re|\s+are)\s+my\s+(?:co-?founder|\w+\s+(?:buddy|partner|coach|friend|sis|bro|anchor|wingman|hype\s+\w+)|optimist|anchor)|you(?:'re|\s+are)\s+the\s+\w+\s+when\s+i\b|remember\s+(?:about\s+yourself|that\s+you(?:'re|\s+are|\s+love|\s+like|\s+always|\s+have))|always\s+call\s+(?:me|yourself)\b|from\s+now\s+on[,\s]+(?:you|your|call|be|act)\b|whenever\s+i\s+say\b|our\s+(?:secret\s+(?:code|word|phrase)|shared\s+rule|inside\s+joke|motto)\s+is\b)/i.test(lower) || politeRuleQuestion;
+}
+
+/**
  * Returns true when a message contains enough genuine personal/factual substance to recover
  * if the LLM omitted the "memory" field (e.g. small model skipping optional JSON field).
  */
 export function hasSubstantiveMemoryFallback(message: string, routedTags: readonly string[] = []): boolean {
   if (isNonMemoryChatter(message)) return false;
   const trimmed = message.trim();
+  const lower = trimmed.toLowerCase().replace(/[’‘]/g, "'");
+
+  if (isCompanionFactOrRule(trimmed)) return true;
+  // hardcode-scan: closed-class (first-person naming and standing-rule declarations)
+  if (!trimmed.endsWith('?') && /\b(?:my\s+name\s+is|call\s+me\s+\w+|remember\s+that\b)/i.test(lower)) return true;
+
   if (trimmed.endsWith('?')) return false;
 
   // Imperative / assistant-request starters without personal self/entity anchors shouldn't auto-save.
-  const lower = trimmed.toLowerCase();
   // hardcode-scan: closed-class (imperative meta-command verbs)
   const isCommand = /^(?:tell\s+me|give\s+me|write\s+(?:me|a)|explain|summarize|translate|calculate|define|list|show\s+me|help\s+me\s+(?:write|debug|fix|think))\b/i.test(lower);
   if (isCommand) return false;
@@ -145,7 +178,7 @@ export function hasSubstantiveMemoryFallback(message: string, routedTags: readon
   if (tokens.length < 3) return false;
 
   // hardcode-scan: protocol (Strata entity and constraint tag namespaces)
-  const ENTITY_TAG_RE = /^(?:person|pet|place|object|project|fear|allergy|avoid|boundary|health|condition|medication|preference|ends|ends-of):/;
+  const ENTITY_TAG_RE = /^(?:person|pet|place|object|project|identity|companion|fear|allergy|avoid|boundary|health|condition|medication|preference|ends|ends-of):/;
   const hasEntityOrConstraintTag = routedTags.some(t => ENTITY_TAG_RE.test(t));
   if (hasEntityOrConstraintTag) return true;
 

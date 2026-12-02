@@ -410,8 +410,9 @@
   try{await owner.undo(receipt);undone=[...undone,receipt];}
   catch(e){undoError={receipt,text:e instanceof Error?e.message:String(e)};}
  }
- /** When a memory happened: an import's original day when it has one, else when it was saved. */
- const agoOf=(m:OwnerMemory)=>{const at=moment(m);return at===null?'date unknown':ago(new Date(at).toISOString());};
+ /** When a memory happened: exact local date + clock time alongside relative age. */
+ const stampIso=(iso:string)=>{const ms=Date.parse(iso);return Number.isFinite(ms)?new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(ms)):'';};
+ const agoOf=(m:OwnerMemory)=>{const at=moment(m);if(at===null)return 'date unknown';const iso=new Date(at).toISOString();return `${stampIso(iso)} (${ago(iso)})`;};
 
  // Lines the field adds (another AI's saves) are never written here: they carry other agents' words,
  // and a suppress in the store must take them away, so they live only while the app is open. For the
@@ -721,10 +722,10 @@
  </details>
  </header>
 
- {#if status && (!status.ai || choosing)}
+ {#if (status && !status.ai) || choosing}
   <aside class="choose" aria-label="Choose your AI">
-   <p class="chooselead"><b>Choose the AI you talk to.</b> Any AI works: Vestige remembers for it the same way. {#if status.ai}<button class="textlink" onclick={()=>choosing=false}>close</button>{/if}</p>
-   <AiChooser onReady={ready} done={!!status.ai}/>
+   <p class="chooselead"><b>Choose the AI you talk to.</b> Any AI works: Vestige remembers for it the same way. {#if status?.ai || choosing}<button class="textlink" onclick={()=>choosing=false}>close</button>{/if}</p>
+   <AiChooser onReady={ready} done={!!status?.ai}/>
   </aside>
  {/if}
 
@@ -748,7 +749,7 @@
         </form>
        {:else}
         <button class="chatopen" onclick={()=>openChat(c.id,chatQuery)}><span class="ctitle">{#if c.pinned}<span class="pin" aria-label="Pinned">✦ </span>{/if}{c.title}</span>
-         <span class="cmeta">{ago(new Date(c.updatedAt).toISOString())} · {saidCount(c)} {saidCount(c)===1?'message':'messages'}{c.id===library.current?' · open now':''}</span></button>
+         <span class="cmeta">{stampIso(new Date(c.updatedAt).toISOString())} · {ago(new Date(c.updatedAt).toISOString())} · {saidCount(c)} {saidCount(c)===1?'message':'messages'}{c.id===library.current?' · open now':''}</span></button>
         {#if confirmDelete===c.id}
          <p class="cacts warn">Delete this chat from this device? What {persona.companion} remembered stays in Vestige.
           <button class="textlink warn" onclick={()=>deleteChat(c.id)}>delete it</button><button class="textlink" onclick={()=>confirmDelete=null}>keep it</button></p>
@@ -772,7 +773,7 @@
 
 
  {#snippet staraSigil(mode:'rest'|'gold'|'pulse')}
-  <button type="button" class="avatar" class:gold={mode==='gold'} class:pulse={mode==='pulse'} aria-label="Pulse Stara's heart"
+  <button type="button" class="avatar" class:gold={mode==='gold'} class:pulse={mode==='pulse'} aria-label={`Pulse ${persona.companion}’s heart`}
    onclick={(ev)=>{const r=ev.currentTarget.getBoundingClientRect();mind.engine?.thread([r.left+r.width/2,r.top+r.height/2],'heart',mode==='gold'?'gold':'violet',0.95,0.38);mind.engine?.tapHeart();}}>
    <svg viewBox="0 0 28 28" aria-hidden="true">
     <g class="orb-a"><ellipse cx="14" cy="14" rx="11.6" ry="4.5" transform="rotate(-34 14 14)"/></g>
@@ -849,10 +850,11 @@
        {/if}
       </div>
       {#if openSaved===i}
+       {@const savedMem=memories.get(t.saved.id)}
        <div class="saved-lens">
         <p class="saved-quote">“{t.saved.memory}”</p>
         <p class="saved-meta">
-         <span>{t.saved.id}</span>
+         <span>{t.saved.id}{#if savedMem} · {agoOf(savedMem)}{/if}</span>
          <button type="button" class="textlink gold" onclick={(ev)=>holdInHeart(i,ev.currentTarget,t.saved?.id)}>{heldLines.includes(i)?'✦ held in heart':'✦ hold in heart'}</button>
          <button type="button" class="textlink" onclick={()=>{if(t.saved){const full=memories.get(t.saved.id)??{id:t.saved.id,content:t.saved.memory,nodeType:'note',tags:t.saved.tags,createdAt:new Date().toISOString(),retentionStrength:1};emit('proofOfCare',full);}}}>✦ proof-of-care</button>
          <button type="button" class="textlink" onclick={()=>emit('goto',{tab:'came',memoryId:t.saved?.id})}>show in universe →</button>
@@ -874,7 +876,7 @@
      {:else if line.offRecord}
       <div class="chips"><span class="chip">off the record</span></div>
      {:else if t}
-      <div class="chips"><span class="chip">nothing to remember</span></div>
+      <div class="chips"><span class="chip">just chatting · not saved</span></div>
      {/if}
      {#if untagging?.line===i && t?.saved}
       <p class="note ask" role="group" aria-label="Remove a label">Take “{pretty(untagging.tag)}” off this memory? {persona.companion} saves it again without that label; the old version stays in your log.
@@ -893,7 +895,7 @@
        {@const lens=entityIndex.get(openLens.key)}
        {#if lens}
         <div class="inline-lens" class:goldline={lens.guarded}>
-         <p class="cl-who">{lens.label} · {lens.ids.length} {lens.ids.length===1?'memory':'memories'}{lens.guardLabel?` · ${lens.guardLabel}`:''}</p>
+         <p class="cl-who">{lens.label} · {lens.ids.length} {lens.ids.length===1?'memory':'memories'} · {agoOf(lens.latest)}{lens.guardLabel?` · ${lens.guardLabel}`:''}</p>
          <p class="cl-old">“{lens.latest.content}”</p>
          <p class="umeta">
           <button type="button" class="textlink" onclick={()=>{ask(lens.latest);openLens=null;}}>ask deeper ↵</button>
@@ -930,9 +932,10 @@
        {#if openCame===i}
         <ol class="stars goldline">
          {#each cb as c (c.memory_id)}
+          {@const cameMem=memories.get(c.memory_id)}
           <li class="lit gold" data-came={c.memory_id} data-receipt={c.receipt_id} onpointerenter={(ev)=>linkTo(c.memory_id,ev.currentTarget,'gold')} onpointerleave={unlink}>
            <span class="udot" style:--c="#ffd58a" aria-hidden="true"></span>
-           <p class="cl-who">{c.shared_entity?pretty(c.shared_entity):'Stara noticed'} · <span>{score(c.old_score)}</span> → <b>{score(c.new_score)}</b> {__WEB__?'importance':'days'}</p>
+           <p class="cl-who">{c.shared_entity?pretty(c.shared_entity):`${persona.companion} noticed`}{#if cameMem} · {agoOf(cameMem)}{/if} · <span>{score(c.old_score)}</span> → <b>{score(c.new_score)}</b> {__WEB__?'importance':'days'}</p>
            <p class="cl-old">{c.content?voice(c.content,persona.user,isImported(memories.get(c.memory_id))):c.memory_id}</p>
            {#if c.why}
             <p class="cl-why">{c.why}</p>

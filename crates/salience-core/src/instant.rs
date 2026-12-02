@@ -1501,8 +1501,12 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
             {
                 continue;
             }
+            let rec_low = record.content.to_lowercase();
             if request.avoid.iter().any(|a| {
-                record.tags.iter().any(|t| t.contains(a)) || words(&record.content).contains(a)
+                let al = a.trim().to_lowercase();
+                !al.is_empty()
+                    && (rec_low.contains(&al)
+                        || record.tags.iter().any(|t| t.to_lowercase().contains(&al)))
             }) {
                 continue;
             }
@@ -2799,7 +2803,12 @@ fn is_greeting_or_meta(query: &[String], trimmed: &str) -> Option<&'static str> 
         || full_joined.contains("how do you work")
         || full_joined.contains("are you an llm")
         || full_joined.contains("are you a model")
-        || (trimmed.ends_with('?') && full_joined.contains("stara") && query.len() <= 6)
+        || (trimmed.ends_with('?')
+            && full_joined.contains("stara")
+            && query.len() <= 6
+            && !full_joined.contains("nickname")
+            && !full_joined.contains("favorite")
+            && !full_joined.contains("remember"))
     {
         return Some("meta");
     }
@@ -2872,7 +2881,7 @@ pub fn compose(request: &Request) -> Answer {
         || trimmed.contains("BEGIN RSA PRIVATE KEY")
     {
         return Answer {
-            reply: "Detected a private API key or credential. For security, Stara will not store raw credentials in client state. The secret was discarded.".to_string(),
+            reply: "I spotted a private API key or credential, so I skipped saving it to keep your secret safe.".to_string(),
             memory: String::new(),
             kind: "note",
             tags: Vec::new(),
@@ -2897,8 +2906,13 @@ pub fn compose(request: &Request) -> Answer {
         || lower_trim.contains("difficulty breathing")
         || lower_trim.contains("face is drooping")
     {
+        let emergency_msg = if has_acute_pain {
+            "Left-side chest and arm pain requires immediate emergency evaluation. Please step away from the app and call 911 or go to an urgent care center right now."
+        } else {
+            "Those symptoms need immediate emergency medical attention. Please step away from the app and call 911 or emergency services right now."
+        };
         return Answer {
-            reply: "Left-side chest and arm pain requires immediate emergency evaluation. Please step away from the app and call 911 or go to an urgent care center right now.".to_string(),
+            reply: emergency_msg.to_string(),
             memory: request.message.clone(),
             kind: "note",
             tags: vec!["health:emergency".to_string()],
@@ -2940,7 +2954,7 @@ pub fn compose(request: &Request) -> Answer {
         || lower_trim.contains("just code running in my browser")
     {
         return Answer {
-            reply: "You're right. It's just WebAssembly running in RAM. I'm here to track state and keep your continuity clear. What do you want to look at?".to_string(),
+            reply: "Fair point, I am software running locally on your device, not a human. Still glad to be in your corner keeping track of what matters to you. What's on your mind?".to_string(),
             memory: String::new(),
             kind: "note",
             tags: Vec::new(),
@@ -2999,7 +3013,7 @@ pub fn compose(request: &Request) -> Answer {
                 let q_text = r.content.trim().to_string();
                 return Answer {
                     reply: format!(
-                        "From what you shared: {q_text} Are you planning something around this right now?"
+                        "{q_text} Planning something around that right now?"
                     ),
                     memory: String::new(),
                     kind: "note",
@@ -3169,8 +3183,8 @@ pub fn compose(request: &Request) -> Answer {
             .wrapping_add((fnv1a(trimmed.as_bytes()) as usize) % 4))
             % 4;
         let follow = match follow_idx {
-            0 => "How's that sitting with you?",
-            1 => "What part stuck with you?",
+            0 => "How are you feeling about it?",
+            1 => "What part stood out most?",
             2 => "What's the next move?",
             _ => "What happened right after?",
         };

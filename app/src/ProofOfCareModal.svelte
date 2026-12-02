@@ -37,6 +37,7 @@
    verifyUrl=buildVerifyUrl(rec);
    const blob=await renderProofCard(rec);
    if(blob){
+    if(previewUrl)URL.revokeObjectURL(previewUrl);
     cardBlob=blob;
     previewUrl=URL.createObjectURL(blob);
    }
@@ -128,7 +129,7 @@
     <img class="card-img" src={previewUrl} alt="Shareable Proof-of-Care card with luminous Cosmic Heart"/>
    {/if}
    <p class="meta">
-    {verifiedLocally?'✓ Self-verified locally':'Verification pending'} · Hash <code>{receipt.shortHash}</code> ·
+    {verifiedLocally?'✓ Self-verified locally':'Verification pending'} · Locked {new Date(receipt.payload.timestamp).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})} · Hash <code>{receipt.shortHash}</code> ·
     Anyone on Instagram, TikTok, X, or iMessage can verify this card offline via the `#verify` link with zero vault leakage.
    </p>
 

@@ -8,7 +8,7 @@ import {
 } from './instant-core/salience_web_core';
 import {getWasmCore} from './wasm-init';
 import {loadArenaBinary,saveArenaBinary} from './opfs-wal';
-import {isNonMemoryChatter} from './memory-gate';
+import {isNonMemoryChatter,isIdentityOrRecallQuery} from './memory-gate';
 import {rankerStabilityFromFsrs7} from './fsrs7';
 
 let arenaSyncedIds: string[] = [];
@@ -157,7 +157,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
  if(!live.length||!message.trim()){
   return {records:live,standingRuleIds:[],matchedById:new Map(),engine:'vestige-core-v7.1.0-wasm'};
  }
- if(isNonMemoryChatter(message)){
+ if(isNonMemoryChatter(message)&&!isIdentityOrRecallQuery(message)){
   return {
    records:[],
    standingRuleIds:[],
@@ -175,7 +175,13 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   return {records:heuristic,standingRuleIds:[],matchedById:new Map(),engine:'vestige-ts-fallback'};
  }
  if(live.length>24)await tryHydrateArenaFromOpfs();
- const nowMs=today&&/^\d{4}-\d{2}-\d{2}/.test(today)?Date.parse(today):Date.now();
+ const parseTodayMs=(raw?:string):number=>{
+  if(!raw?.trim())return Date.now();
+  const stripped=raw.trim().replace(/\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?$/,'');
+  const p=Date.parse(stripped);
+  return Number.isFinite(p)?p:Date.now();
+ };
+ const nowMs=parseTodayMs(today);
  let arenaRankedHits:{id:string;score:number;matched_terms?:string[]}[]=[];
  if(syncArenaIfNeeded(live)){
   try{
@@ -237,9 +243,7 @@ export async function rankMemoriesDetailedWithVestige<T extends IndexedMemory>(
   }
  }
 
- const queryDate=today&&/^\d{4}-\d{2}-\d{2}/.test(today)
-  ?formatVestigeDate(Date.parse(today))
-  :formatVestigeDate(Date.now());
+ const queryDate=formatVestigeDate(nowMs);
  const request={
   sessions,
   queries:[{text:message,date:queryDate}],

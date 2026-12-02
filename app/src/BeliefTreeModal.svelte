@@ -350,7 +350,7 @@
    {/if}
 
    <div class="ver-bar">
-    <span class="ver-code">{activeNode.memory.id}{#if activeNode.memory.supersededBy} → {activeNode.memory.supersededBy}{/if}</span>
+    <span class="ver-code">{activeNode.memory.id} · {activeNode.dateLabel}{#if activeNode.memory.supersededBy} → {activeNode.memory.supersededBy}{/if}</span>
     <button type="button" class="evolve-btn" onclick={()=>{evolving=!evolving;evolveText=currentTree.nodes[currentTree.nodes.length-1].memory.content;}}>
      {evolving?'Cancel':'✦ Evolve this belief (grow new immutable branch)'}
     </button>

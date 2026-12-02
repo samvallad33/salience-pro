@@ -173,7 +173,7 @@ export async function openGuardianOrb(
         clearEnergy = 1;
         wrap.classList.remove('alert');
         statusEl.className = 'status ok';
-        statusEl.textContent = '✓ Clear — no boundary or promise collision.';
+        statusEl.textContent = '✓ All clear · respects every saved boundary and promise.';
       }
     } catch {
       statusEl.className = 'status';

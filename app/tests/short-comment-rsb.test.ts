@@ -453,4 +453,98 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
     expect(capturedSystem).toContain('unknown original date (imported');
     expect(capturedSystem).toContain('Remember that time three years ago when');
   });
+
+  it('saves facts & nicknames about Stara (identity:companion), recalls them on identity queries, and wires all Settings into v62Situated', async () => {
+    const core = await import('../src/lib/web/instant-core/salience_web_core');
+    core.initSync({
+      module: readFileSync(new URL('../src/lib/web/instant-core/salience_web_core_bg.wasm', import.meta.url)),
+    });
+    core.init_lexicon_v2(
+      new Uint8Array(readFileSync(new URL('../public/data/stara-lexicon-v2.bin', import.meta.url)))
+    );
+    const { invoke } = await import('../src/lib/web/owner');
+    await invoke('prefs_set', { request: { adult: true, health: true } });
+
+    let lastSys = '';
+    let mockReply = {
+      subtext_check: 'none',
+      came_back: [] as { id: string; reason: string }[],
+      reply: 'Locked in — Orion is officially my constellation and I am right here as your co-founder buddy!',
+      memory: "Stara's favorite constellation is Orion and she is Sam's co-founder buddy.",
+      kind: 'fact',
+      tags: ['identity:companion'],
+      health: false,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/pro/config')) {
+        return new Response(JSON.stringify({ available: false, activationAvailable: false }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      lastSys = body.messages?.find((x: any) => x.role === 'system')?.content ?? '';
+      return new Response(
+        JSON.stringify({
+          text: JSON.stringify(mockReply),
+          model: '@cf/google/gemma-4-26b-a4b-it',
+          max_tokens: 600,
+          ms: 10,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    // 1. User tells Stara a fact about STARA ("your favorite constellation...") -> must preserve 3rd-person "Stara's..." and tag identity:companion!
+    const saveTurn: any = await invoke('companion_turn', {
+      request: {
+        message: "Remember that your favorite constellation is Orion and you're my co-founder buddy",
+        history: [],
+        today: 'Tuesday, December 1, 2026 at 9:15 PM',
+        remember: true,
+        companion: 'Stara',
+        user: 'Sam',
+        tone: 'playful',
+        length: 'detailed',
+        avoid: ['spoilers'],
+        customInstructions: 'Speak like a sharp Silicon Valley co-founder who loves astronomy.',
+      },
+    });
+
+    expect(saveTurn.saved).toBeTruthy();
+    expect(saveTurn.saved.memory).toContain("Stara's favorite constellation is Orion");
+    expect(saveTurn.saved.tags).toContain('identity:companion');
+    // Verify Settings flowed all the way into the bottom v62Situated prompt!
+    const situatedIdx = lastSys.lastIndexOf('EXTRA HARD RULES:');
+    expect(situatedIdx).toBeGreaterThan(0);
+    const bottomPrompt = lastSys.slice(situatedIdx - 220);
+    expect(bottomPrompt).toContain('Speak like a sharp Silicon Valley co-founder who loves astronomy.');
+    expect(bottomPrompt).toContain('Selected tone: playful');
+    expect(bottomPrompt).toContain('DETAILED');
+    expect(bottomPrompt).toContain('spoilers');
+
+    // 2. Later, user asks "Who are you?" / "What's your favorite constellation?" -> must NOT abstain, must inject saved companion memory, and must NOT save the question!
+    mockReply = {
+      subtext_check: 'companion constellation fact Orion',
+      came_back: [{ id: saveTurn.saved.id, reason: 'User asked about Stara favorite constellation Orion' }],
+      reply: 'Orion, obviously — your co-founder buddy never forgets our sky!',
+      memory: '',
+      kind: 'note',
+      tags: [],
+      health: false,
+    };
+    const askTurn: any = await invoke('companion_turn', {
+      request: {
+        message: "What's your favorite constellation?",
+        history: [],
+        today: 'Tuesday, December 1, 2026 at 9:20 PM',
+        remember: true,
+        companion: 'Stara',
+        user: 'Sam',
+      },
+    });
+
+    expect(lastSys).toContain(saveTurn.saved.id);
+    expect(lastSys).toContain('Orion');
+    expect(askTurn.saved).toBeNull();
+  });
 });

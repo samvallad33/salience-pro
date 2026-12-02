@@ -1,6 +1,7 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {owner,type OwnerStatus} from './lib/desktop/runtime';
+ import {persona} from './lib/persona.svelte';
  import {
   isLocalModel,
   selectModel,
@@ -61,6 +62,15 @@
   setVoiceProvider('stara-cloud');
   provider='stara-cloud';
   await choose(false);
+ }
+
+ async function activateInstant(){
+  if(working||disabled)return;
+  if(mind.busy){error='Wait for current reply first.';return;}
+  byokNotice='';ollamaNotice='';error='';
+  await selectInstant();
+  provider=getVoiceProvider();
+  const status=await owner.status();emit('aiChanged',status);onReady?.(status);
  }
 
  function isSafeEndpoint(raw:string,allowHttpLocal:boolean):boolean{
@@ -194,8 +204,8 @@
 
 <div class="web-ai">
  <div class="intro">
-  <b>Stara’s Voice & Intelligence Engine</b>
-  <p>Your causal memories, Strata ledger, and Reflex gates always run locally in your browser. Choose how Stara synthesizes her final spoken voice.</p>
+  <b>{persona.companion}’s Voice &amp; Intelligence Engine</b>
+  <p>Your causal memories, Strata ledger, and Reflex gates always run locally in your browser. Choose how {persona.companion} synthesizes her final spoken voice.</p>
  </div>
 
  <!-- MODE 1: STARA EDGE CLOUD (4-GEAR ROUTER) -->
@@ -303,6 +313,14 @@
   <p>Compatible GGUF v2/v3 files under 2 GB. Stored strictly in browser cache.</p>
   <label class="file-label">Add local GGUF <input type="file" accept=".gguf" disabled={working||disabled} onchange={event=>void addFile(event)}/></label>
   {#if copying}<progress value={copying.loaded} max={copying.total} aria-label="Copying your model"></progress><p role="status">Copying {Math.round(copying.loaded/Math.max(copying.total,1)*100)}%</p><button onclick={()=>copyController?.abort()}>Cancel copy</button>{/if}
+ </section>
+
+ <section aria-label="Instant Rust Memory Mode" class="model" class:selected={provider==='quote'}>
+  <h4>Instant Local · Deterministic Rust Memory {#if provider==='quote'}<span>Active</span>{/if}</h4>
+  <p>Zero-download, zero-network WebAssembly memory reflection. Saves and recalls memories instantly offline with zero external LLM calls.</p>
+  <button disabled={working||disabled} onclick={()=>void activateInstant()}>
+   {provider==='quote'?'Active':'Switch to Instant Rust Memory'}
+  </button>
  </section>
 
  {#if typeof navigator!=='undefined'&&typeof navigator.storage?.persist==='function'}<button class="muted" onclick={()=>void persist()}>Request persistent browser storage</button>{/if}

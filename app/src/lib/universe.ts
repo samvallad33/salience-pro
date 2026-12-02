@@ -241,9 +241,9 @@ export function chrono(times: readonly (number | null)[]): { label: (ms: number 
   }
   const years = new Set(known.map(ms => new Date(ms).getFullYear()));
   if (years.size === 1) {
-    return { caption: String([...years][0]), label: ms => ms === null ? 'Undated' : new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) };
+    return { caption: String([...years][0]), label: ms => ms === null ? 'Undated' : new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) };
   }
-  // Across years: the year shows on the first moment of each year, the day on every one.
+  // Across years: the year shows on the first moment of each year, the day + clock time on every one.
   let seen = new Set<number>();
   return {
     caption: null,
@@ -253,7 +253,7 @@ export function chrono(times: readonly (number | null)[]): { label: (ms: number 
       const y = new Date(ms).getFullYear();
       const first = !seen.has(y);
       seen.add(y);
-      return new Date(ms).toLocaleDateString(undefined, first ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
+      return new Date(ms).toLocaleString(undefined, first ? { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     },
   };
 }

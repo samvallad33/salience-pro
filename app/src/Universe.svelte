@@ -539,7 +539,7 @@
     {#if chosen}
      <article class="reader-panel" aria-labelledby="read-text">
       <p class="eyebrow">
-       {came.has(chosen.id)?'✦ CAME BACK · ':''}{who(chosen)} · {month(moment(chosen))}
+       {came.has(chosen.id)?'✦ CAME BACK · ':''}{who(chosen)} · {moment(chosen)!==null?new Date(moment(chosen)!).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'Undated'}
        {#if stations.length>1} · star {stations.findIndex(s=>s.id===chosen.id)+1} of {stations.length}{/if}
       </p>
       <p class="memory-body" id="read-text">{said(chosen)}</p>
@@ -566,7 +566,7 @@
 
     {:else if current}
      <article class="reader-panel" aria-live="polite">
-      <p class="eyebrow">{born===current.triggerId?'✦ JUST CAME BACK':'✦ SALIENCE REPLAY'}{current.at?` · ${new Date(current.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}`:''}</p>
+      <p class="eyebrow">{born===current.triggerId?'✦ JUST CAME BACK':'✦ SALIENCE REPLAY'}{current.at?` · ${new Date(current.at).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}`:''}</p>
       <p class="headline">{learned(current)}</p>
       {#if lookup(current.triggerId)}<p class="trigger-text">“{said(lookup(current.triggerId)!)}”</p>{/if}
       {#if offPage}<p class="fine">{offPage} more {offPage===1?'memory':'memories'} from this update {offPage===1?'is':'are'} in another constellation.</p>{/if}
@@ -585,7 +585,7 @@
       {#if receipts}
        <ul class="receipts">
         {#each current.changes as c (c.receiptId??c.memoryId)}
-         <li><span class="dir {c.direction}">{c.direction==='raise'?'raised':c.direction==='lower'?'lowered':'undone'}</span>{excerpt(lookup(c.memoryId),48)||c.memoryId} · {days(c.before)} → {days(c.after)} · {c.receiptId??'no receipt'}</li>
+         <li><span class="dir {c.direction}">{c.direction==='raise'?'raised':c.direction==='lower'?'lowered':'undone'}</span>{excerpt(lookup(c.memoryId),48)||c.memoryId} · {days(c.before)} → {days(c.after)} · {c.receiptId??'no receipt'}{c.at?` · ${new Date(c.at).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}`:''}</li>
         {/each}
        </ul>
       {/if}

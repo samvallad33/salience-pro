@@ -57,7 +57,7 @@
    <p class="badge valid">✓ SIGNATURE &amp; STRATA HASH VERIFIED LOCALLY</p>
    <blockquote class="quote">“{p.claim}”</blockquote>
    <p class="meta">
-    Locked into local Strata on <b>{new Date(p.timestamp).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}</b>
+    Locked into local Strata on <b>{new Date(p.timestamp).toLocaleString(undefined,{month:'long',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}</b>
     {#if p.author} · signed by <b>{p.author}</b>{/if}
    </p>
 

@@ -273,7 +273,7 @@ export function buildBeliefEvolutionTrees(
         versionIndex: i + 1,
         timestampMs: ts,
         yearLabel: String(d.getFullYear()),
-        dateLabel: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+        dateLabel: d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
         catalyst: catalystFor.get(m.id),
         isCurrent: i === n - 1 && !m.supersededBy,
         x,

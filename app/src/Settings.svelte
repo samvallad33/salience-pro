@@ -114,10 +114,13 @@
  });
 
  function flash(what:string){saved=what;setTimeout(()=>{if(saved===what)saved=null;},1800);}
- function saveNames(){
+ function saveNames(quiet=false){
+  const nextUser=name.trim().slice(0,40)||null;
+  const nextComp=companion.trim().slice(0,40)||'Stara';
+  if(nextUser===persona.user&&nextComp===persona.companion&&quiet)return;
   savePersona({user:name,companion});
   name=persona.user??'';companion=persona.companion;
-  flash('names');
+  if(!quiet)flash('names');
  }
  function addAvoid(){
   const t=avoidText.trim();
@@ -125,15 +128,20 @@
   savePrefs({avoid:[...prefs.avoid.filter(x=>x.toLowerCase()!==t.toLowerCase()),t]});
   avoidText='';flash('avoid');
  }
- function saveCustomPrompt(){
+ function saveCustomPrompt(quiet=false){
+  const trimmed=customPrompt.trim().slice(0,1200);
+  if(trimmed===prefs.customInstructions&&quiet)return;
   savePrefs({customInstructions:customPrompt});
   customPrompt=prefs.customInstructions;
-  flash('personality');
+  if(!quiet)flash('personality');
  }
  function resetCustomPrompt(){
   customPrompt='';
-  savePrefs({customInstructions:'',askFollowUp:true,tone:'warm'});
+  savePrefs({customInstructions:'',askFollowUp:true,tone:'warm',length:'balanced'});
   flash('personality');
+ }
+ async function confirmAdult(){
+  try{app=await owner.setPrefs({adult:true});flash('adult');}catch(e){error=e instanceof Error?e.message:String(e);}
  }
  async function checkSeal(){
   sealing=true;seal=null;error='';
@@ -169,7 +177,12 @@
   void owner.prefs().then(p=>app=p).catch(()=>{});
   const offAi=on('aiChanged',s=>{status=s;});
   const offRec=on('offRecord',v=>{offRecord=v;});
-  return()=>{offAi();offRec();};
+  return()=>{
+   saveNames(true);
+   saveCustomPrompt(true);
+   if(avoidText.trim())addAvoid();
+   offAi();offRec();
+  };
  });
 </script>
 
@@ -182,8 +195,8 @@
  <div class="group">
   <h3>You</h3>
   <form class="fields" onsubmit={(e)=>{e.preventDefault();saveNames();}}>
-   <label><span>What should {persona.companion} call you?</span><input bind:value={name} maxlength="40" placeholder="Your name" autocomplete="given-name"/></label>
-   <label><span>Your companion’s name</span><input bind:value={companion} maxlength="40" placeholder="Stara"/></label>
+   <label><span>What should {persona.companion} call you?</span><input bind:value={name} onblur={()=>saveNames()} maxlength="40" placeholder="Your name" autocomplete="given-name"/></label>
+   <label><span>Your companion’s name</span><input bind:value={companion} onblur={()=>saveNames()} maxlength="40" placeholder="Stara"/></label>
    <p class="acts"><button class="primary" type="submit">Save</button>{#if saved==='names'}<span class="ok">Saved ✓</span>{/if}</p>
   </form>
  </div>
@@ -202,14 +215,14 @@
    <button class="word" class:on={prefs.askFollowUp} aria-pressed={prefs.askFollowUp} onclick={()=>savePrefs({askFollowUp:true})}>Say something, then ask a question</button>
    <button class="word" class:on={!prefs.askFollowUp} aria-pressed={!prefs.askFollowUp} onclick={()=>savePrefs({askFollowUp:false})}>Just respond</button>
   </p>
-  <p class="sub">Personality instructions</p>
-  <p class="hint">Default: {DEFAULT_PERSONALITY_SUMMARY} Customize how {persona.companion} speaks, thinks, or challenges you.</p>
+  <p class="sub">Personality &amp; about {persona.companion}</p>
+  <p class="hint">Default: {DEFAULT_PERSONALITY_SUMMARY} Add custom instructions, traits, shared rules, or backstory for {persona.companion}.</p>
   <form class="fields" onsubmit={(e)=>{e.preventDefault();saveCustomPrompt();}}>
-   <textarea class="persona-box" bind:value={customPrompt} maxlength="1200" rows="3" placeholder="Optional custom instructions — e.g. Be super direct and challenge my blind spots, or keep things gentle and poetic." aria-label="Custom personality instructions"></textarea>
+   <textarea class="persona-box" bind:value={customPrompt} onblur={()=>saveCustomPrompt()} maxlength="1200" rows="3" placeholder={`Optional custom instructions or facts about ${persona.companion} — e.g. Be my high-energy co-founder buddy, challenge my blind spots, and love stargazing.`} aria-label="Custom personality instructions"></textarea>
    <p class="acts">
     <button class="primary" type="submit">Save personality</button>
-    {#if prefs.customInstructions||!prefs.askFollowUp||prefs.tone!=='warm'}<button class="textlink" type="button" onclick={resetCustomPrompt}>Reset to default</button>{/if}
-    {#if saved==='personality'}<span class="ok">Saved ✓</span>{/if}
+    {#if prefs.customInstructions||!prefs.askFollowUp||prefs.tone!=='warm'||prefs.length!=='balanced'}<button class="textlink" type="button" onclick={resetCustomPrompt}>Reset to default</button>{/if}
+    {#if saved==='personality'}<span class="ok">Saved ✓</span>{:else if customPrompt.trim()!==prefs.customInstructions}<span class="hint">Saves automatically when you click away</span>{/if}
    </p>
   </form>
   <p class="sub">Never bring these up unless I do</p>
@@ -262,7 +275,7 @@
    {/if}
    <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`Auto-Speak Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable Auto-Speak Neural Voice (${voiceSpec.modelLabel})`}</button> · <button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Warming voice {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
    <p class="hint">100% local studio-grade neural synthesis (Kokoro-82M on desktop · KittenTTS Nano on mobile), zero robotic OS voices. Modulated by Retroactive Salience emotional cadence and piped live into the Cosmic Heart.</p>
-   <div class="voice-grid" role="radiogroup" aria-label="Choose Stara's voice">
+   <div class="voice-grid" role="radiogroup" aria-label={`Choose ${persona.companion}’s voice`}>
     {#each STARA_VOICES as v (v.id)}
      <button type="button" class="voice-opt" class:on={selectedVoice===v.id} class:playing={previewingVoice===v.id} role="radio" aria-checked={selectedVoice===v.id} onclick={()=>void pickVoice(v.id)}>
       <span class="v-top"><b>{v.name}</b><small>{v.accent}</small></span>
@@ -362,7 +375,7 @@
    <button class="textlink" onclick={()=>replay('orientation')}>Show me around again</button>
    <button class="textlink" onclick={()=>void owner.proOpen('support').catch(()=>{})}>Email support</button>
   </p>
-  <p class="hint">Vestige Companion {app?.version??''} is for adults 18 and older. Companion chatbots may not be suitable for some minors. {persona.companion} is an AI, not a person.</p>
+  <p class="hint">Vestige Companion {app?.version??''} is for adults 18 and older. Companion chatbots may not be suitable for some minors. {persona.companion} is an AI, not a person.{#if app&&!app.adult} <button class="textlink" onclick={()=>void confirmAdult()}>Confirm I am 18 or older</button>{/if}{#if saved==='adult'} <span class="ok">Confirmed ✓</span>{/if}</p>
   <p class="hint">Need to talk to someone now? Call or text 988 in the US, or <button class="textlink" onclick={()=>void owner.helpOpen('world').catch(()=>{})}>find a helpline near you</button>.</p>
  </div>
 </section>

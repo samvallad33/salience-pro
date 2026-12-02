@@ -122,18 +122,18 @@ let cachedStyle: VoiceStyle | undefined,
 
 function applyPhrasing(answer: QuoteAnswer, style: VoiceStyle) {
   const opening = answer.came_back.length
-    ? 'Worth keeping in mind:'
+    ? 'Something to keep in mind:'
     : style === 'gentle'
-      ? 'One thing at a time.'
+      ? 'We can take this step by step.'
       : style === 'curious'
-        ? 'That catches my eye:'
+        ? 'That stands out:'
         : '';
   const question =
     style === 'gentle'
-      ? 'How are you doing with it?'
+      ? 'How does that feel right now?'
       : style === 'curious'
-        ? 'What part is sticking with you?'
-        : 'What happens next?';
+        ? 'What part matters most to you?'
+        : 'Where would you like to take it next?';
   answer.reply =
     [opening, answer.quotes.join(' '), question].filter(Boolean).join(' ').trim();
 }
