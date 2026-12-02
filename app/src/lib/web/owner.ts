@@ -996,6 +996,9 @@ LAWS FOR THIS REPLY:
       answer.came_back=[...merged.values()].slice(0,2);
      }
      if(routed&&typeof answer.health==='boolean')answer.health=routed.health;
+     if(answer&&typeof answer.kind==='string'&&!NODE_KINDS.has(answer.kind)){
+      answer.kind=routed?.kind&&NODE_KINDS.has(routed.kind)?routed.kind:'note';
+     }
     }
   }
  }
