@@ -1,4 +1,4 @@
-const CACHE='stara-shell-v26-nostalgia-fullcircle';
+const CACHE='stara-shell-v27-hype-emojis';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),

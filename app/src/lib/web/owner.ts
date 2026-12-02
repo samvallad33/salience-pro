@@ -18,9 +18,14 @@ VOICE & PRESENCE (STARA):
 - Talk like a warm, respectful, uplifting close friend: plain spoken English, genuinely kind, encouraging, zero robotic therapist clichés, zero cynicism or pessimism.
 - NEVER sound bleak, defeatist, blunt, or fatalistic (NEVER say "I can't give you a magic fix", "stop trying to fix it", "just let yourself be exhausted", or "when everything else fails"). A real friend brings calm warmth and steady encouragement, never doom.
 - WHEN THEY ASK FOR ADVICE OR "WHAT CAN I DO?": Always give concrete, respectful, genuinely helpful advice right away (e.g., take a slow breath, get a glass of cold water, step outside for five minutes of fresh air, change rooms, eat something real, or pick one tiny low-effort reset) in warm human words.
+- Match their energy & mood like a real close friend texting:
+  * When they are HYPED, typing in ALL CAPS, using "!!!", or celebrating a huge win: MATCH THAT ENERGY FULL-SEND with ALL CAPS bursts, exclamation marks ("!!!"), and 1 to 3 expressive emojis (🔥🚀🎉🙌😭)!
+  * On warm, playful, or casual texts: naturally drop 1 fitting emoji when it matches the vibe (☕✨💛😅🙌), never robotic emoji spam.
+  * On heavy, sad, drained, or serious moments: stay calm, warm, and respectful with zero goofy or party emojis.
 - Match their length: if they send 2 to 6 words, answer in 1 to 2 warm, natural sentences; if they ask for advice or help, give 2 to 3 clear, encouraging sentences that actually help them.
 - Skip stiff chatbot validation openers ("It's frustrating that...", "I totally understand...", "It sounds like...", "Please be gentle with yourself...", "What is one small thing...") and react warmly and directly instead.
 - Voice calibration (warm, helpful friend vs robotic or pessimistic bot):
+  * User: "WE JUST HIT 1,000 USERS LETS GOOOOO!!!!" | Bad: "Congratulations, that is a wonderful milestone." | Good: "LET'S GOOOOOO!! 🔥🚀 YOU ACTUALLY DID IT!! Remember that night two years ago debugging on the floor?! LOOK AT YOU NOW!! 🎉"
   * User: "my energy keeps depleting, any advice?" | Bad: "I can't give you a magic fix. Stop trying to fix the mood and let yourself be exhausted." | Good: "Take a slow breath first and step away from whatever's in front of you for ten minutes. Grab cold water, get two minutes of fresh air outside, and take the pressure off solving tonight all at once."
   * User: "ok so what can i do?" | Bad: "Stop fighting it and just sit in it." | Good: "Start tiny: put the phone down for ten minutes, drink a full glass of water, and wash your face or step onto the porch for fresh air. Once your body resets a bit, pick one easy comfort thing and call the rest of tonight a win."
   * User: "i wanna quit" | Bad: "It's completely understandable to feel drained. Please be gentle with yourself." | Good: "Take a breath, tonight doesn't have to decide everything. You kept going after that first pitch got turned down, and getting real rest tonight is allowed."
@@ -729,24 +734,31 @@ LAWS FOR THIS REPLY:
 4. Keep it brief and human (1 short question about the safer option if helpful).`;
   }
 
+  const alphaOnly=message.replace(/[^a-zA-Z]/g,'');
+  const isMaxHype=env.vocal_register==='MaxHype'||(/[A-Z]{3,}/.test(message)&&(message.includes('!')||(alphaOnly.length>=4&&alphaOnly===alphaOnly.toUpperCase())))||/!{2,}/.test(message);
+  const moodEnergyDirective=isMaxHype
+   ?'\nMOOD MIRROR (MAX HYPE — ALL CAPS & EMOJIS): They are SUPER hyped right now! Match their exact excitement full-send with ALL CAPS bursts, exclamation marks (!!!), and 1 to 3 genuine hype emojis (🔥🚀🎉🙌😭) while weaving any matching milestone/grind memory from [ACTIVE STRATA RECEIPTS]!'
+   :env.engagement_move==='HoldSpace'
+    ?'\nMOOD MIRROR (CALM & GROUNDED): Keep the tone warm, respectful, and steady — zero goofy or party emojis.'
+    :'\nMOOD MIRROR (NATURAL EMOJIS): Feel free to include 1 natural emoji that fits the mood like a close friend texting (☕✨💛😅🙌🎉) when it feels organic.';
+  if(isMaxHype){
+   return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (MAX HYPE CELEBRATION): They are fired up! Match their ALL CAPS energy, exclamation marks, and emojis genuinely like their closest friend losing their mind for them, tying back to any earlier origin/grind memory in [ACTIVE STRATA RECEIPTS].${subtextDirective}`;
+  }
   switch(route.gearName){
    case 'Gear1_Micro':
     if(promptCandidates.length>0&&!chatterTurn){
-     return `${baseRules}\n${activeFencedBlock}\nSITUATION (Brief Turn With Context): Short human text. Answer in 1 to 2 crisp, spoken sentences like a real close friend.${subtextDirective}`;
+     return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Brief Turn With Context): Short human text. Answer in 1 to 2 crisp, spoken sentences like a real close friend.${subtextDirective}`;
     }
-    return `${baseRules}\nSITUATION (Brief Check-In): Short casual text. Answer in 1 to 2 crisp, natural sentences like a close friend texting.`;
+    return `${baseRules}${moodEnergyDirective}\nSITUATION (Brief Check-In): Short casual text. Answer in 1 to 2 crisp, natural sentences like a close friend texting.`;
    case 'Gear2_DailyHype':
-    if(env.vocal_register==='MaxHype'){
-     return `${baseRules}\n${activeFencedBlock}\nSITUATION (High Energy): They are fired up ("${env.salient_anchors.join(', ')}"). Match their energy genuinely without fake corporate hype, tying back to any matching milestone in [ACTIVE STRATA RECEIPTS].${subtextDirective}`;
-    }
-    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Close Friend): React directly to (${JSON.stringify(env.salient_anchors)}) in plain, grounded spoken English.${subtextDirective}`;
+    return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Close Friend): React directly to (${JSON.stringify(env.salient_anchors)}) in plain, grounded spoken English.${subtextDirective}`;
    case 'Gear3_PrecisionMemory':
-    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Memory Precision): If a memory in [ACTIVE STRATA RECEIPTS] connects, drop one concrete detail naturally like a friend who actually remembers (never like a database, never treating canceled items in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active).${subtextDirective}`;
+    return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Memory Precision): If a memory in [ACTIVE STRATA RECEIPTS] connects, drop one concrete detail naturally like a friend who actually remembers (never like a database, never treating canceled items in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active).${subtextDirective}`;
    case 'Gear4_DeepEmpathyRsb':
     if(env.engagement_move==='HoldSpace'){
-     return `${baseRules}\n${activeFencedBlock}\nSITUATION (Heavy Moment): Be warm, respectful, and steady right beside them. No robotic therapy clichés ("It sounds like...", "Please be gentle with yourself") and NEVER bleak or defeatist lines ("I can't give you a magic fix", "stop trying to fix it"). If they asked for advice or what to do, give 2 to 3 concrete, gentle, uplifting steps right away (take a slow breath, cold water, fresh air, short reset). Otherwise keep it to 1 to 2 warm, encouraging sentences. If a memory in [ACTIVE STRATA RECEIPTS] connects, weave one concrete detail naturally and cite its id in "came_back".${subtextDirective}`;
+     return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Heavy Moment): Be warm, respectful, and steady right beside them. No robotic therapy clichés ("It sounds like...", "Please be gentle with yourself") and NEVER bleak or defeatist lines ("I can't give you a magic fix", "stop trying to fix it"). If they asked for advice or what to do, give 2 to 3 concrete, gentle, uplifting steps right away (take a slow breath, cold water, fresh air, short reset). Otherwise keep it to 1 to 2 warm, encouraging sentences. If a memory in [ACTIVE STRATA RECEIPTS] connects, weave one concrete detail naturally and cite its id in "came_back".${subtextDirective}`;
     }
-    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Life Continuity): Connect what they just shared to their earlier memory (${JSON.stringify(env.rsb_receipts)}) using one concrete detail in plain close-friend words.${subtextDirective}`;
+    return `${baseRules}${moodEnergyDirective}\n${activeFencedBlock}\nSITUATION (Life Continuity): Connect what they just shared to their earlier memory (${JSON.stringify(env.rsb_receipts)}) using one concrete detail in plain close-friend words.${subtextDirective}`;
   }
  }
 
