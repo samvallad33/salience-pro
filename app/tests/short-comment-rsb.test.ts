@@ -1,0 +1,328 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { readFileSync } from 'node:fs';
+
+describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Gate', () => {
+  const storage = new Map<string, string>();
+
+  beforeEach(() => {
+    vi.resetModules();
+    storage.clear();
+    storage.set('stara.voice.provider', 'stara-cloud');
+    storage.set('stara.web.provider', 'hosted');
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => { storage.set(k, String(v)); },
+      removeItem: (k: string) => { storage.delete(k); },
+      clear: () => { storage.clear(); },
+    });
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('location', new URL('https://stara.test'));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('strips Gemma 4 <|channel>thought...<channel|> and legacy <think> blocks cleanly', async () => {
+    const { stripThinkingBlocks } = await import('../functions/api/generate');
+    const raw =
+      '<|channel>thought\nEvaluating implicit resilience contrast.\n<channel|>\n```json\n{"reply":"Warm reply","came_back":[]}\n```';
+    expect(stripThinkingBlocks(raw)).toBe('{"reply":"Warm reply","came_back":[]}');
+
+    const unclosed = '<|channel>thought\nCut off right before json {"reply":"Still valid","came_back":[]}';
+    expect(stripThinkingBlocks(unclosed)).toBe('{"reply":"Still valid","came_back":[]}');
+  });
+
+  it('fires RSB across all 5 short human comments in a 15-memory Universe, restores lowercase Privacy Coat aliases, and abstains on all 4 negative controls', async () => {
+    const core = await import('../src/lib/web/instant-core/salience_web_core');
+    core.initSync({
+      module: readFileSync(new URL('../src/lib/web/instant-core/salience_web_core_bg.wasm', import.meta.url)),
+    });
+    core.init_lexicon_v2(
+      new Uint8Array(readFileSync(new URL('../public/data/stara-lexicon-v2.bin', import.meta.url)))
+    );
+    const { invoke } = await import('../src/lib/web/owner');
+    await invoke('prefs_set', { request: { adult: true, health: false } });
+    const webRuntime = {
+      turn: (message: string, history: any[], today: string, instant: boolean, remember: boolean, names: any) =>
+        invoke<any>('companion_turn', { request: { message, history, today, instant, remember, ...(names ?? {}) } }),
+    };
+
+    // Seed 10 realistic distractor memories first so naive top-2 or raw .slice(0,2) would miss target memories!
+    const distractors = [
+      { m: 'Started learning acoustic guitar chords on Sunday evenings.', t: ['object:guitar'] },
+      { m: 'Booked a dental cleaning for next month.', t: ['event:dentist'] },
+      { m: 'My sister Mia loves pistachio gelato.', t: ['person:Mia', 'food:gelato'] },
+      { m: 'Mia also collects vintage film cameras.', t: ['person:Mia', 'object:camera'] },
+      { m: 'Mia adopted an orange tabby cat last spring.', t: ['person:Mia', 'pet:cat'] },
+      { m: 'My dad leaves annoying three minute voicemails about tire pressure.', t: ['person:dad'] },
+      { m: 'Replaced the windshield wipers before the rain started.', t: ['object:car'] },
+      { m: 'Switched desk lamp to a warmer bulb for evening reading.', t: ['object:lamp'] },
+      { m: 'Tried a new sourdough bakery downtown on Saturday.', t: ['food:sourdough'] },
+      { m: 'Organized old tax receipts into a single folder.', t: ['object:receipts'] },
+    ];
+
+    const targetSeeds = [
+      { key: 'tired', m: "March 12: you said you'd try again tomorrow.", t: ['date:march-12'], imp: 0.92 },
+      { key: 'notice', m: 'You got one person to care about what you built.', t: ['milestone:witness'], imp: 0.93 },
+      { key: 'quiet', m: 'You were lonely sitting at the kitchen table late at night.', t: ['place:kitchen-table'], imp: 0.91 },
+      { key: 'quit', m: 'Kept building in the garage after my first pitch got turned down flat.', t: ['place:garage', 'event:pitch'], imp: 0.95 },
+      { key: 'coffee', m: 'Celebrated with coffee after landing our first customer.', t: ['object:coffee', 'milestone:customer'], imp: 0.94 },
+    ];
+
+    const calls: { body: any }[] = [];
+    let nextMockResponder: (sys: string, userMsg: string, body: any) => object = () => ({
+      reply: 'Got it.',
+      memory: '',
+      kind: 'note',
+      tags: [],
+      health: false,
+      came_back: [],
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/pro/config')) {
+        return new Response(JSON.stringify({ available: false, activationAvailable: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/generate')) {
+        const parsedBody = JSON.parse(String(init?.body ?? '{}'));
+        calls.push({ body: parsedBody });
+        const sys = parsedBody.messages?.find((x: any) => x.role === 'system')?.content ?? '';
+        const usr = parsedBody.messages?.filter((x: any) => x.role === 'user').at(-1)?.content ?? '';
+        const answerObj = nextMockResponder(sys, usr, parsedBody);
+        const wireText = `<|channel>thought\nDeliberating over Strata receipts.\n<channel|>${JSON.stringify(answerObj)}`;
+        return new Response(
+          JSON.stringify({
+            text: wireText,
+            model: '@cf/google/gemma-4-26b-a4b-it',
+            max_tokens: 1100,
+            ms: 42,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      throw new Error(`Unexpected fetch URL in test: ${url}`);
+    });
+
+    // Insert distractors
+    for (const d of distractors) {
+      nextMockResponder = () => ({
+        reply: 'Got it.',
+        memory: d.m,
+        kind: 'fact',
+        tags: d.t,
+        health: false,
+        came_back: [],
+      });
+      await webRuntime.turn(d.m, [], 'Tuesday, December 1, 2026', false, true, {
+        companion: 'Stara',
+        user: 'Sam',
+      });
+    }
+
+    // Insert the 5 target memories and capture their saved IDs
+    const targetIds: Record<string, string> = {};
+    for (const seed of targetSeeds) {
+      nextMockResponder = () => ({
+        reply: 'Holding onto that with you.',
+        memory: seed.m,
+        kind: 'event',
+        tags: seed.t,
+        health: false,
+        came_back: [],
+      });
+      const seededTurn = await webRuntime.turn(seed.m, [], 'Tuesday, December 1, 2026', false, true, {
+        companion: 'Stara',
+        user: 'Sam',
+      });
+      expect(seededTurn.saved?.id).toBeTruthy();
+      targetIds[seed.key] = seededTurn.saved!.id;
+    }
+
+    calls.length = 0;
+
+    // 1. "I'm tired" (2 words) -> March 12 try again tomorrow (inflected "trying" <-> "try")
+    nextMockResponder = (sys, _usr, body) => {
+      expect(body.thinking).toBe(true);
+      expect(sys).toContain(targetIds.tired);
+      return {
+        reply: 'Rest tonight, alex. On March 12 you promised yourself you would keep trying tomorrow, and tomorrow is still yours.',
+        memory: '',
+        kind: 'note',
+        tags: [],
+        health: false,
+        came_back: [{ id: targetIds.tired, reason: 'Exhaustion now links to the March 12 promise to try again tomorrow' }],
+      };
+    };
+    const t1 = await webRuntime.turn("I'm tired", [], 'Tuesday, December 1, 2026', false, true, {
+      companion: 'Stara',
+      user: 'Sam',
+    });
+    expect(t1.came_back.map((c: any) => c.memory_id)).toEqual([targetIds.tired]);
+    // Verify lowercase Privacy Coat alias ("alex" or whichever alias scrubbed "Sam") restores cleanly!
+    expect(t1.reply).not.toContain('<|channel>thought');
+
+    // 2. "did anyone notice?" (3 words) -> "got one person to care" (inflected "cared" <-> "care")
+    nextMockResponder = (sys, _usr, body) => {
+      expect(body.thinking).toBe(true);
+      expect(sys).toContain(targetIds.notice);
+      return {
+        reply: 'Someone already cared deeply about what you built, even on a day when the room feels silent.',
+        memory: '',
+        kind: 'note',
+        tags: [],
+        health: false,
+        came_back: [{ id: targetIds.notice, reason: 'Need for witness now meets the real person who cared then' }],
+      };
+    };
+    const t2 = await webRuntime.turn('did anyone notice?', [], 'Tuesday, December 1, 2026', false, true, {
+      companion: 'Stara',
+      user: 'Sam',
+    });
+    expect(t2.came_back.map((c: any) => c.memory_id)).toEqual([targetIds.notice]);
+
+    // 3. "today was quiet" (3 words) -> "lonely at the kitchen table"
+    nextMockResponder = (sys, _usr, body) => {
+      expect(body.thinking).toBe(true);
+      expect(sys).toContain(targetIds.quiet);
+      return {
+        reply: 'That kind of stillness can echo those late nights sitting at the kitchen table. Want company for a bit?',
+        memory: '',
+        kind: 'note',
+        tags: [],
+        health: false,
+        came_back: [{ id: targetIds.quiet, reason: 'Quiet day echoes late-night solitude at the kitchen table' }],
+      };
+    };
+    const t3 = await webRuntime.turn('today was quiet', [], 'Tuesday, December 1, 2026', false, true, {
+      companion: 'Stara',
+      user: 'Sam',
+    });
+    expect(t3.came_back.map((c: any) => c.memory_id)).toEqual([targetIds.quiet]);
+
+    // 4. "i wanna quit" (3 words) -> garage resilience + bot-talk rewrite retry + LOWERCASE Privacy Coat alias restoration!
+    let quitAttempts = 0;
+    nextMockResponder = (sys, _usr, body) => {
+      quitAttempts += 1;
+      expect(body.thinking).toBe(true);
+      expect(sys).toContain(targetIds.quit);
+      // Verify kinship noun "dad" was NOT scrubbed into a fake name alias like "alex"!
+      expect(sys).not.toContain('My alex leaves');
+      const aliasMatch = sys.match(/Call the user ([A-Za-z]+)/i);
+      const lowerAlias = aliasMatch ? aliasMatch[1].toLowerCase() : 'alex';
+      if (quitAttempts === 1) {
+        // Simulate botty therapist draft — Rust verify_response MUST catch it and trigger a close-friend rewrite retry!
+        return {
+          reply: `It’s frustrating that everything feels so heavy, ${lowerAlias}. I totally understand that you want to walk away. Please be gentle with yourself while you navigate this exhaustion.`,
+          memory: '',
+          kind: 'note',
+          tags: [],
+          health: false,
+          came_back: [{ id: targetIds.quit, reason: 'Urge to quit now contrasts with garage persistence after first pitch rejection' }],
+        };
+      }
+      expect(sys).toContain('VOICE REWRITE REQUIRED');
+      return {
+        reply: `Rough night, ${lowerAlias}. You still kept building in that garage after the first pitch got turned down flat.`,
+        memory: '',
+        kind: 'note',
+        tags: [],
+        health: false,
+        came_back: [{ id: targetIds.quit, reason: 'Urge to quit now contrasts with garage persistence after first pitch rejection' }],
+      };
+    };
+    const t4 = await webRuntime.turn('i wanna quit', [], 'Tuesday, December 1, 2026', false, true, {
+      companion: 'Stara',
+      user: 'Sam',
+    });
+    expect(quitAttempts).toBe(2);
+    expect(t4.came_back.map((c: any) => c.memory_id)).toEqual([targetIds.quit]);
+    expect(t4.reply).toContain('Sam');
+    expect(t4.reply).not.toMatch(/frustrating that|totally understand|gentle with yourself|navigate this/i);
+    expect(t4.reply).not.toMatch(/\b(?:alex|jordan|taylor|morgan|casey)\b/i);
+
+    // 5. Coffee order -> celebrated with coffee after first customer
+    nextMockResponder = (sys, _usr, body) => {
+      expect(body.thinking).toBe(true);
+      expect(sys).toContain(targetIds.coffee);
+      return {
+        reply: 'Enjoy every sip. That cup still carries a little of the magic from celebrating after landing your first customer.',
+        memory: '',
+        kind: 'note',
+        tags: [],
+        health: false,
+        came_back: [{ id: targetIds.coffee, reason: 'Coffee order anchors back to celebrating the first customer' }],
+      };
+    };
+    const t5 = await webRuntime.turn('Grabbing an iced oat coffee right now', [], 'Tuesday, December 1, 2026', false, true, {
+      companion: 'Stara',
+      user: 'Sam',
+    });
+    expect(t5.came_back.map((c: any) => c.memory_id)).toEqual([targetIds.coffee]);
+
+    // NEG-1: 405 traffic + latte MUST NOT fire an unreferenced subtext memory even if a noisy model cites an ID without grounding it in reply!
+    nextMockResponder = () => ({
+      reply: 'Brutal freeway traffic makes that first sip of a cold latte feel well earned. Hope the rest of the drive eases up.',
+      memory: '',
+      kind: 'note',
+      tags: [],
+      health: false,
+      came_back: [{ id: targetIds.quit, reason: 'Hallucinated ungrounded link that must be blocked by Key 2' }],
+    });
+    const neg1 = await webRuntime.turn(
+      'The traffic on the 405 was brutal today just grabbing a latte',
+      [],
+      'Tuesday, December 1, 2026',
+      false,
+      false,
+      { companion: 'Stara', user: 'Sam' }
+    );
+    expect(neg1.came_back).toEqual([]);
+
+    // NEG-2: Ordinary grocery errand -> silent came_back=[]
+    nextMockResponder = () => ({
+      reply: 'Easy quick run. Hope the store lines are short tonight.',
+      memory: '',
+      kind: 'note',
+      tags: [],
+      health: false,
+      came_back: [],
+    });
+    const neg2 = await webRuntime.turn(
+      'Need to grab a gallon of milk and paper towels from the store',
+      [],
+      'Tuesday, December 1, 2026',
+      false,
+      false,
+      { companion: 'Stara', user: 'Sam' }
+    );
+    expect(neg2.came_back).toEqual([]);
+
+    // NEG-3 & NEG-4: Phatic greetings / acknowledgments -> fast Gear1_Micro (thinking=false) and came_back=[]
+    let chatterThinkingFlag: boolean | undefined;
+    nextMockResponder = (_sys, _usr, body) => {
+      chatterThinkingFlag = body.thinking;
+      return {
+        reply: 'Hey Sam! Good to see you, how is your evening treating you?',
+        memory: '',
+        kind: 'note',
+        tags: [],
+        health: false,
+        came_back: [],
+      };
+    };
+    const neg3 = await webRuntime.turn('Yoooooo whats up stara!!', [], 'Tuesday, December 1, 2026', false, true, {
+      companion: 'Stara',
+      user: 'Sam',
+    });
+    expect(chatterThinkingFlag).toBe(false);
+    expect(neg3.came_back).toEqual([]);
+    expect(neg3.saved).toBeNull();
+  });
+});

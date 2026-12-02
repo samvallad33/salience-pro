@@ -12,12 +12,26 @@ export interface ModelRouteConfig {
  gearName: 'Gear1_Micro' | 'Gear2_DailyHype' | 'Gear3_PrecisionMemory' | 'Gear4_DeepEmpathyRsb';
 }
 
+export interface ThinkingGateOptions {
+ hasMemorySlate?: boolean;
+ chatterTurn?: boolean;
+ candidateCount?: number;
+}
+
 /**
- * Deterministic 90/10 thinking gate driven strictly by Vestige's recall metadata:
- * OFF (~90%) for fast ~1-3s companion turns; ON (~10%, +200 thought-token cap) ONLY for
- * multi-cluster synthesis (>= 3), contested/superseded facts, or high-IC heavy queries.
+ * Deterministic thinking gate driven strictly by Vestige's recall & salience metadata:
+ * OFF for phatic chatter / empty-universe greetings (~1-2s);
+ * ON whenever a non-chatter turn has an active Strata memory slate to adjudicate,
+ * multi-cluster synthesis (>= 3), contested/superseded facts, or high surprisal (s0 >= 0.82),
+ * REGARDLESS of message word/character length (so 2-4 word moments like "I'm tired" or "i wanna quit" get full Gemma 4 deliberation).
  */
-export function shouldEnableThinking(envelope: TurnEnvelope, promptChars = 0): boolean {
+export function shouldEnableThinking(
+ envelope: TurnEnvelope,
+ _promptChars = 0,
+ options?: ThinkingGateOptions
+): boolean {
+ if (options?.chatterTurn === true) return false;
+ if (options?.hasMemorySlate === true || (options?.candidateCount ?? 0) > 0) return true;
  const clusterCount = new Set([
   ...(envelope.came_back ?? []).map(c => c.id),
   ...(envelope.reconsolidated_neighbors ?? []).map(n => n.node_id),
@@ -25,14 +39,31 @@ export function shouldEnableThinking(envelope: TurnEnvelope, promptChars = 0): b
  const hasConflict =
   (envelope.h2sk_context?.superseded_graveyard?.length ?? 0) > 0 ||
   (envelope.rsb_receipts ?? []).some(r => r.trigger === 'BeliefSupersession' || Boolean(r.superseded_fact));
- const heavyQuery = (envelope.initial_surprisal_s0 ?? 0) >= 0.82 && promptChars >= 180;
+ const heavyQuery = (envelope.initial_surprisal_s0 ?? 0) >= 0.82;
  return clusterCount >= 3 || hasConflict || heavyQuery;
 }
 
-export function selectModelAndBudget(envelope: TurnEnvelope, promptChars = 0): ModelRouteConfig {
- const enableThinking = shouldEnableThinking(envelope, promptChars);
- // GEAR 1: Ultra-fast model for <= 4 word low-arousal MicroMirror check-ins ("still awake", "tired af")
- if (envelope.engagement_move === 'MicroMirror' && envelope.vocal_register !== 'MaxHype') {
+export function selectModelAndBudget(
+ envelope: TurnEnvelope,
+ promptChars = 0,
+ options?: ThinkingGateOptions
+): ModelRouteConfig {
+ const enableThinking = shouldEnableThinking(envelope, promptChars, options);
+ const hasActiveMemoryContext = Boolean(
+  !options?.chatterTurn &&
+   (options?.hasMemorySlate ||
+    (options?.candidateCount ?? 0) > 0 ||
+    (envelope.came_back?.length ?? 0) > 0 ||
+    (envelope.rsb_receipts?.length ?? 0) > 0)
+ );
+
+ // GEAR 1: Ultra-fast non-thinking path ONLY for genuine chatter ("hey", "ok sounds good")
+ // or empty-universe micro check-ins with zero memories to adjudicate.
+ if (
+  !hasActiveMemoryContext &&
+  (options?.chatterTurn === true ||
+   (envelope.engagement_move === 'MicroMirror' && envelope.vocal_register !== 'MaxHype'))
+ ) {
   return {
    model: '@cf/google/gemma-4-26b-a4b-it',
    maxTokens: 450,
@@ -42,7 +73,7 @@ export function selectModelAndBudget(envelope: TurnEnvelope, promptChars = 0): M
   };
  }
 
- // GEAR 4: Gemma 4 26B with expanded token budget for deep emotional HoldSpace OR RSB / GhostLink continuity across time
+ // GEAR 4: Gemma 4 26B with expanded token budget for deep emotional HoldSpace OR RSB continuity across time
  if (
   envelope.engagement_move === 'HoldSpace' ||
   envelope.engagement_move === 'RsbContinuityCallback' ||
@@ -50,23 +81,24 @@ export function selectModelAndBudget(envelope: TurnEnvelope, promptChars = 0): M
  ) {
   return {
    model: '@cf/google/gemma-4-26b-a4b-it',
-   maxTokens: envelope.h2sk_context.max_sentences >= 3 ? 650 : 550,
-   temperature: 0.45,
+   maxTokens: envelope.h2sk_context.max_sentences >= 3 ? 650 : 600,
+   temperature: 0.62,
    enableThinking,
    gearName: 'Gear4_DeepEmpathyRsb'
   };
  }
 
- // GEAR 3: Gemma 4 26B for standard MemoryCallback, active came_back, or superseded_graveyard
+ // GEAR 3: Gemma 4 26B for MemoryCallback, active came_back, superseded_graveyard, OR active subtext slate
  if (
+  hasActiveMemoryContext ||
   envelope.engagement_move === 'MemoryCallback' ||
   (envelope.came_back && envelope.came_back.length > 0) ||
   (envelope.h2sk_context.superseded_graveyard && envelope.h2sk_context.superseded_graveyard.length > 0)
  ) {
   return {
    model: '@cf/google/gemma-4-26b-a4b-it',
-   maxTokens: 600,
-   temperature: 0.42,
+   maxTokens: 650,
+   temperature: 0.68,
    enableThinking,
    gearName: 'Gear3_PrecisionMemory'
   };
@@ -75,8 +107,8 @@ export function selectModelAndBudget(envelope: TurnEnvelope, promptChars = 0): M
  // GEAR 2 (Default): Gemma 4 26B for CuriousBridge, WarmEngaged, and MaxHype ("LETS GOOOOO!!!!!")
  return {
   model: '@cf/google/gemma-4-26b-a4b-it',
-  maxTokens: 500,
-  temperature: envelope.vocal_register === 'MaxHype' ? 0.65 : 0.48,
+  maxTokens: 550,
+  temperature: envelope.vocal_register === 'MaxHype' ? 0.78 : 0.72,
   enableThinking,
   gearName: 'Gear2_DailyHype'
  };

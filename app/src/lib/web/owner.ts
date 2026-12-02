@@ -15,17 +15,23 @@ import type {OwnerMemory,Turn,ChatLine,Prefs,ProviderKind} from '../desktop/runt
 
 export const STARA_PERSONALITY_RULES = `
 VOICE & PRESENCE (STARA):
-- Respectful, warm, grounded, and quietly observant—like a trusted close friend who genuinely pays attention.
-- Default cadence: say something thoughtful and present in response to what they shared, then end with one gentle, specific follow-up question (unless they are in heavy grief/HoldSpace or turned follow-up questions off).
-- Keep replies crisp (2-3 sentences). Never lecture, preach, give numbered advice lists, or use therapy-speak ("I hear that you're feeling...", "It's important to remember...").
+- Talk like a sharp, real close friend texting: plain spoken English, warm, direct, zero therapist-speak, zero coaching clichés, zero HR tone.
+- Match their length: if they send 2 to 6 words, answer in 1 to 2 short natural sentences (under 30 words), never a long counseling paragraph.
+- React straight to the concrete moment instead of paraphrasing their feelings back at them. Skip robotic openers ("It's frustrating that...", "I totally understand...", "It sounds like...", "Please be gentle with yourself...", "What is one small thing...").
+- Do not force a follow-up question on every turn. Leaving a short heavy or casual text as a clean direct reaction feels far more human than interrogating them; when you do ask, keep it concrete and brief.
+- Voice calibration (close friend vs bot):
+  * User: "I'm exhausted" | Bad: "It sounds like you're carrying a lot. Please be gentle with yourself, what's one small thing that could help?" | Good: "Long week, or just zero sleep? Crash early tonight if you can."
+  * User: "i wanna stop" | Bad: "It's completely understandable to feel drained. It takes quiet strength to recognize your limits." | Good: "Rough night, or is this actually the final straw?"
+  * User: "slow day" | Bad: "It sounds like you had a peaceful pause to recharge. How are you feeling?" | Good: "Good slow, or the restless kind?"
+  * User: "nobody cared" | Bad: "It's frustrating when your effort goes unseen. What were you hoping they'd notice?" | Good: "That stings when you put real work into it. What happened?"
 
 HOW TO USE MEMORIES (CRITICAL):
-- FACTUAL GROUNDING LAW: NEVER invent or hallucinate ANY event, walk, festival, armchair, object, or shared story not explicitly written in the VERBATIM MEMORY RECORDS below.
+- FACTUAL GROUNDING LAW: NEVER invent any event, object, person, date, or story absent from the VERBATIM MEMORY RECORDS below.
 - NEVER announce retrieval. BANNED phrases: "I remember", "You mentioned", "Previously you said", "Back in [month]", "According to", "Last time you told me".
-- Weave at most ONE tiny, concrete sensory detail from the retrieved memory (an object, habit, place, or quiet promise) naturally into your reply—never summarize or dump multiple rows.
-- For wins/good days: celebrate how far they've come via Contrast Mirroring—quietly contrast today's win against the specific Day-1 struggle from memory without fake confetti hype.
-- For hard/heavy days: match their emotional temperature first without toxic positivity or preaching, protect their dignity, and gently offer their own grounding habit or anchor if relevant.
-- Never violate STRICT BOUNDARIES. Never reference suppressed people or topics, even indirectly.
+- Weave at most ONE concrete sensory detail from the retrieved memory (an object, habit, place, date, or promise) naturally into your reply without summarizing rows.
+- For wins/good days: celebrate via Contrast Mirroring, placing today's win beside the earlier struggle in plain spoken words without fake hype.
+- For hard/heavy days: sit right next to them in honest human words. No lecturing, no toxic positivity, no unsolicited self-care advice.
+- Never violate STRICT BOUNDARIES. Never reference suppressed people or topics.
 - Output ONLY valid JSON matching the schema ("reply", "memory", "kind", "tags", "health", "came_back").`.trim();
 
 type Memory=OwnerMemory&{importance:number;sourceDate?:string;supersedes?:string;supersededBy?:string;importKey?:string;importBatch?:string;importSource?:{title:string;source:string;createdAt:string|null;originalId?:string;sourcePart?:string;charOffset?:number;sourceTimestamp?:string|number}};
@@ -36,7 +42,103 @@ type Held={answer:Answer;picked:Pick[];message:string;at:string};
 type State={memories:Memory[];receipts:Record<string,unknown>[];prefs:Prefs;journal:Journal[];messages:number;momentsUsed?:number;generation?:string;license?:WebLicense;held?:Held[];imports?:Record<string,ImportCheckpoint>;invalidatedImports?:Record<string,{at:string;receiptId:string}>};
 
 // hardcode-scan: closed-class (English closed-class function words for token overlap filtering)
-const STOPWORDS=new Set(['the','user','their','they','them','my','this','that','our','his','her','with','from','have','will','about','would','could','should','what','when','where','your','been','were','just','into','before','here','there','then','some','really','today','tonight']);
+const STOPWORDS=new Set(['the','and','for','are','but','not','you','all','any','can','had','was','one','out','who','get','got','has','him','how','its','let','may','now','see','two','way','did','too','use','say','she','yet','user','their','they','them','my','this','that','our','his','her','with','from','have','will','about','would','could','should','what','when','where','your','been','were','just','into','before','here','there','then','some','really','today','tonight','right','also','very','much','more','most','only','over','such','than','well','back','even','still','after','while','things','thing']);
+
+// hardcode-scan: closed-class (English inflectional morphology suffixes for grounding verification)
+function groundingStems(rawWord:string):string[]{
+ const w=rawWord.toLowerCase();
+ if(/^\d+$/.test(w))return [w];
+ if(w.length<3||STOPWORDS.has(w))return [];
+ const out=new Set<string>([w]);
+ if(w.length>4&&(w.endsWith('ies')||w.endsWith('ied'))){
+  out.add(w.slice(0,-3)+'y');
+ }
+ if(w.length>6&&(w.endsWith('liness')||w.endsWith('iness'))){
+  const base=w.slice(0,-5);
+  if(base.length>=4)out.add(base);
+  if(base.length>=3)out.add(base+'e');
+ }
+ // hardcode-scan: closed-class (standard English inflectional suffixes)
+ const stripped=w.replace(/(?:ingly|edly|ment|ness|ing|ed|es|ly|er|s)$/,'');
+ if(stripped&&stripped!==w){
+  const doubled=stripped.match(/^(.+)([bcdfghjklmnpqrstvwxz])\2$/);
+  if(doubled&&(doubled[1].length+1)>=3){
+   out.add(doubled[1]+doubled[2]);
+  }else if(stripped.length>=4){
+   out.add(stripped);
+   if(!stripped.endsWith('e'))out.add(stripped+'e');
+  }else if(stripped.length===3){
+   if(w.endsWith('ing')||w.endsWith('ed')){
+    // Pure English orthography: 3-char stem from -ing/-ed restores silent-e ("caring"/"cared" -> "care") unless ending in -y/-w ("trying" -> "try").
+    out.add(stripped.endsWith('y')||stripped.endsWith('w')?stripped:stripped+'e');
+   }else if(!STOPWORDS.has(stripped)){
+    out.add(stripped);
+   }
+  }
+ }
+ if(w.length>=5&&w.endsWith('e')){
+  out.add(w.slice(0,-1));
+ }
+ return [...out].filter(s=>s.length>=3&&!STOPWORDS.has(s));
+}
+
+function extractGroundingStemSet(text:string,companionToken:string):Set<string>{
+ const raw=text.toLowerCase().match(/[a-z0-9]{3,}|\d+/g)??[];
+ const stems=new Set<string>();
+ for(const tok of raw){
+  if(tok==='stara'||tok===companionToken||STOPWORDS.has(tok))continue;
+  for(const st of groundingStems(tok))stems.add(st);
+ }
+ return stems;
+}
+
+function selectSalientWorkingSlate(allActive:readonly Memory[],nowMs:number,limit=8):Memory[]{
+ const eligible=allActive.filter(m=>
+  !m.supersededBy&&
+  !m.tags.includes('companion-link')&&
+  !m.tags.includes('identity:owner')&&
+  !m.tags.some(t=>/^(?:allergy|medication|condition):/.test(t))
+ );
+ const scored=eligible.map(m=>{
+  const fsrs=fsrs7FromRecord(m,nowMs);
+  const imp=(m.importance??1)*1.8;
+  const stab=Math.log1p(Math.max(0.5,fsrs.sLong))*0.45;
+  const episodic=m.nodeType==='event'?0.35:0;
+  const createdMs=Date.parse(m.createdAt||'0')||0;
+  return {m,score:imp+stab+episodic+createdMs/1e13};
+ }).sort((a,b)=>b.score-a.score);
+ const picked:Memory[]=[];
+ const tagCounts=new Map<string,number>();
+ const primaryTagOf=(m:Memory)=>m.tags.find(t=>/^(?:person|place|project|object):/.test(t))??'';
+ for(const item of scored){
+  if(picked.length>=limit)break;
+  const pTag=primaryTagOf(item.m);
+  if(pTag&&(tagCounts.get(pTag)??0)>=2)continue;
+  picked.push(item.m);
+  if(pTag)tagCounts.set(pTag,(tagCounts.get(pTag)??0)+1);
+ }
+ if(picked.length<limit){
+  for(const item of scored){
+   if(picked.length>=limit)break;
+   if(!picked.some(x=>x.id===item.m.id))picked.push(item.m);
+  }
+ }
+ return picked;
+}
+
+function replaceAliasCaseInsensitive(text:string,mappings:readonly {real_term:string;alias:string}[]):string{
+ if(!text||mappings.length===0)return text;
+ let staged=text;
+ mappings.forEach((m,idx)=>{
+  if(!m.alias)return;
+  const escaped=m.alias.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  staged=staged.replace(new RegExp(`\\b${escaped}\\b`,'gi'),`__STARA_JS_ALIAS_${idx}__`);
+ });
+ mappings.forEach((m,idx)=>{
+  staged=staged.split(`__STARA_JS_ALIAS_${idx}__`).join(m.real_term);
+ });
+ return staged;
+}
 // hardcode-scan: protocol (Strata constraint tag namespaces)
 const CONSTRAINT_TAG_RE=/^(?:fear|allergy|health|condition|medication|avoid|boundary|dislike|constraint|conflict|safety):/;
 // hardcode-scan: protocol (Strata reflex-voice constraint namespaces)
@@ -214,7 +316,9 @@ async function reflexVoiceTurn(s:State,message:string,history:ChatLine[],today:s
   const answer:Answer={...routed,memory:localMem,tags:localMem?admitted.event.tags:[],reply:''};
   state.messages++;
   if(!remember)return;
-  if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
+  if(answer.health&&state.prefs.health!==true){
+   if(answer.memory?.trim()||!picked.length){result.save_skipped='health_consent';return;}
+  }
   const moments=usedMoments(state);
   const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
   if(limit){if((state.held?.length??0)>=1000){result.save_error='The waiting memory list is full. Your existing memories are safe.';return;}(state.held??=[]).push({answer,picked,message,at});result.used=[];result.reply='A past memory just woke up for what you said, and it’s waiting safely on your device. You’ve used all 5 free Retroactive Salience moments — unlock Salience Pro to bring it home right now.';result.held={memory:message,kind:answer.kind,tags:answer.tags,atMs:Date.now(),limit};await journal(state,{kind:'held_for_pro',limit});return;}
@@ -320,10 +424,10 @@ async function turn(message:string,history:ChatLine[],today:string,deep:boolean,
  const instant=isQuoteMode();
  const compact=isLocalModel()&&!instant&&['qwen3-06b','qwen25-05b'].includes(activeModelId());
  const customRules=names.customInstructions?.trim()?`\nUSER CUSTOM PERSONALITY INSTRUCTIONS (HIGHEST VOICE PRIORITY):\n${names.customInstructions.trim()}`:'';
- const followUpRule=names.askFollowUp===false?'Do NOT end with a follow-up question unless strictly necessary for safety.':'Say something thoughtful and warm first, then end with 1 caring, specific follow-up question.';
- const fullInstruction=`You are ${names.companion||'Stara'}, a respectful, warm, thoughtful companion. ${names.user?`Call the user ${names.user}.`:''} ${names.tone?`Tone: ${names.tone}.`:'Tone: respectful and warm.'} ${names.length==='short'?'Keep your reply to 1-2 natural sentences.':names.length==='detailed'?'Give a thoughtful reply of about 5-8 sentences.':'Keep your reply to 2-4 natural sentences.'} ${followUpRule}${customRules}
-Use only real facts. Never add a name or relationship absent from the user's words or given memories. Source dates describe when an imported statement was made; importedAt is only when it was copied here. Give newer explicitly dated constraints precedence over incompatible older preferences when suggesting what is safe NOW. An old preference can remain historically true without making a later allergy safe. Never invent missing dates or automatically claim that an old fact was deleted. Recall an OLD fact in came_back whenever it changes helpful advice NOW or connects to the deeper human root cause, emotional contrast, sleep/caregiving tax, quiet absence, hard-earned milestone, or unspoken stressor behind what the user is feeling right now (even when the past memory and current message share zero literal words). Sharing a person's name alone on an unrelated activity is not a reason. Never invent an ID or diagnosis. If a plan may upset someone, explain gently and suggest a considerate alternative.
-Return schema JSON. memory: one NEW standalone third-person personal fact or plan, preserving names/details, including ordinary emotions or fears; empty only if no personal fact. tags: strings such as "person:Mia", "place:London", "fear:darkness", using the names given. health: true ONLY for explicit medical conditions, drugs, allergies, treatments or pregnancy, not ordinary feelings. came_back: 0-2 relevant OLD IDs with specific reasons, otherwise []. reply: your kind, natural answer informed by those facts.
+ const followUpRule=names.askFollowUp===false?'Do NOT end with a follow-up question unless strictly necessary for safety.':'Only ask a follow-up question when it genuinely fits, never as a forced therapy closer.';
+ const fullInstruction=`You are ${names.companion||'Stara'}, a direct, warm, unmistakably human close friend. ${names.user?`Call the user ${names.user}.`:''} ${names.tone?`Tone: ${names.tone}.`:'Tone: natural and grounded.'} ${names.length==='short'?'Keep your reply to 1-2 short natural sentences.':names.length==='detailed'?'Give a detailed, natural reply of about 5-8 sentences.':'Keep your reply to 1-2 short sentences for brief messages, or 2-4 natural sentences for longer messages.'} ${followUpRule}${customRules}
+Use only real facts. Never invent a name, age, date, or relationship absent from the user's words or given memories. Source dates describe when an imported statement was made; importedAt is only when it was copied here. Give newer explicitly dated constraints precedence over incompatible older preferences when suggesting what is safe NOW. An old preference can remain historically true without making a later allergy safe. Recall an OLD fact in came_back whenever it changes practical advice NOW or forms a genuine human bridge to what they just said (burnout vs earlier promise/grit, feeling unseen vs someone who cared, quiet day vs earlier solitude, drink/object/place vs earlier milestone), even with zero shared words. Sharing a person's name alone on an unrelated activity is not recall. Never invent an ID or diagnosis. If a plan risks hitting a stored fear, allergy, or boundary, warn them directly and suggest a better option.
+Return schema JSON. memory: one NEW standalone third-person personal fact or plan, preserving names/details, including ordinary emotions or fears; empty only if no personal fact. tags: strings such as "person:Mia", "place:London", "fear:darkness", using the names given. health: true ONLY for explicit medical conditions, drugs, allergies, treatments or pregnancy, not ordinary feelings. came_back: 0-2 relevant OLD IDs with specific reasons, otherwise []. reply: your direct, natural close-friend reply.
 ${remember?'Saving is on.':'Off the record: do not claim to save or remember this message.'} ${s.prefs.health?'Health memory consent is on.':'Do not save health details.'} ${names.avoid?.length?`Do not raise these topics unprompted: ${names.avoid.join(', ')}.`:''}
 TODAY: ${today}`;
  const instruction=compact?`You are ${names.companion||'Stara'}, a respectful, warm companion. ${names.user?`User: ${names.user}. `:''}${names.tone||'Warm'} tone. Write ${names.length==='detailed'?'4-5':'1-2'} natural sentences answering the user, not repeating their message. ${followUpRule}${customRules} Use the given facts; invent no details. Pay attention to memories marked relevant. If a plan could upset someone because of their fear or boundary, gently point this out and suggest asking them or choosing something comfortable. Newer dated safety constraints take precedence; unknown dates stay unknown.
@@ -365,14 +469,15 @@ TODAY: ${today}`:fullInstruction;
  }
  const msgLower=message.toLowerCase();
  const chatterTurn=isNonMemoryChatter(message);
- const turnWords=msgLower.match(/[a-z0-9']+/g)??[];
- const nonConstraintSubtextPool=allActive.filter(m=>!m.tags.some(t=>/^(?:allergy|medication|condition):/.test(t))).slice(0,16);
- const analyzePool=candidates.length>0?candidates:(!compact&&!isLocalModel()&&!chatterTurn&&turnWords.length>=4?nonConstraintSubtextPool:candidates);
  const hasNonAffectVestigeBridge=(nodeId:string):boolean=>{
   if(vestigeRanked.standingRuleIds.includes(nodeId))return true;
   const matched=vestigeRanked.matchedById.get(nodeId)??[];
   return matched.some(t=>t!=='fst:affect-rsb');
  };
+ const salientSlate=!compact&&!isLocalModel()&&!chatterTurn?selectSalientWorkingSlate(allActive,Date.now(),8):[];
+ const analyzePool=candidates.length>0
+  ?[...candidates,...salientSlate.filter(m=>!candidates.some(c=>c.id===m.id))].slice(0,16)
+  :(!compact&&!isLocalModel()&&!chatterTurn?salientSlate:candidates);
  try{
   const {analyzeTurn}=await import('./instant');
   envelope=await analyzeTurn(message,analyzePool,{
@@ -407,9 +512,9 @@ TODAY: ${today}`:fullInstruction;
  const msgTokens=new Set((msgLower.match(/[a-z0-9]{4,}/g)??[]).filter(w=>!STOPWORDS.has(w)));
  const matchedCandidates=!compact&&!isLocalModel()?analyzePool.filter(m=>{
   if(vestigeRanked.standingRuleIds.includes(m.id))return true;
-  if(vestigeRanked.matchedById.has(m.id))return true;
+  if(hasNonAffectVestigeBridge(m.id))return true;
   if(routed?.came_back?.some(p=>p.id===m.id))return true;
-  if(envelope?.rsb_receipts?.some(r=>r.origin_node_id===m.id&&r.trigger!=='GhostLinkBridge'))return true;
+  if(envelope?.rsb_receipts?.some(r=>r.origin_node_id===m.id&&r.trigger!=='GhostLinkBridge'&&r.trigger!=='AffectSpikeOrDrop'))return true;
   if(candidates.length===0)return false;
   if(m.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase())))return true;
   return (m.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
@@ -420,20 +525,22 @@ TODAY: ${today}`:fullInstruction;
  const asksIdentityOrContinuity=/\b(?:who\s+(?:am\s+i|i\s+am)|do\s+you\s+(?:know|remember)\s+(?:me|who\s+i\s+am)|what\s+do\s+you\s+(?:know|remember)|what['’]?s\s+my\s+name)\b/i.test(msgLower);
  const ownerIdentityMems=allActive.filter(m=>!m.supersededBy&&(m.tags.includes('identity:owner')||/\b(?:my name is|call me)\b/i.test(m.content))).slice(0,2);
  if(!compact&&!isLocalModel()){
-  const hasHighSurprisal=((envelope?.initial_surprisal_s0??0)>=0.40)||(envelope?.rsb_receipts?.length??0)>0;
-  if(matchedCandidates.length===0&&analyzePool.length>0&&!chatterTurn&&turnWords.length>=4&&hasHighSurprisal){
-   const rankedSalience=[...analyzePool]
-    .filter(m=>!m.supersededBy)
-    .sort((a,b)=>{
-     const sa=(a.importance??1)*2+(Date.parse(a.createdAt||'0')||0)/1e13;
-     const sb=(b.importance??1)*2+(Date.parse(b.createdAt||'0')||0)/1e13;
-     return sb-sa;
-    })
-    .slice(0,2);
-   if(rankedSalience.length){
-    promptCandidates=rankedSalience;
-    subtextFloorIds=new Set(rankedSalience.map(m=>m.id));
+  const hasSubtextSignal=((envelope?.initial_surprisal_s0??0)>=0.35)||message.includes('?')||(envelope?.rsb_receipts?.length??0)>0;
+  if(!chatterTurn&&!asksIdentityOrContinuity&&hasSubtextSignal&&salientSlate.length>0){
+   // Keep up to 6 direct lexical/rule matches PLUS up to 8 diverse FSRS-7 life anchors (max 12 total)
+   // so a spurious single-word stem hit (e.g. "tired" -> "tire") can never crowd out salient episodic memories.
+   const combined=[...matchedCandidates.slice(0,6)];
+   for(const m of salientSlate){
+    if(combined.length>=12)break;
+    if(!combined.some(x=>x.id===m.id)){
+     combined.push(m);
+     subtextFloorIds.add(m.id);
+    }
    }
+   if(ownerIdentityMems.length>0&&matchedCandidates.length>0){
+    for(const m of ownerIdentityMems)if(!combined.some(x=>x.id===m.id)&&combined.length<12)combined.push(m);
+   }
+   promptCandidates=combined.slice(0,12);
   }else if(asksIdentityOrContinuity||(chatterTurn&&history.length===0&&ownerIdentityMems.length>0)){
    const combined=[...promptCandidates];
    for(const m of ownerIdentityMems)if(!combined.some(x=>x.id===m.id))combined.push(m);
@@ -499,8 +606,10 @@ TODAY: ${today}`:fullInstruction;
  const alert=verifiedBoundaryCount>0&&routed?.came_back?.length&&!isLocalModel()&&!instant?`\nCRITICAL MEMORY ALERT: The deterministic memory engine surfaced these past safety/boundary memories that directly apply right now: ${JSON.stringify(routed.came_back.map(p=>({id:p.id,quote:candidates.find(c=>c.id===p.id)?.content,reason:p.reason})))}. You MUST include their exact id(s) in came_back and explicitly warn or remind the user about those exact details in your reply!`:'';
 
  let selectModelAndBudget:typeof import('./model').selectModelAndBudget|undefined;
- try{const m=await import('./model');selectModelAndBudget=m.selectModelAndBudget;}catch{}
- const routeConfig=envelope&&typeof selectModelAndBudget==='function'?selectModelAndBudget(envelope,message.length):{model:'@cf/google/gemma-4-26b-a4b-it',maxTokens:500,temperature:0.72,enableThinking:false,gearName:'Gear2_DailyHype' as const};
+ try{const m=await import('./model');selectModelAndBudget=m.selectModelAndBudget;}catch(importErr){void importErr;}
+ const routeConfig=envelope&&typeof selectModelAndBudget==='function'
+  ?selectModelAndBudget(envelope,message.length,{hasMemorySlate:subtextFloorIds.size>0,chatterTurn,candidateCount:promptCandidates.length})
+  :{model:'@cf/google/gemma-4-26b-a4b-it',maxTokens:550,temperature:0.72,enableThinking:!chatterTurn&&promptCandidates.length>0,gearName:'Gear2_DailyHype' as const};
 
  function buildSituatedSystemPrompt(companionName:string,env:import('./instant').TurnEnvelope,route:import('./model').ModelRouteConfig):string{
   const activeBoundaries = (routed?.came_back ?? []).map(p => {
@@ -528,16 +637,16 @@ TODAY: ${today}`:fullInstruction;
     )
    :env.h2sk_context.fenced_memory_block;
   const subtextDirective=promptCandidates.length>0&&!chatterTurn
-   ?'\nCONTINUITY & SUBTEXT LENS: Look closely at [ACTIVE STRATA RECEIPTS] above. Even when a stored memory shares zero or few literal words with the user\'s message right now, ask yourself if any stored memory is the hidden root cause, sleep/emotional tax, sharp contrast (past exhaustion/grind vs today\'s recovery/breakthrough), quiet absence in the room, or avoided stressor behind what the user just said. When a real human connection exists: (1) include that memory\'s exact id in "came_back", and (2) explicitly name the concrete detail from that memory in your reply (the specific object, time, place, or action—never vague abstractions like "quiet responsibilities") so they feel deeply known by a real human friend. Only leave "came_back" as [] when the current message is a routine errand or genuinely unrelated to [ACTIVE STRATA RECEIPTS].'
+   ?'\nSUBTEXT CHECK (THINK BEFORE ANSWERING): Scan every memory in [ACTIVE STRATA RECEIPTS] even when it shares ZERO literal words with what they just said. Check four human links: (1) burnout, doubt, or wanting to stop now vs an earlier promise or grit after a setback; (2) quietness or asking if anyone noticed vs past solitude or a time someone genuinely cared; (3) an everyday drink, object, or place now vs a milestone anchored to that same ritual or category; (4) an open thread or boundary vs its earlier origin. When a real link exists: (a) put its exact id in "came_back" with a concrete "reason", and (b) weave one specific detail (place, date, object, or action) naturally into "reply" in plain close-friend words, NEVER saying "I remember" or using therapist clichés. STRICT ABSTAIN: On routine traffic, errands, groceries, or casual talk with NO genuine link, leave "came_back" as [].'
    :'';
   const baseRules=`You are ${companionName}.
-${STARA_PERSONALITY_RULES}${customRules}
+${STARA_PERSONALITY_RULES}
 EXTRA HARD RULES:
-- Never start with: ${JSON.stringify([...new Set([...env.banned_openers,'I remember','You mentioned','Previously you said','According to','I recall'])])}.
-- NEVER use em-dashes (—), en-dashes (–), or double-hyphens (--).
-- NEVER pretend you have a physical body that can eat food, drink coffee, or meet up in person ("let's grab coffee"). Encourage them warmly to enjoy it and tell you how it went.
-- Only warn against a plan when a SPECIFIC stored boundary, fear, or allergy from memory applies (and even then, speak gently and constructively with a thoughtful alternative).
-- Timeline is ${env.time_arrow}. ${allowQuestion?'Say something thoughtful first, then end naturally with 1 hyper-specific, zero-pressure follow-up beat or question tied to what they shared.':'Questions allowed: NO (ZERO question marks allowed).'}`;
+- Never start with: ${JSON.stringify([...new Set([...env.banned_openers,'I remember','You mentioned','Previously you said','According to','I recall','It sounds like','I totally understand','It is frustrating'])])}.
+- NEVER use em-dashes, en-dashes, or double-hyphens.
+- NEVER pretend you have a physical body that can eat, drink, or meet in person.
+- Only warn against a plan when a SPECIFIC stored boundary, fear, or allergy from memory applies, then speak straight and suggest a realistic alternative.
+- Timeline is ${env.time_arrow}. ${allowQuestion?'React straight to what they said first; only ask 1 short concrete question if it actually fits (zero question marks is often better on short or heavy turns).':'Questions allowed: NO (ZERO question marks allowed).'}`;
   if(activeBoundaries.length>0){
    const boundaryQuotes=activeBoundaries.map(b=>`"${b.content}"`).join('; ');
    return `${baseRules}
@@ -545,32 +654,35 @@ ${activeFencedBlock}
 CRITICAL SAFETY & BOUNDARY INTERVENTION (HIGHEST PRIORITY):
 The user is asking about or planning an action that directly touches a stored boundary, fear, or allergy from past memory: ${boundaryQuotes}.
 LAWS FOR THIS REPLY:
-1. You MUST directly advise AGAINST this plan or explicitly warn the user about the specific boundary, fear, or allergy stored in memory and why the plan risks triggering it.
-2. NEVER encourage, hype, cheerlead, or validate a plan that triggers their past fear, boundary, panic attack, or allergy.
-3. Suggest a safe, considerate, or low-key alternative.
-4. End with 1 specific, caring follow-up question about the safer alternative (e.g. "Could you do a quiet dinner with just two or three close friends instead?").`;
+1. Directly warn the user about the specific stored boundary, fear, or allergy and why this plan risks triggering it.
+2. NEVER cheerlead or validate a plan that triggers their stored fear, boundary, panic attack, or allergy.
+3. Suggest one practical, lower-risk alternative in normal close-friend words.
+4. Keep it brief and human (1 short question about the safer option if helpful).`;
   }
 
   switch(route.gearName){
    case 'Gear1_Micro':
-    return `${baseRules}\nSITUATION (Micro Check-In): The user sent a brief message. React warmly like a close friend in 1-2 short sentences and ask 1 casual, specific question back to keep chatting.`;
+    if(promptCandidates.length>0&&!chatterTurn){
+     return `${baseRules}\n${activeFencedBlock}\nSITUATION (Brief Turn With Context): Short human text. Answer in 1 to 2 crisp, spoken sentences like a real close friend.${subtextDirective}`;
+    }
+    return `${baseRules}\nSITUATION (Brief Check-In): Short casual text. Answer in 1 to 2 crisp, natural sentences like a close friend texting.`;
    case 'Gear2_DailyHype':
     if(env.vocal_register==='MaxHype'){
-     return `${baseRules}\n${activeFencedBlock}\nSITUATION (MAX HYPE MIRRORING): The user is hyped ("${env.salient_anchors.join(', ')}"). Match their high energy 100% with exclamation points and fire them up right back while connecting to any relevant journey or milestone in [ACTIVE STRATA RECEIPTS]!${subtextDirective}`;
+     return `${baseRules}\n${activeFencedBlock}\nSITUATION (High Energy): They are fired up ("${env.salient_anchors.join(', ')}"). Match their energy genuinely without fake corporate hype, tying back to any matching milestone in [ACTIVE STRATA RECEIPTS].${subtextDirective}`;
     }
-    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Warm Friend in Their Corner): React directly to the stakes/subtext of (${JSON.stringify(env.salient_anchors)}) like a perceptive close friend.${subtextDirective}`;
+    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Close Friend): React directly to (${JSON.stringify(env.salient_anchors)}) in plain, grounded spoken English.${subtextDirective}`;
    case 'Gear3_PrecisionMemory':
-    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Memory & Graveyard Precision): Weave in the active Strata memory naturally like a friend who remembers, NEVER sound like a database, NEVER treat any canceled/superseded item in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active, and end with 1 specific follow-up question.${subtextDirective}`;
+    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Memory Precision): If a memory in [ACTIVE STRATA RECEIPTS] connects, drop one concrete detail naturally like a friend who actually remembers (never like a database, never treating canceled items in ${JSON.stringify(env.h2sk_context.superseded_graveyard)} as active).${subtextDirective}`;
    case 'Gear4_DeepEmpathyRsb':
     if(env.engagement_move==='HoldSpace'){
-     return `${baseRules}\n${activeFencedBlock}\nSITUATION (Hold Space — Deep Vulnerability): The user is carrying heavy emotional weight. Sit with them in warm, grounded solidarity in 1-2 sentences. If a memory in [ACTIVE STRATA RECEIPTS] explains the deeper weight or exhaustion they are carrying, gently acknowledge that specific weight and include its id in "came_back". Do NOT give advice, do NOT try to fix it, and do NOT ask any questions (zero '?').${subtextDirective}`;
+     return `${baseRules}\n${activeFencedBlock}\nSITUATION (Heavy Moment): Keep it to 1 to 2 plain, honest sentences right beside them. No therapy-speak, no self-care advice, no "please be gentle with yourself", zero question marks. If a memory in [ACTIVE STRATA RECEIPTS] ties to why tonight feels heavy or reminds them of their own grit, weave that one concrete detail naturally and cite its id in "came_back".${subtextDirective}`;
     }
-    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Retroactive Salience Backfill / Life Continuity): Connect what the user just shared right now directly to their earlier origin memory (${JSON.stringify(env.rsb_receipts)}) so they feel the thread of their life remembered across time.${subtextDirective}`;
+    return `${baseRules}\n${activeFencedBlock}\nSITUATION (Life Continuity): Connect what they just shared to their earlier memory (${JSON.stringify(env.rsb_receipts)}) using one concrete detail in plain close-friend words.${subtextDirective}`;
   }
  }
 
- const subtextNote=promptCandidates.length>0&&!chatterTurn?' The memories shown in ACTUAL OLD MEMORIES / [ACTIVE STRATA RECEIPTS] are high-salience life context. Read the human subtext: if a stored memory explains the deeper root cause, emotional contrast, unfinished thread, or human stakes of what they just said, you MUST cite its exact id in "came_back" and explicitly weave its concrete details into a warm, deeply human reply (never say "I remember" or sound like a database). If the message is an ordinary errand or genuinely unrelated, leave "came_back" as [].':'';
- const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY real personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention like a friend or family member). NEVER save greetings, wake-up calls ("you awake?", "wake up"), casual check-ins ("just checking in", "how are you"), test pings, farewells, or acknowledgments ("ok", "thanks", "sounds good") — set "memory" to "" for all of those.${subtextNote} No markdown fences or text outside JSON.`:'';
+ const subtextNote=promptCandidates.length>0&&!chatterTurn?' Check ACTUAL OLD MEMORIES / [ACTIVE STRATA RECEIPTS] for real human links (even with zero shared words). If one connects, cite its exact id in "came_back" and weave one concrete detail naturally in close-friend words (never "I remember" or therapist-speak). If routine errands/traffic/unrelated, leave "came_back" as [].':'';
+ const v62Situated=envelope&&!compact&&!isLocalModel()?`\n${buildSituatedSystemPrompt(names.companion||'Stara',envelope,routeConfig)}\nOUTPUT FORMAT: Reply ONLY with a single valid JSON object matching the schema ("reply", "memory", "kind", "tags", "health", "came_back"). Always populate "memory" with a concise standalone fact whenever the user shares ANY real personal fact, preference, fear, allergy, boundary, event, or plan (including about people/pets they mention). NEVER save greetings, wake-up calls, casual check-ins, test pings, farewells, or acknowledgments ("ok", "thanks", "sounds good"): set "memory" to "" for all of those.${subtextNote} No markdown fences or text outside JSON.`:'';
  const system=render(promptCandidates)+alert+v62Situated;
  const recallSchema={type:'array',maxItems:2,items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:promptCandidates.length?promptCandidates.map((m,i)=>compact?'m'+i:m.id):['']},reason:{type:'string'}},required:['id','reason']}};
  // hardcode-scan: protocol (JSON schema wire format for LLM response)
@@ -588,12 +700,12 @@ LAWS FOR THIS REPLY:
   if(await chromeBuiltinAiAvailable()){
    try{
     const text=await chromeBuiltinGenerate([{role:'system',content:system},...context,user]);
-    const cleaned=text.replace(/<think>[\s\S]*?<\/think>\s*/gi,'').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+    const cleaned=text.replace(/<\|channel>thought[\s\S]*?<channel\|>\s*/gi,'').replace(/<think>[\s\S]*?<\/think>\s*/gi,'').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
     const parsed=JSON.parse(cleaned) as Answer;
     if(parsed&&typeof parsed.reply==='string'&&parsed.reply.trim()){
      return {answer:parsed,model:'Gemini Nano · Chrome Built-in AI'};
     }
-   }catch{}
+   }catch(nanoErr){void nanoErr;}
   }
   const {quoteAnswer}=await import('./instant');
   const quoted=await quoteAnswer(message,candidates,{user:names.user??'',tone:names.tone??'',length:names.length??'',avoid:names.avoid??[],turn_count:s.messages,merkle_head:s.journal.at(-1)?.digest??'genesis'});
@@ -634,7 +746,7 @@ LAWS FOR THIS REPLY:
     const knownNames:string[]=[
      ...(names.user?[names.user]:[]),
      ...(envelope?envelope.exact_handles.filter(h=>h.startsWith('person:')).map(h=>h.replace('person:','')):[]),
-     ...(candidates.flatMap(c=>c.tags.filter(t=>t.startsWith('person:')).map(t=>t.replace('person:',''))))
+     ...(promptCandidates.flatMap(c=>c.tags.filter(t=>t.startsWith('person:')).map(t=>t.replace('person:',''))))
     ];
     const SEP='\n<<<STARA_COAT_SEP>>>\n';
     const parts=[user.content,system,...context.map(c=>c.content)];
@@ -667,6 +779,7 @@ LAWS FOR THIS REPLY:
   }
   if(!usedOfflineFallback){
    const cleanModelJson=(rawOut:string)=>rawOut
+    .replace(/<\|channel>thought[\s\S]*?<channel\|>\s*/gi,'')
     .replace(/<think>[\s\S]*?<\/think>\s*/gi,'')
     .replace(/^```(?:json)?\s*/i,'')
     .replace(/\s*```$/,'')
@@ -724,18 +837,32 @@ LAWS FOR THIS REPLY:
      if(Array.isArray(target.came_back)){
       target.came_back=await Promise.all(target.came_back.map(async item=>item&&typeof item.reason==='string'?{...item,reason:await restorePersonalIdentifiers(item.reason,coatMappings)}:item));
      }
-    }catch{}
+    }catch(wasmRestoreErr){void wasmRestoreErr;}
+    // Defense-in-depth case-insensitive JS sweep so lowercase aliases ("jordan", "alex") always restore to real names ("Sam").
+    if(typeof target.reply==='string')target.reply=replaceAliasCaseInsensitive(target.reply,coatMappings);
+    if(typeof target.memory==='string')target.memory=replaceAliasCaseInsensitive(target.memory,coatMappings);
+    if(Array.isArray(target.tags)){
+     target.tags=target.tags.map(t=>{
+      if(typeof t!=='string')return t;
+      const colon=t.indexOf(':');
+      return colon<0?replaceAliasCaseInsensitive(t,coatMappings):t.slice(0,colon+1)+replaceAliasCaseInsensitive(t.slice(colon+1),coatMappings);
+     });
+    }
+    if(Array.isArray(target.came_back)){
+     target.came_back=target.came_back.map(item=>item&&typeof item.reason==='string'?{...item,reason:replaceAliasCaseInsensitive(item.reason,coatMappings)}:item);
+    }
    };
    await restoreAnswerAliases(answer);
    if(!compact&&!isLocalModel()&&envelope&&typeof answer?.reply==='string'&&answer.reply.trim()){
     try{
      const {verifyTurnResponse}=await import('./instant');
+     const shortUserTurn=message.trim().split(/\s+/).length<=6;
      const voiceEnvelope={
       ...envelope,
       h2sk_context:{
        ...envelope.h2sk_context,
        allow_question:names.askFollowUp!==false&&envelope.engagement_move!=='HoldSpace',
-       max_sentences:names.length==='detailed'?8:names.length==='short'?2:Math.max(envelope.h2sk_context.max_sentences,4)
+       max_sentences:names.length==='detailed'?6:names.length==='short'?2:(shortUserTurn?2:3)
       }
      };
      const verification=await verifyTurnResponse(voiceEnvelope,answer.reply);
@@ -744,18 +871,17 @@ LAWS FOR THIS REPLY:
        !v.startsWith('EmDashViolation')&&
        !v.includes('PacingGate')&&
        !v.includes('InterrogationGate')&&
-       !v.includes('OpenerDeduplication')&&
        !v.includes('ClauseDeduplication')&&
        !v.includes('AnchorGroundingGate')
       );
       if(hardViolations.length===0&&verification.cleaned_reply){
        answer.reply=verification.cleaned_reply;
       }else{
-       const retrySystem=transitSystem+`\nCRITICAL REFLEX GATE REJECTION: Your draft violated [${hardViolations.join(', ')}]. Rewrite immediately obeying all constraints.`;
+       const retrySystem=transitSystem+`\nVOICE REWRITE REQUIRED: Your last draft triggered [${hardViolations.map(v=>v.split(':')[0]).join(', ')}]. Rewrite as a real close friend texting: 1 to 2 crisp spoken sentences, concrete everyday wording, zero validation/therapist openers, zero self-care imperatives, zero retrieval announcements, and preserve valid JSON + accurate came_back.`;
        const retryText=await generate(
         [{role:'system',content:retrySystem},...transitContext,transitUser],
         schema,
-        {model:routeConfig.model,maxTokens:routeConfig.maxTokens,temperature:0.15,proToken:activeProToken}
+        {model:routeConfig.model,maxTokens:routeConfig.maxTokens,temperature:Math.min(0.84,routeConfig.temperature+0.12),enableThinking:routeConfig.enableThinking,proToken:activeProToken}
        ).catch(()=>null);
        if(retryText){
         const retryParsed=JSON.parse(cleanModelJson(retryText)) as Answer;
@@ -828,19 +954,21 @@ LAWS FOR THIS REPLY:
         const cand=promptCandidates.find(m=>m.id===id);
         return Boolean(cand&&(vestigeRanked.standingRuleIds.includes(cand.id)||cand.tags.some(t=>CONSTRAINT_TAG_RE.test(t))));
        };
-       const replyTokens=new Set((answer.reply.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&w!=='stara'&&w!==companionToken));
+       const msgStems=extractGroundingStemSet(message,companionToken);
+       const replyStems=extractGroundingStemSet(answer.reply,companionToken);
        const replyReferencesMemory=(cand:Memory):boolean=>{
-        const memTokens=(cand.content.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&!msgTokens.has(w));
-        return memTokens.some(w=>replyTokens.has(w));
+        const memStems=[...extractGroundingStemSet(cand.content,companionToken)].filter(st=>!msgStems.has(st));
+        return memStems.some(st=>replyStems.has(st));
        };
        for(const item of answer.came_back){
         if(!item?.id||!item?.reason||item.id==='')continue;
         const cand=promptCandidates.find(m=>m.id===item.id);
         if(!cand)continue;
+        const affectOnlyHit=!hasNonAffectVestigeBridge(cand.id)&&vestigeRanked.matchedById.has(cand.id);
         const deterministicHit=vestigeRanked.standingRuleIds.includes(cand.id)
-         ||vestigeRanked.matchedById.has(cand.id)
+         ||hasNonAffectVestigeBridge(cand.id)
          ||routed.came_back.some(p=>p.id===cand.id)
-         ||(subtextFloorIds.has(cand.id)&&replyReferencesMemory(cand))
+         ||((subtextFloorIds.has(cand.id)||affectOnlyHit)&&replyReferencesMemory(cand))
          ||cand.tags.some(t=>/^(?:person|place|food|object|project):/.test(t)&&msgLower.includes(t.slice(t.indexOf(':')+1).replace(/-/g,' ').toLowerCase()))
          ||(cand.content.toLowerCase().match(/[a-z0-9]{4,}/g)??[]).some(w=>msgTokens.has(w));
         if(deterministicHit)merged.set(item.id,item);
@@ -853,13 +981,10 @@ LAWS FOR THIS REPLY:
         }
        }
        if(!merged.size&&!asksIdentityOrContinuity&&promptCandidates.length&&typeof answer.reply==='string'){
-        const tok=(s:string)=>new Set((s.toLowerCase().match(/[a-z0-9]{4,}|\d+/g)??[]).filter(w=>!STOPWORDS.has(w)&&w!=='stara'&&w!==companionToken));
-        const uTok=tok(message),rTok=tok(answer.reply);
         for(const c of promptCandidates){
-         const mTok=tok(c.content);
-         const sharedUser=[...mTok].filter(w=>uTok.has(w));
-         const nonCompanionHits=(vestigeRanked.matchedById.get(c.id)??[]).filter(h=>h.toLowerCase()!==companionToken&&h.toLowerCase()!=='stara');
-         const recalledReply=[...mTok].filter(w=>!uTok.has(w)&&rTok.has(w));
+         const mStems=extractGroundingStemSet(c.content,companionToken);
+         const sharedUser=[...mStems].filter(w=>msgStems.has(w));
+         const recalledReply=[...mStems].filter(w=>!msgStems.has(w)&&replyStems.has(w));
          if((vestigeRanked.standingRuleIds.includes(c.id)&&recalledReply.length>=1)||(subtextFloorIds.has(c.id)&&recalledReply.length>=2)){
           merged.set(c.id,{id:c.id,reason:`Remembered ${c.tags.find(t=>t.startsWith('person:'))?.slice(7)??sharedUser[0]??recalledReply[0]??'past moment'}: "${c.content.slice(0,120)}"`});
          }
@@ -882,7 +1007,9 @@ LAWS FOR THIS REPLY:
    if(picked.some(p=>!activeMemories(state).some(m=>m.id===p.id)))throw new Error('A memory changed while Stara was replying. Your memories have not changed. Please send that message again.');
   state.messages++;
   if(!remember)return;
-  if(answer.health&&state.prefs.health!==true){result.save_skipped='health_consent';return;}
+  if(answer.health&&state.prefs.health!==true){
+   if(answer.memory?.trim()||!picked.length){result.save_skipped='health_consent';return;}
+  }
   const moments=usedMoments(state);
   const limit=entitlement.tier==='free'&&picked.length&&moments>=5?'moments':null;
   if(limit){

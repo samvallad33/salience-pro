@@ -30,10 +30,38 @@ it('keeps a successful hosted turn bounded and uncached with thinking OFF by def
  expect(run.mock.calls[0][0]).toBe('@cf/google/gemma-4-26b-a4b-it');
  expect(run.mock.calls[0][1]).toMatchObject({max_tokens:600,chat_template_kwargs:{enable_thinking:false}});
 });
-it('caps gated thinking (+200 tokens) when deterministic Vestige signals set thinking=true',async()=>{
+it('caps gated thinking (+450 tokens) when deterministic Vestige signals set thinking=true',async()=>{
  const response=await onRequestPost({request:request({messages:[{role:'user',content:'Compare all three plans'}],max_tokens:600,thinking:true}),env:env()});
  expect(response.status).toBe(200);
- expect(run.mock.calls[0][1]).toMatchObject({max_tokens:800,chat_template_kwargs:{enable_thinking:true}});
+ expect(run.mock.calls[0][1]).toMatchObject({max_tokens:1050,chat_template_kwargs:{enable_thinking:true}});
+});
+it('keeps enable_thinking=true when schema is present and strips Gemma 4 <|channel>thought...<channel|> cleanly',async()=>{
+ run.mockResolvedValueOnce({
+  choices:[{
+   message:{
+    reasoning_content:'User wants to quit; garage pitch memory is a direct resilience contrast.',
+    content:'<|channel>thought\nChecking garage resilience memory.\n<channel|>{"reply":"You kept building in that garage even after the first pitch got turned down.","memory":"","kind":"note","tags":[],"health":false,"came_back":[{"id":"mem-garage","reason":"Doubt now links to resilience after first rejection"}]}'
+   }
+  }]
+ } as any);
+ const response=await onRequestPost({
+  request:request({
+   messages:[{role:'user',content:'i wanna quit'}],
+   schema:{type:'object'},
+   max_tokens:650,
+   thinking:true
+  }),
+  env:env()
+ });
+ expect(response.status).toBe(200);
+ expect(run.mock.calls[0][1]).toMatchObject({
+  max_tokens:1100,
+  chat_template_kwargs:{enable_thinking:true},
+  response_format:{type:'json_schema'}
+ });
+ const body=await response.json();
+ expect(body.text).not.toContain('<|channel>thought');
+ expect(JSON.parse(body.text).came_back[0].id).toBe('mem-garage');
 });
 it('routes 90/10 thinking gate purely from Vestige deterministic signals',async()=>{
  const {shouldEnableThinking}=await import('../src/lib/web/model');

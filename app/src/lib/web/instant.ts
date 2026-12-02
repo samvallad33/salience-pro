@@ -122,20 +122,20 @@ let cachedStyle: VoiceStyle | undefined,
 
 function applyPhrasing(answer: QuoteAnswer, style: VoiceStyle) {
   const opening = answer.came_back.length
-    ? 'Something you shared may matter here:'
+    ? 'Worth keeping in mind:'
     : style === 'gentle'
-      ? 'Let’s take this a step at a time.'
+      ? 'One thing at a time.'
       : style === 'curious'
-        ? 'Let’s explore what you said.'
-        : 'You said:';
+        ? 'That catches my eye:'
+        : '';
   const question =
     style === 'gentle'
-      ? 'What would help you most right now?'
+      ? 'How are you doing with it?'
       : style === 'curious'
-        ? 'What feels most important to you here?'
-        : 'What would you like to explore about that?';
+        ? 'What part is sticking with you?'
+        : 'What happens next?';
   answer.reply =
-    opening + ' ' + answer.quotes.join(' ') + ' ' + question;
+    [opening, answer.quotes.join(' '), question].filter(Boolean).join(' ').trim();
 }
 
 export function instantVoice(

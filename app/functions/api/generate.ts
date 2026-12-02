@@ -25,6 +25,46 @@ const headers = {
 const error = (message: string, status: number, code?: string) =>
   Response.json({ error: message, ...(code ? { code } : {}) }, { status, headers });
 
+export function stripThinkingBlocks(raw: string): string {
+  let s = raw
+    // Gemma 4 native thought channel: <|channel>thought\n ... <channel|>
+    .replace(/<\|channel>thought[\s\S]*?<channel\|>\s*/gi, '')
+    // Legacy Qwen / DeepSeek reasoning tags: <think> ... </think>
+    .replace(/<think>[\s\S]*?<\/think>\s*/gi, '')
+    .trim();
+  // Defensive recovery if an unclosed thought prefix precedes a JSON payload
+  if (/^(?:<\|channel>thought|<think>)/i.test(s)) {
+    const jsonIdx = s.indexOf('{');
+    if (jsonIdx > 0) s = s.slice(jsonIdx).trim();
+  }
+  return s
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+}
+
+function tryExtractJsonObject(text: string): string | undefined {
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === 'object') return text;
+  } catch (directErr) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      const slice = text.slice(start, end + 1);
+      try {
+        const parsedSlice = JSON.parse(slice);
+        if (parsedSlice && typeof parsedSlice === 'object') return slice;
+      } catch (sliceErr) {
+        void sliceErr;
+        return undefined;
+      }
+    }
+    void directErr;
+  }
+  return undefined;
+}
+
 export async function onRequestPost({ request, env }: Context) {
   if (env.AI_FREE_CONFIRMED !== 'true') {
     return error('Stara’s free AI service is being activated. Please try again shortly.', 503);
@@ -139,21 +179,26 @@ export async function onRequestPost({ request, env }: Context) {
       typeof body.max_tokens === 'number' && Number.isFinite(body.max_tokens)
         ? Math.max(256, Math.min(800, Math.round(body.max_tokens)))
         : 600;
-    // 90% OFF (fast ~1-3s), 10% ON with strict +200 thought-token ceiling when Vestige's deterministic gate triggers.
-    const maxTokens = enableThinking ? Math.min(1000, baseMaxTokens + 200) : baseMaxTokens;
+    // Fast non-thinking path for chatter/empty turns; expanded +450 thought-token ceiling when Gemma 4 26B deliberates over Strata memories.
+    const maxTokens = enableThinking ? Math.min(1400, baseMaxTokens + 450) : baseMaxTokens;
 
     const primaryModel = '@cf/google/gemma-4-26b-a4b-it';
 
     const extractText = (res: any): string | undefined => {
       if (!res) return undefined;
-      if (typeof res.response === 'string') return res.response;
-      if (res.response && typeof res.response === 'object') return JSON.stringify(res.response);
+      // Prefer OpenAI-compatible choices[0].message.content first so Workers AI's parsed reasoning_content stays out of the user reply.
       const choiceContent = res.choices?.[0]?.message?.content;
       if (typeof choiceContent === 'string' && choiceContent.trim()) return choiceContent;
+      if (typeof res.response === 'string' && res.response.trim()) return res.response;
+      if (res.response && typeof res.response === 'object') return JSON.stringify(res.response);
+      const reasoningFallback = res.choices?.[0]?.message?.reasoning_content;
+      if (typeof reasoningFallback === 'string') {
+        const cleanedReasoning = stripThinkingBlocks(reasoningFallback);
+        const rescuedJson = tryExtractJsonObject(cleanedReasoning);
+        if (rescuedJson) return rescuedJson;
+      }
       return undefined;
     };
-
-    const stripThink = (s: string) => s.replace(/<think>[\s\S]*?<\/think>\s*/gi, '').trim();
 
     const runWithTimeout = (modelId: string, input: Record<string, unknown>, ms: number) =>
       Promise.race([
@@ -165,29 +210,61 @@ export async function onRequestPost({ request, env }: Context) {
 
     let rawText: string | undefined;
     let usedModel = primaryModel;
+    let usedMaxTokens = maxTokens;
     let lastError: unknown;
 
     const hasSchema = Boolean(body.schema && typeof body.schema === 'object');
-    const attempts = hasSchema ? [true, false] : [false];
+    const attempts: { useSchema: boolean; useThinking: boolean }[] = hasSchema
+      ? enableThinking
+        ? [
+            { useSchema: true, useThinking: true },
+            { useSchema: false, useThinking: true },
+            { useSchema: true, useThinking: false },
+            { useSchema: false, useThinking: false },
+          ]
+        : [
+            { useSchema: true, useThinking: false },
+            { useSchema: false, useThinking: false },
+          ]
+      : enableThinking
+        ? [
+            { useSchema: false, useThinking: true },
+            { useSchema: false, useThinking: false },
+          ]
+        : [{ useSchema: false, useThinking: false }];
 
-    for (const useSchema of attempts) {
+    for (const attempt of attempts) {
       try {
-        // Never combine json_schema constrained decoding with <think> tokens; keep fallback fast too.
-        const useThinking = !useSchema && enableThinking && attempts.length === 1;
+        const attemptMaxTokens = attempt.useThinking
+          ? Math.min(1400, baseMaxTokens + 450)
+          : baseMaxTokens;
         const input: Record<string, unknown> = {
           messages: body.messages,
-          max_tokens: maxTokens,
+          max_tokens: attemptMaxTokens,
           temperature: temp,
-          chat_template_kwargs: { enable_thinking: useThinking },
-          ...(useSchema ? { response_format: { type: 'json_schema', json_schema: body.schema } } : {}),
+          chat_template_kwargs: { enable_thinking: attempt.useThinking },
+          ...(attempt.useSchema
+            ? { response_format: { type: 'json_schema', json_schema: body.schema } }
+            : {}),
         };
-        const output = await runWithTimeout(primaryModel, input, 16000);
+        const timeoutMs = attempt.useThinking ? 22000 : 16000;
+        const output = await runWithTimeout(primaryModel, input, timeoutMs);
         const extracted = extractText(output);
         if (extracted !== undefined) {
-          const cleaned = stripThink(extracted);
+          const cleaned = stripThinkingBlocks(extracted);
           if (cleaned) {
-            rawText = cleaned;
+            if (hasSchema) {
+              const validJson = tryExtractJsonObject(cleaned);
+              if (!validJson) {
+                lastError = new Error('Schema attempt produced non-JSON output');
+                continue;
+              }
+              rawText = validJson;
+            } else {
+              rawText = cleaned;
+            }
             usedModel = primaryModel;
+            usedMaxTokens = attemptMaxTokens;
             break;
           }
         }
@@ -209,7 +286,7 @@ export async function onRequestPost({ request, env }: Context) {
       {
         text: rawText,
         model: usedModel,
-        max_tokens: maxTokens,
+        max_tokens: usedMaxTokens,
         ms: Date.now() - start,
       },
       { headers }

@@ -340,18 +340,31 @@ fn identity(tag: &str) -> bool {
 fn health(tokens: &[String]) -> bool {
     tokens.iter().any(|t| {
         let w = t.as_str();
-        w.starts_with("allerg")
+        if w.starts_with("allerg")
             || w.starts_with("medic")
             || w.starts_with("pregnan")
             || w.starts_with("diagnos")
             || w.starts_with("prescri")
             || w == "epipen"
-            || (crate::lexicon_fst::is_loaded()
-                && w.len() >= 4
-                && !CLOSED_CLASS_WORDS.contains(&w)
-                && (crate::lexicon_fst::shared_hypernym_ic(w, "illness").is_some()
-                    || crate::lexicon_fst::shared_hypernym_ic(w, "medicine").is_some()
-                    || crate::lexicon_fst::shared_hypernym_ic(w, "allergy").is_some()))
+        {
+            return true;
+        }
+        if !crate::lexicon_fst::is_loaded()
+            || w.len() < 4
+            || w.ends_with("ed")
+            || CLOSED_CLASS_WORDS.contains(&w)
+        {
+            return false;
+        }
+        let st = stem(w);
+        ["illness", "disease", "medicine", "medication", "allergy"]
+            .iter()
+            .any(|hyp| {
+                crate::lexicon_fst::is_strict_hyponym_of(w, hyp, 6)
+                    || (st.len() >= 4
+                        && w.ends_with('s')
+                        && crate::lexicon_fst::is_strict_hyponym_of(&st, hyp, 6))
+            })
     })
 }
 
@@ -1657,16 +1670,21 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
         )
     });
 
+    let initial_surprisal_s0 = surprisal_initial_stability(trimmed);
+    let has_active_records = request.records.iter().any(|r| !r.superseded);
+
     let engagement_move = if has_rsb_continuity {
         EngagementMove::RsbContinuityCallback
     } else if !came_back.is_empty() || is_reencounter_recall {
         EngagementMove::MemoryCallback
     } else if vocal_register == VocalRegister::MaxHype || has_anticipation_jitters {
         EngagementMove::CuriousBridge
-    } else if query.len() <= 4 {
-        EngagementMove::MicroMirror
     } else if affect_valence <= -0.4 {
         EngagementMove::HoldSpace
+    } else if query.len() <= 4
+        && (!has_active_records || (!trimmed.contains('?') && initial_surprisal_s0 < 0.85))
+    {
+        EngagementMove::MicroMirror
     } else {
         EngagementMove::CuriousBridge
     };
@@ -1755,7 +1773,7 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
     }
 
     let fenced_memory_block = format!(
-        "```h2sk-epigenetic-context\n[ACTIVE STRATA RECEIPTS]\n{}\n\n[RSB BACKFILL LINKS]\n{}\n\n[SUPERSEDED GRAVEYARD — DO NOT TREAT AS ACTIVE]\n{}\n```",
+        "```h2sk-epigenetic-context\n[ACTIVE STRATA RECEIPTS]\n{}\n\n[RSB BACKFILL LINKS]\n{}\n\n[SUPERSEDED GRAVEYARD - DO NOT TREAT AS ACTIVE]\n{}\n```",
         active_receipts_lines.join("\n"),
         rsb_lines.join("\n"),
         graveyard_lines.join("\n")
@@ -1842,7 +1860,6 @@ pub fn extract_turn_envelope(request: &Request) -> TurnEnvelope {
             }
         }
     }
-    let initial_surprisal_s0 = surprisal_initial_stability(trimmed);
 
     TurnEnvelope {
         salient_anchors,
@@ -2016,11 +2033,20 @@ pub fn scrub_personal_identifiers(
             names_to_scrub.push(u_trim.to_string());
         }
     }
+    // hardcode-scan: closed-class (English kinship and relational role nouns exempt from PII aliasing)
+    const KINSHIP_ROLES: &[&str] = &[
+        "mom", "mother", "dad", "father", "sister", "brother", "wife", "husband", "partner",
+        "son", "daughter", "grandma", "grandpa", "grandmother", "grandfather", "uncle", "aunt",
+        "cousin", "friend", "boss", "coworker", "roommate", "neighbor", "doctor", "therapist",
+    ];
     for n in known_names {
         let clean = n.strip_prefix("person:").unwrap_or(n).trim();
         for variant in [clean.to_string(), clean.replace('-', " ")] {
             let v = variant.trim();
-            if v.len() >= 2 && !names_to_scrub.iter().any(|existing| existing.eq_ignore_ascii_case(v)) {
+            if v.len() >= 2
+                && !KINSHIP_ROLES.contains(&v.to_lowercase().as_str())
+                && !names_to_scrub.iter().any(|existing| existing.eq_ignore_ascii_case(v))
+            {
                 names_to_scrub.push(v.to_string());
             }
         }
@@ -2066,8 +2092,59 @@ pub fn scrub_personal_identifiers(
     }
 }
 
+/// Case-insensitive whole-word replacement used exclusively when restoring Privacy Coat aliases,
+/// so lowercase model-emitted aliases (e.g. "jordan", "alex") always restore to the real name ("Sam").
+fn replace_whole_word_case_insensitive(text: &str, target: &str, replacement: &str) -> String {
+    if target.is_empty() || text.is_empty() {
+        return text.to_string();
+    }
+    let target_chars: Vec<char> = target.chars().collect();
+    let mut result = String::with_capacity(text.len() + 16);
+    let mut last_idx = 0usize;
+    let mut prev_alnum = false;
+
+    for (idx, ch) in text.char_indices() {
+        if idx < last_idx {
+            continue;
+        }
+        let is_start_boundary = !prev_alnum;
+        if is_start_boundary && ch.is_alphanumeric() {
+            let mut rest = text[idx..].char_indices();
+            let mut matched_end = None;
+            let mut ti = 0usize;
+            while ti < target_chars.len() {
+                let Some((rel_i, tc)) = rest.next() else {
+                    break;
+                };
+                if !tc.to_lowercase().eq(target_chars[ti].to_lowercase()) {
+                    break;
+                }
+                ti += 1;
+                if ti == target_chars.len() {
+                    matched_end = Some(idx + rel_i + tc.len_utf8());
+                }
+            }
+            if let Some(end_idx) = matched_end {
+                let end_char = text[end_idx..].chars().next();
+                let is_end_boundary = end_char.map_or(true, |c| !c.is_alphanumeric());
+                if is_end_boundary {
+                    result.push_str(&text[last_idx..idx]);
+                    result.push_str(replacement);
+                    last_idx = end_idx;
+                    prev_alnum = true;
+                    continue;
+                }
+            }
+        }
+        prev_alnum = ch.is_alphanumeric();
+    }
+    result.push_str(&text[last_idx..]);
+    result
+}
+
 /// Restores natural aliases back to the original real terms in the model response.
-/// Uses a two-pass sentinel substitution so restoring one alias can never collide with another.
+/// Uses a two-pass case-insensitive sentinel substitution so restoring one alias never collides with another
+/// and lowercase aliases emitted by the model ("jordan", "alex") always restore to the real name ("Sam").
 pub fn restore_personal_identifiers(
     text: &str,
     mappings: &[PrivacyCoatMapping],
@@ -2078,7 +2155,7 @@ pub fn restore_personal_identifiers(
     let mut staged = text.to_string();
     for (idx, m) in mappings.iter().enumerate() {
         let sentinel = format!("__STARA_ALIAS_{idx}__");
-        staged = replace_whole_word(&staged, &m.alias, &sentinel);
+        staged = replace_whole_word_case_insensitive(&staged, &m.alias, &sentinel);
     }
     for (idx, m) in mappings.iter().enumerate() {
         let sentinel_upper = format!("__STARA_ALIAS_{idx}__");
@@ -2134,7 +2211,11 @@ fn strip_questions_deterministically(candidate: &str) -> String {
 
 pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> VerificationResult {
     let trimmed = candidate.trim();
-    let lower = trimmed.to_lowercase();
+    // Normalize typographic curly quotes/apostrophes so "It’s frustrating that" or "I’m here for you" never bypasses checks.
+    let lower = trimmed
+        .replace(['\u{2019}', '\u{2018}'], "'")
+        .replace(['\u{201C}', '\u{201D}'], "\"")
+        .to_lowercase();
     let mut violations: Vec<String> = Vec::new();
 
     // Rule 0 — Hard Em-Dash & En-Dash Ban
@@ -2145,7 +2226,8 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
         );
     }
 
-    // Rule 1 — Anti-Slop, Clerk & Guidance-Counselor Truism Ban
+    // Rule 1 — Anti-Slop, Therapist-Bot, Validation Cliché & Retrieval-Announcement Ban
+    // hardcode-scan: protocol (AntiSlopBan post-generation voice hygiene filter)
     const BANNED_SLOP: &[&str] = &[
         "noted",
         "great endeavor",
@@ -2153,12 +2235,17 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
         "sounds rewarding",
         "i hear you saying",
         "i hear that you",
+        "i hear you",
+        "i hear how",
         "as an ai",
         "wake this up",
         "intersects with a future plan",
         "what else is on your mind",
         "thank you for sharing",
         "that must be hard",
+        "that must be exhausting",
+        "that must feel",
+        "must be overwhelming",
         "i'm here for you",
         "it's normal to",
         "its normal to",
@@ -2166,6 +2253,85 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
         "natural to feel",
         "you're preparing for",
         "you are preparing for",
+        "it's frustrating that",
+        "it's frustrating when",
+        "its frustrating that",
+        "its frustrating when",
+        "that's frustrating",
+        "how frustrating",
+        "must be frustrating",
+        "sounds frustrating",
+        "i totally understand",
+        "i completely understand",
+        "i understand how",
+        "i understand that",
+        "totally understandable",
+        "completely understandable",
+        "it makes sense that",
+        "makes total sense",
+        "makes complete sense",
+        "it sounds like",
+        "sounds like you're",
+        "sounds like you are",
+        "that sounds like",
+        "that sounds really",
+        "that sounds so",
+        "that sounds exhausting",
+        "that sounds overwhelming",
+        "your feelings are valid",
+        "completely valid",
+        "totally valid",
+        "it's okay to feel",
+        "it's okay not to be",
+        "i'm sorry you're going through",
+        "i'm so sorry to hear",
+        "be gentle with yourself",
+        "be kind to yourself",
+        "give yourself grace",
+        "give yourself permission",
+        "holding space",
+        "hold space",
+        "sit with that",
+        "sit with this",
+        "take a deep breath",
+        "quiet strength",
+        "takes a lot of strength",
+        "takes a lot of courage",
+        "it takes a lot of",
+        "navigate this",
+        "navigating this",
+        "carrying a lot",
+        "carrying so much",
+        "carrying that weight",
+        "weight you're carrying",
+        "a lot on your plate",
+        "so much on your plate",
+        "taking a toll",
+        "testament to",
+        "you're not alone",
+        "you are not alone",
+        "right here with you",
+        "in your corner",
+        "what is one small thing",
+        "what's one small thing",
+        "what would feel supportive",
+        "what would help you most",
+        "what do you need right now",
+        "how can i support you",
+        "how are you taking care of yourself",
+        "how are you holding up",
+        "want to unpack",
+        "would you like to unpack",
+        "would you like to talk about",
+        "i remember ",
+        "you mentioned",
+        "previously you said",
+        "last time you told me",
+        "according to ",
+        "i recall ",
+        "earlier you wrote",
+        "earlier you shared",
+        "from what you shared",
     ];
     for &slop in BANNED_SLOP {
         if slop == "noted" {
@@ -2175,6 +2341,90 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
         } else if lower.contains(slop) {
             violations.push(format!("Rule 1 (AntiSlopBan): Contains banned phrase '{slop}'"));
         }
+    }
+
+    // Rule 1b — Closed-Class Structural Bot-Voice Detectors (Heritage 2011 / Reinhart PNAS 2025 / Antislop ICLR 2026)
+    let first_sentence_norm = lower
+        .split(['.', '!', '?'])
+        .next()
+        .unwrap_or(&lower)
+        .trim();
+    let first_norm_tokens: Vec<&str> = first_sentence_norm
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    // (a) Epistemic Formulation Opener: "it's [adv]? <adj> that/when/to feel" or "i [adv]? understand/hear"
+    // hardcode-scan: closed-class (English copula, intensifier, and complementizer framing tokens)
+    let epistemic_formulation = {
+        let len = first_norm_tokens.len();
+        let starts_it_is = (len >= 4 && first_norm_tokens[0] == "it's")
+            || (len >= 5 && first_norm_tokens[0] == "it" && first_norm_tokens[1] == "is");
+        let after_copula = if len >= 5 && first_norm_tokens[0] == "it" && first_norm_tokens[1] == "is" {
+            2
+        } else {
+            1
+        };
+        let it_is_eval_frame = starts_it_is && {
+            let skip_adv = first_norm_tokens
+                .get(after_copula)
+                // hardcode-scan: closed-class (English degree intensifiers in copula framing)
+                .is_some_and(|w| matches!(*w, "so" | "really" | "completely" | "totally" | "incredibly" | "understandably" | "deeply" | "truly" | "very"));
+            let adj_idx = after_copula + usize::from(skip_adv);
+            let comp = first_norm_tokens.get(adj_idx + 1).copied();
+            let comp2 = first_norm_tokens.get(adj_idx + 2).copied();
+            matches!(comp, Some("that" | "when" | "how"))
+                || (comp == Some("to") && matches!(comp2, Some("feel" | "be" | "have" | "carry" | "navigate")))
+        };
+        let i_adv_understand = len >= 3
+            && first_norm_tokens[0] == "i"
+            // hardcode-scan: closed-class (English degree intensifiers in first-person epistemic framing)
+            && matches!(
+                first_norm_tokens[1],
+                "totally" | "completely" | "truly" | "really" | "fully" | "deeply"
+            )
+            && matches!(first_norm_tokens[2], "understand" | "get" | "hear" | "appreciate");
+        it_is_eval_frame || i_adv_understand
+    };
+    if epistemic_formulation {
+        violations.push(
+            "Rule 1b (BotVoiceFrame): Opening epistemic/validation formulation ('it is <adj> that/when' or 'I totally understand')"
+                .to_string(),
+        );
+    }
+
+    // (b) Second-Person Reflexive Prescriptive Frame: "(please|be|give|allow|let|offer|show|cut) ... yourself"
+    let all_norm_tokens: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|s| !s.is_empty())
+        .collect();
+    let reflexive_self_care = all_norm_tokens.iter().enumerate().any(|(i, &tok)| {
+        tok == "yourself" && {
+            let start = i.saturating_sub(5);
+            all_norm_tokens[start..i].iter().any(|&prev| {
+                // hardcode-scan: closed-class (English imperative verbs governing reflexive 'yourself')
+                matches!(
+                    prev,
+                    "please" | "be" | "give" | "allow" | "grant" | "offer" | "show" | "cut"
+                )
+            })
+        }
+    });
+    if reflexive_self_care {
+        violations.push(
+            "Rule 1b (BotVoiceFrame): Prescriptive self-care reflexive frame ('be/give/allow ... yourself')"
+                .to_string(),
+        );
+    }
+
+    // (c) Negative Parallelism / Binary Inversion: "it's not just X, it's Y"
+    let neg_parallelism = (lower.contains("not just ") || lower.contains("not only ") || lower.contains("not merely "))
+        && (lower.contains(", it's ") || lower.contains(", it is ") || lower.contains(", that's ") || lower.contains(" but rather "));
+    if neg_parallelism {
+        violations.push(
+            "Rule 1b (BotVoiceFrame): Negative parallelism trope ('not just X, it's Y')"
+                .to_string(),
+        );
     }
 
     // Rule 2 — Anti-ELIZA Parroting Gate (4-gram sliding window overlap on first sentence)
@@ -2243,9 +2493,15 @@ pub fn verify_response(envelope: &TurnEnvelope, candidate: &str) -> Verification
     }
 
     // Rule 4 — Interrogation & Pacing Gate
-    if !envelope.h2sk_context.allow_question && trimmed.contains('?') {
+    let q_count = trimmed.matches('?').count();
+    if !envelope.h2sk_context.allow_question && q_count > 0 {
         violations.push(
             "Rule 4 (InterrogationGate): Question mark '?' is forbidden when allow_question is false"
+                .to_string(),
+        );
+    } else if q_count > 1 {
+        violations.push(
+            "Rule 4 (InterrogationGate): Multiple questions in a single reply feel like interrogation"
                 .to_string(),
         );
     }
@@ -2715,7 +2971,7 @@ pub fn compose(request: &Request) -> Answer {
             .unwrap_or_else(|| "your loved one".to_string());
         return Answer {
             reply: format!(
-                "Anniversaries and losses like this carry their own quiet weight. Holding space for you and {who} today."
+                "Those anniversaries hit hard. Thinking of you and {who} today."
             ),
             memory: request.message.clone(),
             kind: "note",
@@ -2761,9 +3017,9 @@ pub fn compose(request: &Request) -> Answer {
 
     if let Some(chat_kind) = is_greeting_or_meta(&query, trimmed) {
         let reply = match chat_kind {
-            "greeting" => "Hey! Great to connect with you. What's on your mind today?".to_string(),
-            "thanks" => "You're always welcome. What's next on your mind?".to_string(),
-            _ => "I'm Stara, your personal working memory and companion.".to_string(),
+            "greeting" => "Hey. What's going on?".to_string(),
+            "thanks" => "Anytime. What's next?".to_string(),
+            _ => "I'm Stara.".to_string(),
         };
         return Answer {
             reply,
@@ -2786,11 +3042,11 @@ pub fn compose(request: &Request) -> Answer {
         let origin_clean = arc.origin_quote.trim().trim_end_matches('.');
         let reply = if arc.arc_kind == "PolarityFlip" {
             format!(
-                "Look at how that shifted: earlier you wrote \"{origin_clean}\", and now \"{trimmed}\". How does holding this new perspective feel?"
+                "Funny how fast that flipped from \"{origin_clean}\" to \"{trimmed}\". Feels real yet?"
             )
         } else {
             format!(
-                "From \"{origin_clean}\" to right here tonight: \"{trimmed}\". You walked a long way between those two moments. What feels sharpest about this shift?"
+                "From \"{origin_clean}\" all the way to \"{trimmed}\". That's real ground covered."
             )
         };
         return Answer {
@@ -2916,10 +3172,10 @@ pub fn compose(request: &Request) -> Answer {
             .wrapping_add((fnv1a(trimmed.as_bytes()) as usize) % 4))
             % 4;
         let follow = match follow_idx {
-            0 => "How are you feeling about it?",
-            1 => "What stood out the most to you?",
-            2 => "Where are you taking things from here?",
-            _ => "What part of that hit the hardest?",
+            0 => "How's that sitting with you?",
+            1 => "What part stuck with you?",
+            2 => "What's the next move?",
+            _ => "What happened right after?",
         };
         if let Some(adj) = eval {
             format!(
@@ -2927,7 +3183,7 @@ pub fn compose(request: &Request) -> Answer {
                 capitalize_phrase(&focus)
             )
         } else {
-            format!("{}{with_who}—{}", capitalize_phrase(&focus), follow)
+            format!("{}{with_who}. {follow}", capitalize_phrase(&focus))
         }
     };
 
@@ -2971,6 +3227,13 @@ mod tests {
 
     #[test]
     fn test_rsb_outcome_resolution_backfill() {
+        if !crate::lexicon_fst::is_loaded() {
+            let lex_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../app/public/data/stara-lexicon-v2.bin");
+            if let Ok(bytes) = std::fs::read(lex_path) {
+                let _ = crate::lexicon_fst::init_lexicon_v2(bytes);
+            }
+        }
         // User logs "I have a job interview tomorrow in SF at 11am" at t0 (Future).
         let t0_req = Request {
             message: "I have a job interview tomorrow in SF at 11am".to_string(),
@@ -3218,6 +3481,84 @@ mod tests {
         assert!(restored.contains("Sam"));
         assert!(restored.contains("Mia"));
         assert!(restored.contains("engineering interview in San Francisco"));
+
+        // Verify lowercase alias emitted by LLM ("jordan" / "alex") restores cleanly to capitalized "Sam"
+        let lower_response = format!(
+            "It sounds like everything feels heavy right now, {}.",
+            sam_alias.to_lowercase()
+        );
+        let restored_lower = restore_personal_identifiers(&lower_response, &scrubbed.mappings);
+        assert_eq!(
+            restored_lower,
+            "It sounds like everything feels heavy right now, Sam."
+        );
+    }
+
+    #[test]
+    fn short_subtext_utterance_with_active_memories_uses_curious_bridge() {
+        let env = extract_turn_envelope(&Request {
+            message: "i wanna quit".to_string(),
+            records: vec![Record {
+                id: "mem-garage-1".to_string(),
+                content: "Kept building in the garage after my first pitch got turned down flat."
+                    .to_string(),
+                tags: vec!["place:garage".to_string()],
+                stability: 2.0,
+                timestamp: 1000,
+                superseded: false,
+            }],
+            ..Default::default()
+        });
+        assert_eq!(env.engagement_move, EngagementMove::CuriousBridge);
+        assert_eq!(env.h2sk_context.max_sentences, 2);
+    }
+
+    #[test]
+    fn health_classifier_never_false_positives_on_everyday_memories_with_lexicon_v2() {
+        if !crate::lexicon_fst::is_loaded() {
+            let lex_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../app/public/data/stara-lexicon-v2.bin");
+            if let Ok(bytes) = std::fs::read(lex_path) {
+                let _ = crate::lexicon_fst::init_lexicon_v2(bytes);
+            }
+        }
+        assert!(crate::lexicon_fst::is_loaded());
+
+        for non_health in [
+            "March 12: you said you'd try again tomorrow.",
+            "You got one person to care about what you built.",
+            "You were lonely sitting at the kitchen table late at night.",
+            "Kept building in the garage after my first pitch got turned down flat.",
+            "Celebrated with coffee after landing our first customer.",
+            "My little sister Mia gets scared really easily.",
+            "I'm tired",
+            "today was quiet",
+            "i wanna quit",
+        ] {
+            let env = extract_turn_envelope(&Request {
+                message: non_health.to_string(),
+                ..Default::default()
+            });
+            assert!(
+                !env.health,
+                "Expected health=false for non-medical sentence: {non_health}"
+            );
+        }
+
+        for real_health in [
+            "My sister Mia has a peanut allergy.",
+            "I take insulin every morning for diabetes.",
+            "I was prescribed amoxicillin yesterday.",
+        ] {
+            let env = extract_turn_envelope(&Request {
+                message: real_health.to_string(),
+                ..Default::default()
+            });
+            assert!(
+                env.health,
+                "Expected health=true for medical sentence: {real_health}"
+            );
+        }
     }
 
     #[test]
@@ -3243,5 +3584,46 @@ mod tests {
         });
         assert_eq!(turn2.came_back.len(), 1);
         assert_eq!(turn2.came_back[0].id, "mem-breaker-14");
+    }
+
+    #[test]
+    fn verify_response_blocks_bot_and_therapist_frames_including_curly_apostrophes() {
+        let env = extract_turn_envelope(&Request {
+            message: "i wanna quit".to_string(),
+            ..Default::default()
+        });
+        for bot_reply in [
+            "It\u{2019}s frustrating that everything feels stuck right now.",
+            "I totally understand that you want to walk away.",
+            "It sounds like everything is feeling incredibly heavy right now. Please be gentle with yourself while you navigate this exhaustion.",
+            "It takes a lot of quiet strength to head straight back to the garage.",
+            "What is one small thing that might make the next hour feel lighter?",
+            "It's not just burnout, it's a signal that you need grace.",
+            "I remember you kept building in the garage after the first pitch.",
+            "Give yourself some room tonight.",
+        ] {
+            let check = verify_response(&env, bot_reply);
+            assert!(
+                !check.passed,
+                "Expected bot/therapist reply to be blocked: {bot_reply}"
+            );
+        }
+
+        for human_reply in [
+            "Rough night. You still went back into that garage after the first pitch got turned down flat.",
+            "Long week, or just zero sleep?",
+            "Grab that iced coffee. First customer energy still counts.",
+            "Quiet days can hit like those late nights at the kitchen table.",
+        ] {
+            let check = verify_response(&env, human_reply);
+            let bot_viol = check.violations.iter().any(|v| {
+                v.contains("AntiSlopBan") || v.contains("BotVoiceFrame") || v.contains("EmDash")
+            });
+            assert!(
+                !bot_viol,
+                "Expected natural close-friend reply to pass voice gate, got {:?} for: {human_reply}",
+                check.violations
+            );
+        }
     }
 }

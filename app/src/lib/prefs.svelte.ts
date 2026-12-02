@@ -7,7 +7,7 @@ export type Tone = 'warm' | 'calm' | 'playful' | 'direct';
 export type Length = 'short' | 'balanced' | 'detailed';
 type Prefs = { tone: Tone; length: Length; avoid: string[]; keepChats: boolean; askFollowUp: boolean; customInstructions: string };
 
-export const DEFAULT_PERSONALITY_SUMMARY = 'Respectful, warm, and quietly observant. Responds thoughtfully to what you shared, then asks one gentle follow-up question.';
+export const DEFAULT_PERSONALITY_SUMMARY = 'Direct, warm, and human. Talks like a close friend who actually remembers, with zero therapy-speak or bot filler.';
 
 const TONES: Tone[] = ['warm', 'calm', 'playful', 'direct'];
 const LENGTHS: Length[] = ['short', 'balanced', 'detailed'];

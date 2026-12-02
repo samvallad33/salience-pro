@@ -463,3 +463,45 @@ pub fn synsets_for_term(term: &str) -> Vec<u32> {
         .filter_map(|i| view.term_synset_at(entry.synset_start as usize + i))
         .collect()
 }
+
+/// True only when `term`'s WordNet sense walks strictly UP the hypernym DAG
+/// into one of `hypernym`'s own synsets (without expanding `hypernym` upward into broad roots
+/// like `substance` or `state` that would false-positive on "coffee" or "lonely").
+/// For polysemous everyday words (> 3 senses), restricts strictly to sense #1 (most frequent sense).
+pub fn is_strict_hyponym_of(term: &str, hypernym: &str, max_hops: usize) -> bool {
+    let Some((view, map)) = view_and_map() else {
+        return false;
+    };
+    let Some(idx_a) = map.get(term) else {
+        return false;
+    };
+    let Some(idx_b) = map.get(hypernym) else {
+        return false;
+    };
+    let Some(ta) = view.term(idx_a as usize) else {
+        return false;
+    };
+    let Some(tb) = view.term(idx_b as usize) else {
+        return false;
+    };
+    let take_a = if ta.synset_len <= 3 {
+        ta.synset_len as usize
+    } else {
+        1
+    };
+    let seeds_a: Vec<u32> = (0..take_a)
+        .filter_map(|i| view.term_synset_at(ta.synset_start as usize + i))
+        .collect();
+    if seeds_a.is_empty() {
+        return false;
+    }
+    let anc_a = collect_ancestors(view, &seeds_a, max_hops);
+    (0..tb.synset_len as usize)
+        .filter_map(|i| view.term_synset_at(tb.synset_start as usize + i))
+        .any(|target_sid| {
+            anc_a.contains(&target_sid)
+                && view
+                    .synset(target_sid as usize)
+                    .is_some_and(|syn| syn.ic_u16 >= 2000)
+        })
+}

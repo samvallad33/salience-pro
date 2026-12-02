@@ -42,7 +42,7 @@
  const AI_NOTICE=$derived(`${persona.companion} is an AI: a computer program, not a person, and can’t feel human emotions.`);
  const NOTICE_EVERY=3*60*60*1000;
  // Stara speaks first, by the names the person chose in onboarding.
- const OPENER=$derived(`Hi${persona.user?` ${persona.user}`:''}, I'm ${persona.companion}. I remember what matters to you, and when something new makes an old moment matter again, I'll bring it back. Tell me about someone in your life: what did you do together lately?`);
+ const OPENER=$derived(`Hi${persona.user?` ${persona.user}`:''}, I'm ${persona.companion}. Tell me what's on your mind. When an older moment matters again later, I'll bring it back.`);
 
  let status=$state<OwnerStatus|null>(null);
  // Free or Salience Pro, counted in Rust from the store; this only shows what's left.
@@ -558,7 +558,7 @@
   if(!message||busy)return;
   if(matchMedia('(max-width:767px)').matches)input?.blur();
   detailsOpen=false;
-  const history:ChatLine[]=[{role:'assistant',text:OPENER},...lines.filter(l=>(l.role==='user'||l.role==='assistant')&&!l.error).map(l=>({role:l.role as 'user'|'assistant',text:l.text}))];
+  const history:ChatLine[]=lines.filter(l=>(l.role==='user'||l.role==='assistant')&&!l.error).map(l=>({role:l.role as 'user'|'assistant',text:l.text}));
   const quiet=offRecord;
   if(Date.now()-noticedAt>=NOTICE_EVERY){lines=[...lines,{role:'notice',text:AI_NOTICE}];noticedAt=Date.now();}
   lines=[...lines,{role:'user',text:message,...(quiet?{offRecord:true}:{})}];draft='';replyDraft='';busy=true;keep();
