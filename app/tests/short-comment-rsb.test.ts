@@ -336,4 +336,121 @@ describe('Short-Comment RSB, Gemma 4 Thinking, Scale Slate & 2-Key Reconsider Ga
     expect(neg3.came_back).toEqual([]);
     expect(neg3.saved).toBeNull();
   });
+
+  it('stamps exact local date, clock time, and relative age (3 years ago vs 4 weeks ago vs 2 hours ago) onto every memory receipt', async () => {
+    const core = await import('../src/lib/web/instant-core/salience_web_core');
+    core.initSync({
+      module: readFileSync(new URL('../src/lib/web/instant-core/salience_web_core_bg.wasm', import.meta.url)),
+    });
+    core.init_lexicon_v2(
+      new Uint8Array(readFileSync(new URL('../public/data/stara-lexicon-v2.bin', import.meta.url)))
+    );
+    const { invoke } = await import('../src/lib/web/owner');
+    await invoke('prefs_set', { request: { adult: true, health: true } });
+
+    const now = Date.now();
+    const threeYearsAgoIso = new Date(now - 3 * 365.25 * 86_400_000).toISOString();
+    const fourFridaysAgoIso = new Date(now - 28 * 86_400_000).toISOString();
+    const twoHoursAgoIso = new Date(now - 2 * 3_600_000 - 5 * 60_000).toISOString();
+
+    // Seed via commit_import with explicit source timestamps (plus 1 undated import) so we test real historical dates!
+    const mkHex = (n: number) => String(n).padStart(64, 'a');
+    await invoke('import_commit', {
+      request: {
+        jobId: 'temporal-test-1',
+        cursor: -1,
+        nextCursor: 3,
+        healthConsent: true,
+        tags: [],
+        items: [
+          {
+            ordinal: 0,
+            key: mkHex(1),
+            content: 'Sat on the hood of the Subaru watching shooting stars and promising to build our own studio.',
+            kind: 'event',
+            source: 'journal',
+            title: '2023 Night',
+            createdAt: threeYearsAgoIso,
+            tags: ['object:subaru', 'milestone:promise'],
+          },
+          {
+            ordinal: 1,
+            key: mkHex(2),
+            content: 'Had Friday tacos with the cousins downtown.',
+            kind: 'event',
+            source: 'journal',
+            title: '4 Fridays Ago',
+            createdAt: fourFridaysAgoIso,
+            tags: ['date:friday', 'food:tacos'],
+          },
+          {
+            ordinal: 2,
+            key: mkHex(3),
+            content: 'Confirmed Friday dinner with Maya on the rooftop at 7:30 PM.',
+            kind: 'event',
+            source: 'journal',
+            title: 'Today Plan',
+            createdAt: twoHoursAgoIso,
+            tags: ['person:Maya', 'date:friday'],
+          },
+          {
+            ordinal: 3,
+            key: mkHex(4),
+            content: 'Loves cedarwood candles in winter.',
+            kind: 'preference',
+            source: 'notes',
+            title: 'Undated Note',
+            createdAt: null,
+            tags: ['object:candle'],
+          },
+        ],
+      },
+    });
+
+    let capturedSystem = '';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/pro/config')) {
+        return new Response(JSON.stringify({ available: false, activationAvailable: false }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      capturedSystem = body.messages?.find((x: any) => x.role === 'system')?.content ?? '';
+      return new Response(
+        JSON.stringify({
+          text: JSON.stringify({
+            subtext_check: 'none',
+            came_back: [],
+            reply: 'Friday rooftop dinner with Maya at 7:30 PM sounds great.',
+            memory: '',
+            kind: 'note',
+            tags: [],
+            health: false,
+          }),
+          model: '@cf/google/gemma-4-26b-a4b-it',
+          max_tokens: 600,
+          ms: 10,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    await invoke('companion_turn', {
+      request: {
+        message: 'what is my plan for Friday dinner and candle vibe?',
+        history: [],
+        today: 'Tuesday, December 1, 2026 at 8:20 PM',
+        instant: false,
+        remember: false,
+        companion: 'Stara',
+        user: 'Sam',
+      },
+    });
+
+    expect(capturedSystem).toContain('TODAY / NOW:');
+    expect(capturedSystem).toContain('3 years ago');
+    expect(capturedSystem).toContain('4 weeks ago (28 days ago)');
+    expect(capturedSystem).toContain('2 hours ago');
+    expect(capturedSystem).toContain('unknown original date (imported');
+    expect(capturedSystem).toContain('Remember that time three years ago when');
+  });
 });

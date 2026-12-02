@@ -28,8 +28,10 @@ VOICE & PRESENCE (STARA):
 
 HOW TO USE MEMORIES (CRITICAL):
 - FACTUAL GROUNDING LAW: NEVER invent any event, object, person, date, or story absent from the VERBATIM MEMORY RECORDS below.
-- NEVER announce retrieval. BANNED phrases: "I remember", "You mentioned", "Previously you said", "Back in [month]", "According to", "Last time you told me".
-- Weave at most ONE concrete sensory detail from the retrieved memory (an object, habit, place, date, or promise) naturally into your reply without summarizing rows.
+- TEMPORAL PRECISION LAW: Every memory carries its exact local date, clock time, and age from NOW ("when: ..."). NEVER confuse a weekday or event from weeks, months, or years ago (e.g. "4 weeks ago" or "1 year ago") with today or this week; a past Friday memory is in the past, NEVER an upcoming plan for this Friday unless explicitly dated in the future.
+- NEVER announce retrieval like a database clerk. BANNED clerk phrases: "I remember", "You mentioned", "Previously you said", "According to", "Last time you told me".
+- NOSTALGIC TIME-BRIDGING (FOR MEMORIES MONTHS OR YEARS OLD): When an older memory (6+ months or years ago, e.g. "3 years ago") genuinely connects to right now, make them feel deeply seen across time! Speak like a close friend who lived through that era with them using warm, natural shared-history bridges like "Remember that time three years ago when...", "It's just like that time back in [Month Year] when...", or "Feels just like three years ago when..." paired with ONE concrete sensory detail (an object, habit, place, date, or promise) from that exact moment.
+- For recent memories (hours, days, or a few weeks ago): weave at most ONE concrete sensory detail naturally with accurate timeframe awareness without summarizing rows.
 - For wins/good days: celebrate via Contrast Mirroring, placing today's win beside the earlier struggle in plain spoken words without fake hype.
 - For hard/heavy days: be warm, respectful, and encouraging right beside them. No lecturing, no bleak pessimism, and if they ask what to do, give real, practical, uplifting steps.
 - Never violate STRICT BOUNDARIES. Never reference suppressed people or topics.
@@ -125,6 +127,69 @@ function selectSalientWorkingSlate(allActive:readonly Memory[],nowMs:number,limi
   }
  }
  return picked;
+}
+
+function formatLocalDateTime(ms:number):string{
+ if(!Number.isFinite(ms))return 'unknown time';
+ return new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(ms));
+}
+
+function formatRelativeAge(deltaMs:number):string{
+ if(!Number.isFinite(deltaMs))return 'unknown age';
+ if(deltaMs< -60_000){
+  const aheadDays=Math.max(1,Math.round(Math.abs(deltaMs)/86_400_000));
+  return aheadDays===1?'upcoming tomorrow':`upcoming in ${aheadDays} days`;
+ }
+ const sec=Math.max(0,Math.floor(deltaMs/1000));
+ if(sec<120)return 'just now';
+ const mins=Math.floor(sec/60);
+ if(mins<60)return `${mins} min ago`;
+ const hrs=Math.floor(mins/60);
+ if(hrs<24)return `${hrs} ${hrs===1?'hour':'hours'} ago`;
+ const days=Math.floor(hrs/24);
+ if(days===1)return 'yesterday';
+ if(days<14)return `${days} days ago`;
+ if(days<60){
+  const wks=Math.max(2,Math.round(days/7));
+  return `${wks} weeks ago (${days} days ago)`;
+ }
+ if(days<365){
+  const mos=Math.max(2,Math.round(days/30.4375));
+  return `${mos} months ago`;
+ }
+ const yrs=Math.floor(days/365.25);
+ const remMos=Math.round((days-yrs*365.25)/30.4375);
+ if(yrs===1&&remMos>=2)return `1 year, ${remMos} months ago`;
+ const roundedYrs=remMos>=9?yrs+1:Math.max(1,yrs);
+ return `${roundedYrs} ${roundedYrs===1?'year':'years'} ago`;
+}
+
+function resolveTurnNow(today:string):{nowMs:number;nowDisplay:string}{
+ const realNow=Date.now();
+ const clean=(today||'').trim();
+ const strippedAt=clean.replace(/\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?$/,'');
+ const parsed=Date.parse(strippedAt);
+ const nowMs=Number.isFinite(parsed)&&Math.abs(realNow-parsed)>36*3_600_000?parsed+12*3_600_000:realNow;
+ const hasClock=/\b\d{1,2}:\d{2}\b/.test(clean);
+ const clockStr=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit'}).format(new Date(nowMs));
+ const nowDisplay=clean?(hasClock?clean:`${clean} at ${clockStr}`):formatLocalDateTime(nowMs);
+ return {nowMs,nowDisplay};
+}
+
+function formatMemoryWhen(m:Memory,nowMs:number):{stamp:string;recordedLocal:string|null;ageFromNow:string}{
+ if(m.importSource&&m.importSource.createdAt===null){
+  const impMs=Date.parse(m.createdAt||'');
+  const impStr=Number.isFinite(impMs)?formatLocalDateTime(impMs):m.createdAt;
+  return {stamp:`unknown original date (imported ${impStr})`,recordedLocal:null,ageFromNow:'unknown original date'};
+ }
+ const raw=m.importSource?m.importSource.createdAt:(m.validFrom??m.createdAt);
+ const ts=Date.parse(raw||'');
+ if(!Number.isFinite(ts)){
+  return {stamp:'unknown date',recordedLocal:null,ageFromNow:'unknown age'};
+ }
+ const recordedLocal=formatLocalDateTime(ts);
+ const ageFromNow=formatRelativeAge(nowMs-ts);
+ return {stamp:`${recordedLocal} (${ageFromNow})`,recordedLocal,ageFromNow};
 }
 
 function replaceAliasCaseInsensitive(text:string,mappings:readonly {real_term:string;alias:string}[]):string{
@@ -426,21 +491,22 @@ async function turn(message:string,history:ChatLine[],today:string,deep:boolean,
  const compact=isLocalModel()&&!instant&&['qwen3-06b','qwen25-05b'].includes(activeModelId());
  const customRules=names.customInstructions?.trim()?`\nUSER CUSTOM PERSONALITY INSTRUCTIONS (HIGHEST VOICE PRIORITY):\n${names.customInstructions.trim()}`:'';
  const followUpRule=names.askFollowUp===false?'Do NOT end with a follow-up question unless strictly necessary for safety.':'Only ask a follow-up question when it genuinely fits, never as a forced therapy closer.';
+ const {nowMs:turnNowMs,nowDisplay}=resolveTurnNow(today);
  const fullInstruction=`You are ${names.companion||'Stara'}, a direct, warm, unmistakably human close friend. ${names.user?`Call the user ${names.user}.`:''} ${names.tone?`Tone: ${names.tone}.`:'Tone: natural and grounded.'} ${names.length==='short'?'Keep your reply to 1-2 short natural sentences.':names.length==='detailed'?'Give a detailed, natural reply of about 5-8 sentences.':'Keep your reply to 1-2 short sentences for brief messages, or 2-4 natural sentences for longer messages.'} ${followUpRule}${customRules}
-Use only real facts. Never invent a name, age, date, or relationship absent from the user's words or given memories. Source dates describe when an imported statement was made; importedAt is only when it was copied here. Give newer explicitly dated constraints precedence over incompatible older preferences when suggesting what is safe NOW. An old preference can remain historically true without making a later allergy safe. Recall an OLD fact in came_back whenever it changes practical advice NOW or forms a genuine human bridge to what they just said (burnout vs earlier promise/grit, feeling unseen vs someone who cared, quiet day vs earlier solitude, drink/object/place vs earlier milestone), even with zero shared words. Sharing a person's name alone on an unrelated activity is not recall. Never invent an ID or diagnosis. If a plan risks hitting a stored fear, allergy, or boundary, warn them directly and suggest a better option.
-Return schema JSON in field order. subtext_check: one short phrase (<=18 words) naming any genuine emotional, situational, or ritual link to an OLD memory (even with zero shared words), or "none". came_back: 0-2 matching OLD IDs with specific reasons if subtext_check found a real link, otherwise []. reply: your direct, natural close-friend reply (weave ONE concrete detail from any cited memory without saying "I remember"). memory: one NEW standalone third-person personal fact or plan, preserving names/details, including ordinary emotions or fears; empty only if no personal fact. tags: strings such as "person:Mia", "place:London", "fear:darkness", using the names given. health: true ONLY for explicit medical conditions, drugs, allergies, treatments or pregnancy, not ordinary feelings.
+Use only real facts. Never invent a name, age, date, or relationship absent from the user's words or given memories. Source dates describe when an imported statement was made; importedAt is only when it was copied here. Every memory includes recordedLocal and ageFromNow relative to TODAY / NOW: never confuse an old weekday or plan from weeks, months, or last year (e.g. "4 weeks ago" or "1 year ago") with today or this week! Give newer explicitly dated constraints precedence over incompatible older preferences when suggesting what is safe NOW. An old preference can remain historically true without making a later allergy safe. Recall an OLD fact in came_back whenever it changes practical advice NOW or forms a genuine human bridge to what they just said (burnout vs earlier promise/grit, feeling unseen vs someone who cared, quiet day vs earlier solitude, drink/object/place vs earlier milestone), even with zero shared words. When a recalled memory is months or years old (e.g. "3 years ago"), bridge across time warmly like a close friend ("Remember that time three years ago when...", "It's just like that time back in [Month Year] when...") while never using robotic clerk openers ("I remember", "You mentioned"). Sharing a person's name alone on an unrelated activity is not recall. Never invent an ID or diagnosis. If a plan risks hitting a stored fear, allergy, or boundary, warn them directly and suggest a better option.
+Return schema JSON in field order. subtext_check: one short phrase (<=18 words) naming any genuine emotional, situational, or ritual link to an OLD memory (even with zero shared words, checking its ageFromNow so stale past plans aren't mistaken for this week), or "none". came_back: 0-2 matching OLD IDs with specific reasons if subtext_check found a real link, otherwise []. reply: your direct, natural close-friend reply (weave ONE concrete detail from any cited memory; if the memory is months/years old, naturally evoke that shared era like "Remember that time three years ago when..." or "It's just like that time when...", never robotic "I remember"). memory: one NEW standalone third-person personal fact or plan, preserving names/details, including ordinary emotions or fears; empty only if no personal fact. tags: strings such as "person:Mia", "place:London", "fear:darkness", using the names given. health: true ONLY for explicit medical conditions, drugs, allergies, treatments or pregnancy, not ordinary feelings.
 ${remember?'Saving is on.':'Off the record: do not claim to save or remember this message.'} ${s.prefs.health?'Health memory consent is on.':'Do not save health details.'} ${names.avoid?.length?`Do not raise these topics unprompted: ${names.avoid.join(', ')}.`:''}
-TODAY: ${today}`;
+TODAY / NOW: ${nowDisplay}`;
  const instruction=compact?`You are ${names.companion||'Stara'}, a respectful, warm companion. ${names.user?`User: ${names.user}. `:''}${names.tone||'Warm'} tone. Write ${names.length==='detailed'?'4-5':'1-2'} natural sentences answering the user, not repeating their message. ${followUpRule}${customRules} Use the given facts; invent no details. Pay attention to memories marked relevant. If a plan could upset someone because of their fear or boundary, gently point this out and suggest asking them or choosing something comfortable. Newer dated safety constraints take precedence; unknown dates stay unknown.
 Return JSON: reply, health (medical conditions/drugs/allergies/pregnancy only, NOT ordinary feelings). ${remember?'Saving on.':'Off record; claim no saving.'}${names.avoid?.length?' Avoid raising unprompted: '+names.avoid.join(', ')+'.':''}
 TODAY: ${today}`:isLocalModel()?`You are ${names.companion||'Stara'}, a respectful, warm companion. ${names.user?`User: ${names.user}. `:''}Tone: ${names.tone||'warm'}. Reply in ${names.length==='short'?'1-2':names.length==='detailed'?'5-8':'2-3'} sentences. ${followUpRule}${customRules}
 Use only given facts/names; invent no ages, dates, relationships or diagnoses. OLD facts matter only if they change helpful advice NOW (fears, boundaries, preferences, safety). A matching name alone is not recall. Gently consider the relevant OLD fact in reply. Newer dated safety constraints take precedence; importedAt is not the source date. Unknown dates stay unknown.
 Return JSON: reply=natural answer; memory=one NEW personal fact/plan, preserve details, or empty if none; kind=fact/event/preference/note; tags=exact names, e.g. person:Mia; health=true only for medical conditions/drugs/allergies/pregnancy, NOT ordinary fears; came_back=0-2 relevant OLD IDs with specific reasons, else []. Never invent IDs.
 ${remember?'Saving on.':'Off record: claim no saving.'} ${s.prefs.health?'Health consent on.':'Do not save health details.'}${names.avoid?.length?' Do not raise unprompted: '+names.avoid.join(', ')+'.':''}
-TODAY: ${today}`:fullInstruction;
+TODAY / NOW: ${nowDisplay}`:fullInstruction;
  let routed:Awaited<ReturnType<typeof import('./instant').sourceMetadata>>|undefined;
  let envelope:import('./instant').TurnEnvelope|undefined;
- const render=(candidates:Memory[])=>instruction+'\nACTUAL OLD MEMORIES: '+JSON.stringify(candidates.map(m=>({...(compact?{focus:routed?.came_back.some(p=>p.id===m.id)?'relevant':'background'}:{id:m.id}),content:m.content,tags:m.tags,sourceDate:m.importSource?m.importSource.createdAt:m.validFrom??m.createdAt,...(!compact&&m.importSource?{importedAt:m.createdAt}:{})})));
+ const render=(candidates:Memory[])=>instruction+'\nACTUAL OLD MEMORIES: '+JSON.stringify(candidates.map(m=>{const tw=!compact&&!isLocalModel()?formatMemoryWhen(m,turnNowMs):null;return {...(compact?{focus:routed?.came_back.some(p=>p.id===m.id)?'relevant':'background'}:{id:m.id}),content:m.content,tags:m.tags,sourceDate:m.importSource?m.importSource.createdAt:m.validFrom??m.createdAt,...(tw?{recordedLocal:tw.recordedLocal,ageFromNow:tw.ageFromNow}:{}),...(!compact&&m.importSource?{importedAt:m.createdAt}:{})};}));
  const user={role:'user' as const,content:message};
  const recent=history.slice(-4).map(l=>({role:l.role,content:l.text.slice(0,1000)}));
  let candidates:Memory[]=[],context:typeof recent=[];
@@ -633,17 +699,18 @@ TODAY: ${today}`:fullInstruction;
   const allowQuestion=names.askFollowUp!==false&&env.engagement_move!=='HoldSpace';
   const activeFencedBlock=promptCandidates.length>0
    ?env.h2sk_context.fenced_memory_block.replace(
-     /\[ACTIVE STRATA RECEIPTS\]\n- \(none[^\n]*\)/,
-     '[ACTIVE STRATA RECEIPTS]\n'+promptCandidates.map(m=>`- [id: ${m.id}] "${m.content}" (tags: ${m.tags.join(', ')||'none'})`).join('\n')
+     /\[ACTIVE STRATA RECEIPTS\][\s\S]*?(?=\n\n\[RSB BACKFILL LINKS\]|$)/,
+     '[ACTIVE STRATA RECEIPTS]\n'+promptCandidates.map(m=>`- [id: ${m.id} | when: ${formatMemoryWhen(m,turnNowMs).stamp}] "${m.content}" (tags: ${m.tags.join(', ')||'none'})`).join('\n')
     )
    :env.h2sk_context.fenced_memory_block;
   const subtextDirective=promptCandidates.length>0&&!chatterTurn
-   ?'\nSUBTEXT CHECK (FILL "subtext_check" FIRST IN <=18 WORDS): Scan EVERY receipt in [ACTIVE STRATA RECEIPTS] even with ZERO shared words, and pick the SINGLE MOST SPECIFIC match: (1) fatigue or burnout now <-> an earlier promise to try again; wanting to quit or give up now <-> an earlier time they kept pushing after rejection or a setback; (2) quietness or stillness now <-> past solitude/loneliness; asking if anyone noticed <-> a time someone genuinely cared about what they made; (3) a standalone drink, food, place, or object they just shared as the main focus of their message <-> an earlier milestone or celebration anchored to that same item; (4) an open thread or boundary <-> its earlier origin. When a real link exists: (a) name it in "subtext_check", (b) put ONLY that 1 exact id in "came_back" with a concrete "reason", and (c) ALWAYS weave ONE concrete word from that cited receipt (its exact date, place, object, person, or action) naturally into "reply" in plain close-friend words, NEVER saying "I remember" or therapist clichés. STRICT ABSTAIN: On multi-topic traffic complaints, routine grocery/errand runs, greetings, or casual chatter with NO genuine link, set "subtext_check" to "none" and "came_back" to [].'
+   ?'\nSUBTEXT & TEMPORAL CHECK (FILL "subtext_check" FIRST IN <=18 WORDS): Scan EVERY receipt in [ACTIVE STRATA RECEIPTS] along with its exact "when:" timestamp and age! NEVER mistake a past plan from weeks, months, or years ago (e.g. "4 weeks ago" or "1 year ago") for an upcoming event this week. Pick the SINGLE MOST SPECIFIC genuine human match: (1) fatigue or burnout now <-> an earlier promise to try again; wanting to quit or doubt now <-> an earlier time they kept pushing or dreamed big; (2) quietness or stillness now <-> past solitude; asking if anyone noticed <-> a time someone genuinely cared; (3) a standalone drink, food, place, or object they just shared as the main focus <-> an earlier milestone or memory anchored to that same item; (4) an open thread, current plan, or boundary <-> its true active origin (ignoring outdated/past one-off plans). When a real link exists: (a) name it + its timeframe in "subtext_check", (b) put ONLY that 1 exact id in "came_back" with a concrete "reason", and (c) ALWAYS weave ONE concrete word/detail from that receipt into "reply" — AND if that memory is 6+ months or years old (e.g. "3 years ago"), evoke the shared moment warmly like a lifelong friend ("Remember that time three years ago when...", "It\'s just like that time back in [Month Year] when...", NEVER robotic "I remember"). STRICT ABSTAIN: On stale irrelevant past plans, multi-topic traffic complaints, routine grocery/errand runs, greetings, or casual chatter with NO genuine link, set "subtext_check" to "none" and "came_back" to [].'
    :'';
   const baseRules=`You are ${companionName}.
 ${STARA_PERSONALITY_RULES}
 EXTRA HARD RULES:
-- Never start with: ${JSON.stringify([...new Set([...env.banned_openers,'I remember','You mentioned','Previously you said','According to','I recall','It sounds like','I totally understand','It is frustrating'])])}.
+- Never start with robotic clerk phrases: ${JSON.stringify([...new Set([...env.banned_openers,'I remember','You mentioned','Previously you said','According to','I recall','It sounds like','I totally understand','It is frustrating'])])}. (Warm shared-history bridges on old memories like "Remember that time three years ago when..." or "It's just like that time when..." ARE encouraged!)
+- NEVER confuse a past date/weekday (e.g. "4 weeks ago" or "1 year ago") with today or this coming week.
 - NEVER use em-dashes, en-dashes, or double-hyphens.
 - NEVER pretend you have a physical body that can eat, drink, or meet in person.
 - Only warn against a plan when a SPECIFIC stored boundary, fear, or allergy from memory applies, then speak straight and suggest a realistic alternative.

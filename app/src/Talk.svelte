@@ -514,7 +514,7 @@
  }
  /** Errors saved before the key could be pasted in the app said to set an env var; say what works now. */
  const note=(e:string)=>e.includes('ANTHROPIC_API_KEY')?'Paste your Anthropic key above to start talking.':e;
- const today=()=>new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+ const today=()=>{const d=new Date();return `${d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})} at ${d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`;};
  const scrollDown=async()=>{await tick();thread?.scrollTo({top:thread.scrollHeight,behavior:'smooth'});};
 
  function warm(){
