@@ -636,8 +636,17 @@
   const top=input?.ownerDocument.defaultView?.visualViewport?.offsetTop??0;
   if(r)mind.engine?.keystroke(r.top+r.height/2-top);
  }
+ function resizeComposer(){
+  if(!input)return;
+  input.style.height='auto';
+  const maxH=document.documentElement.classList.contains('keyboard-open')?140:240;
+  const nextH=Math.min(maxH,Math.max(54,input.scrollHeight));
+  input.style.height=`${nextH}px`;
+ }
+ $effect(()=>{void draft;void tick().then(resizeComposer);});
  function onInput(){
   if(speakingLine!==null){stopStaraVoice();speakingLine=null;voiceWarmPct=null;}
+  resizeComposer();
   pulseUniverseHeat(0.06);
  }
  function onKey(ev:KeyboardEvent){
@@ -1391,7 +1400,7 @@
  .composer.warm::before{opacity:0}
  .composer.quiet::after{background:repeating-linear-gradient(90deg,#5a4f86 0 6px,transparent 6px 12px);box-shadow:none}
  @keyframes sheen{to{background-position:-250% 0}}
- textarea{all:unset;display:block;box-sizing:border-box;width:100%;min-width:0;padding:4px 2px;font-size:16px;line-height:1.5;color:#fff;-webkit-text-fill-color:#fff;caret-color:#edddff;min-height:48px;max-height:160px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap}
+ textarea{all:unset;display:block;box-sizing:border-box;width:100%;min-width:0;padding:4px 2px;font-size:16px;line-height:1.5;color:#fff;-webkit-text-fill-color:#fff;caret-color:#edddff;min-height:54px;max-height:240px;field-sizing:content;overflow-y:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere}
  textarea::placeholder{color:#c5b9df;-webkit-text-fill-color:#c5b9df;opacity:1}
  .composer button{all:unset;cursor:pointer;min-height:44px;padding:0 4px;font:600 13.5px ui-sans-serif,system-ui;color:color-mix(in srgb,#d9c9fa,#ffffff calc(var(--heat,0) * 100%));text-shadow:0 0 calc(var(--heat,0) * 16px) #b48cff;transition:color .2s}
  .composer button:hover:not(:disabled){color:#fff;text-shadow:0 0 14px #b48cff}
@@ -1422,7 +1431,7 @@
   :global(html.keyboard-open) header{margin:0;padding-bottom:4px}
   :global(html.keyboard-open) header .who,:global(html.keyboard-open) header .line:not(.chatline){display:none}
   :global(html.keyboard-open) .thread{padding:6px 2px 10px;gap:12px}
-  :global(html.keyboard-open) textarea{min-height:48px;max-height:64px}
+  :global(html.keyboard-open) textarea{min-height:52px;max-height:140px}
   :global(html.keyboard-open) .helpline{display:none}
   textarea,input{font-size:16px}
  }
