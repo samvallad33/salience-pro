@@ -140,18 +140,18 @@ struct VO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
     let softEdge = pow(max(0.0, 1.0 - smoothstep(0.64, 1.14, shellF)), 1.45);
     let feather = (0.08 + 0.92 * softEdge) * (0.68 + 0.32 * domeZ) * seamFix;
     let vortexGlow = pow(0.5 + 0.5 * sin(arcU * 16.0 - t * 4.4 * side + c.a.w * 3.14), 3.0) * smoothstep(0.45, 0.88, shellF) * thinkLvl;
-    let roseBase: vec3f = mix(vec3f(0.56, 0.20, 0.56), vec3f(0.84, 0.42, 0.72), 0.20 + 0.72 * core);
+    let roseBase: vec3f = mix(vec3f(0.68, 0.04, 0.54), vec3f(1.0, 0.14, 0.68), 0.20 + 0.72 * core);
     let goldHeart: vec3f = mix(vec3f(1.0, 0.72, 0.30), vec3f(1.0, 0.90, 0.64), 0.34 + 0.58 * core);
     let baseHeart: vec3f = mix(roseBase, goldHeart, clamp(introGold, 0.0, 1.0));
-    let beatGlowCol: vec3f = mix(vec3f(0.82, 0.40, 0.70), vec3f(1.0, 0.86, 0.52), max(0.22, introGold));
-    let beatLantern: vec3f = beatGlowCol * (0.008 * innerLantern + 0.007 * lubWave + 0.004 * dubWave);
+    let beatGlowCol: vec3f = mix(vec3f(0.98, 0.16, 0.64), vec3f(1.0, 0.82, 0.46), max(0.14, introGold));
+    let beatLantern: vec3f = beatGlowCol * (0.009 * innerLantern + 0.008 * lubWave + 0.005 * dubWave);
     let synCol: vec3f = mix(vec3f(0.96, 0.42, 0.84), vec3f(1.0, 0.84, 0.54), 0.50) * keySpark * 0.04;
     let thinkCol: vec3f = mix(vec3f(1.0, 0.82, 0.48), vec3f(0.46, 0.94, 0.88), 0.40) * vortexGlow * 0.12;
     let tapCol: vec3f = vec3f(1.0, 0.84, 0.56) * tapKick * 0.14;
     let goldVein: vec3f = vec3f(1.0, 0.82, 0.48) * surge * U.v[7].z * (0.14 + 0.12 * core);
     let modeTint: vec3f = mix(vec3f(1.0, 0.80, 0.44), rsbAcc, 0.24);
     let goldSuper: vec3f = mix(modeTint, vec3f(1.0, 0.90, 0.68), core * 0.55) * rsbScene * (0.11 + 0.10 * rsbPulse + 0.13 * shockKick) * (0.72 + 0.28 * rsbImp);
-    col = (baseHeart * (0.062 + 0.055 * surge + 0.050 * introGold) + beatLantern + synCol + thinkCol + tapCol + goldVein + goldSuper) * feather;
+    col = (baseHeart * (0.038 + 0.052 * surge + 0.048 * introGold) + beatLantern + synCol + thinkCol + tapCol + goldVein + goldSuper) * feather;
     col = col * smoothstep(0.0, 0.16, wake) * heartPresence * heartPresence;
   } else {
     var d: f32;
@@ -499,7 +499,7 @@ fn aces(x: vec3f) -> vec3f {
   let heartOff: vec2f = (uv - heartUv - U.v[7].xy) * corr;
   let da = length(heartOff) / (unitUv * 0.78);
   let aura = exp(-da * da * 0.88) * (0.032 + 0.010 * beat + 0.040 * surge * (1.0 - 0.6 * reduced) + 0.060 * introGold + (0.075 * (0.68 + 0.32 * rsbPulse) - 0.02 * rsbFreeze) * rsbScene) * heartPresence;
-  let auraTone: vec3f = mix(vec3f(0.72, 0.34, 0.64), mix(vec3f(1.0, 0.82, 0.48), rsbAcc, 0.22 * rsbScene), max(introGold, max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene)));
+  let auraTone: vec3f = mix(vec3f(0.90, 0.12, 0.62), mix(vec3f(1.0, 0.82, 0.48), rsbAcc, 0.22 * rsbScene), max(introGold, max(U.v[7].z * min(surge * 3.0, 1.0), rsbScene)));
   var col = (neb + phys + modeFx + hdr * (1.0 + U.v[1].z * 0.06 + 0.04 * rsbScene) + bloom * (0.42 + 0.14 * heat * outerField + 0.08 * rsbScene)) * kerrShadow
           + kerrGlow + auraTone * aura;
 
@@ -544,14 +544,15 @@ fn aces(x: vec3f) -> vec3f {
     }
   }
 
-  // Velvet HDR compression: soft tanh blend preserves deep rose-magenta & purple saturation (never chalky grey!) plus EDR headroom.
-  let softHdr: vec3f = tanh(col * 0.78);
+  // Luminance-preserving velvet HDR compression: locks exact RGB chroma ratio so additive rose-orchid never washes out to grey!
+  let luma = max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-5);
+  let softHdr: vec3f = col * (tanh(luma * 0.72) / luma);
   let edrHeadroom: vec3f = max(col - vec3f(0.95), vec3f(0.0)) * max(0.0, edrPeak - 1.0) * 0.42;
-  col = mix(aces(col), softHdr, max(0.45, 0.65 * rsbScene));
+  col = mix(aces(col), softHdr, max(0.68, 0.78 * rsbScene));
   // Subtle anamorphic edge vignette + organic 35mm micro-grain.
   let edgeDist = length((uv - vec2f(0.5, 0.5)) * vec2f(1.15, 1.0));
   let filmVig = 1.0 - (0.18 + 0.16 * alertBoost * rsbScene) * pow(clamp(edgeDist * 1.12, 0.0, 1.3), 2.4);
-  col = col * filmVig * (1.0 - 0.18 * pow(clamp(dh / 3.4, 0.0, 1.3), 2.2)) * (1.0 - 0.12 * U.v[3].w);
+  col = col * filmVig * (1.0 - 0.18 * pow(clamp(dh / 3.4, 0.0, 1.3), 2.2));
   col = col + (hash21(uv * res + fract(t) * 97.0) - 0.5) * 0.014;
   var out = pow(max(col, vec3f(0.0)), vec3f(1.0 / 2.2)) + edrHeadroom;
 

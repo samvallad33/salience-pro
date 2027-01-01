@@ -1,4 +1,4 @@
-const CACHE = 'stara-shell-v32-rsb-only-launch';
+const CACHE = 'stara-shell-v33-vivid-heart';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([
  self.clients.claim(),

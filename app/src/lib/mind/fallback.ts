@@ -39,7 +39,7 @@ export class FallbackSky {
   this.sprite=document.createElement('canvas');this.sprite.width=this.sprite.height=32;
   const s=this.sprite.getContext('2d')!;
   const glow=s.createRadialGradient(16,16,0,16,16,16);
-  glow.addColorStop(0,'#faf0ff');glow.addColorStop(.12,'#d9aaff');glow.addColorStop(.35,'#a45affaa');glow.addColorStop(1,'#7738ee00');
+  glow.addColorStop(0,'#ffe4f4');glow.addColorStop(.14,'#ff7ec8');glow.addColorStop(.38,'#c844ddaa');glow.addColorStop(1,'#7722bb00');
   s.fillStyle=glow;s.fillRect(0,0,32,32);
  }
  draw(time:number,opts:{panel:number;room:string;memories:FieldMemory[]}){
