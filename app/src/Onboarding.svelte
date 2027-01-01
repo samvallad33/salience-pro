@@ -129,7 +129,7 @@
      </button>
      <button class="choice pro" onclick={()=>void adult(()=>unlocking=true)}>
       <b>Unlock Salience Pro <em>$20/month</em></b>
-      <span>Unlimited RSB woken moments, full history export, zero limits.</span>
+      <span>Unlimited Retroactive Salience wakes, Floating Guardian Orb & Time Capsules. (Chats, memories & export are always free.)</span>
      </button>
     </div>
     <p class="fine">Your memories stay on this device. Stara is for adults (18+): by starting, you confirm you’re 18 or older. <button class="ghost" onclick={()=>under18=true}>I’m under 18</button></p>

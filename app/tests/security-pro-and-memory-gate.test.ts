@@ -84,7 +84,7 @@ describe('Adversarial Pro Bypass & Paywall Security Audit', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Offline'); }));
     const status = await invoke<any>('plan_status');
     expect(status.tier).toBe('free');
-    expect(status.messagesLimit).toBe(50);
+    expect(status.messagesLimit).toBe(Number.MAX_SAFE_INTEGER);
     expect(status.memoriesLimit).toBe(Number.MAX_SAFE_INTEGER);
     expect(status.momentsLimit).toBe(5);
   });
@@ -138,20 +138,17 @@ describe('Adversarial Pro Bypass & Paywall Security Audit', () => {
     expect((await invoke<any>('plan_status')).tier).toBe('free');
   });
 
-  it('blocks Free users from resetting their 50-message quota via Settings store_reset', async () => {
-    for (let i = 0; i < 50; i++) {
+  it('allows unlimited Free messages while preserving usage counters across Settings store_reset', async () => {
+    for (let i = 0; i < 51; i++) {
       await invoke('companion_turn', { request: { message: 'hello', history: [], today: '2026-11-21', remember: true } });
     }
-    await expect(
-      invoke('companion_turn', { request: { message: 'one more', history: [], today: '2026-11-21', remember: true } })
-    ).rejects.toMatchObject({ code: 'free_limit_messages' });
+    expect((await invoke<any>('plan_status')).messagesUsed).toBe(51);
 
-    // Free user tries to wipe store to cheat the 50-message limit!
     await invoke('store_reset', { request: { ui: {} } });
-    expect((await invoke<any>('plan_status')).messagesUsed).toBe(50);
+    expect((await invoke<any>('plan_status')).messagesUsed).toBe(51);
     await expect(
-      invoke('companion_turn', { request: { message: 'sneaky 51st', history: [], today: '2026-11-21', remember: true } })
-    ).rejects.toMatchObject({ code: 'free_limit_messages' });
+      invoke('companion_turn', { request: { message: '52nd after reset', history: [], today: '2026-11-21', remember: true } })
+    ).resolves.toHaveProperty('reply');
   });
 
   it('blocks /api/generate non-browser curl proxy requests (missing Origin) and enforces strict 60/day Free vs 2000/day Pro quotas', async () => {

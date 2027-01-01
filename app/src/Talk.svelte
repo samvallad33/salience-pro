@@ -49,7 +49,6 @@
  let plan=$state<PlanStatus|null>(null);
  const free=$derived(plan?.tier==='free');
  const left=(used:number,limit:number)=>Math.max(0,limit-used);
- const outOfMessages=$derived(free&&!!plan&&plan.messagesUsed>=plan.messagesLimit);
  const outOfMoments=$derived(free&&!!plan&&plan.moments>=plan.momentsLimit);
  const refreshPlan=()=>owner.plan().then(p=>plan=p).catch(()=>{});
  // The person's own choices, kept and enforced in Rust: they confirmed 18+, and whether health
@@ -70,7 +69,7 @@
  $effect(()=>{
   const text=draft.trim();
   whisper=[];
-  if(!__WEB__||!active||busy||!app?.adult||outOfMoments||text.length<3)return;
+  if(!__WEB__||!active||busy||!app?.adult||text.length<3)return;
   let alive=true;
   const timer=setTimeout(()=>{void import('./lib/web/reflex-preview').then(m=>m.previewDraft(text)).then(matches=>{if(alive){whisper=matches;if(matches.length)mind.engine?.flare(matches.map(m=>m.id));}}).catch(()=>{});},45);
   return()=>{alive=false;clearTimeout(timer);};
@@ -145,7 +144,7 @@
   stopListening();
  }
  function startListening(){
-  if(!__WEB__||!micSupported||!active||busy||outOfMessages||ageAsked)return;
+  if(!__WEB__||!micSupported||!active||busy||ageAsked)return;
   stopListening();
   stopStaraVoice();speakingLine=null;voiceWarmPct=null;voiceError='';
   const Ctor=(window as unknown as {SpeechRecognition?:new()=>any;webkitSpeechRecognition?:new()=>any}).SpeechRecognition??(window as unknown as {webkitSpeechRecognition?:new()=>any}).webkitSpeechRecognition;
@@ -176,7 +175,7 @@
   rec.onend=()=>{
    listening=false;recognition=null;
    const readyText=draft.trim();
-   if(readyText&&!busy&&!outOfMessages&&!ageAsked){void send();}
+   if(readyText&&!busy&&!ageAsked){void send();}
    else if(liveVoice&&active&&!busy&&speakingLine===null){setTimeout(()=>{if(liveVoice&&active&&!busy&&speakingLine===null&&!listening)startListening();},450);}
   };
   recognition=rec;
@@ -316,7 +315,7 @@
    onError:(msg)=>{voiceError=msg;},
    onEnd:()=>{
     if(speakingLine===lineIdx){speakingLine=null;voiceWarmPct=null;}
-    if((autoResume||liveVoice)&&active&&!busy&&micSupported&&!outOfMessages&&!ageAsked){
+    if((autoResume||liveVoice)&&active&&!busy&&micSupported&&!ageAsked){
      setTimeout(()=>{if(liveVoice&&active&&!busy&&speakingLine===null&&!listening)startListening();},380);
     }
    }
@@ -716,7 +715,7 @@
     <p class="line" class:safe={onMac}><span class="dot" class:live={onMac} class:away={!onMac}></span><span>{privacy}</span></p>
    {/if}
    {#if plan && free}
-    <p class="line free"><span class="dot gold"></span><span>Free: <b>{left(plan.messagesUsed,plan.messagesLimit)}</b> messages left, <b>{plan.memories}</b> memories (unlimited), <b>{left(plan.moments,plan.momentsLimit)}</b> RSB moments left{#if plan.messagesLimit>50&&plan.moments===0}<span class="waiting"> · more messages until your first moment</span>{/if}{#if plan.held+plan.heldImports}<span class="waiting"> · ✦ {plan.held+plan.heldImports} waiting</span>{/if}</span><button class="textlink gold" onclick={()=>{detailsOpen=false;emit('pro',true);}}>Go Pro</button></p>
+    <p class="line free"><span class="dot gold"></span><span>Free: <b>Unlimited</b> chats &amp; <b>{plan.memories}</b> memories · <b>{left(plan.moments,plan.momentsLimit)}</b> of {plan.momentsLimit} RSB moments left{#if plan.held+plan.heldImports}<span class="waiting"> · ✦ {plan.held+plan.heldImports} waiting</span>{/if}</span><button class="textlink gold" onclick={()=>{detailsOpen=false;emit('pro',true);}}>Go Pro</button></p>
    {/if}
   {:else if status}
    <p class="line"><span class="dot"></span><span>Your Vestige isn't answering yet</span></p>
@@ -863,7 +862,7 @@
        <div class="saved-lens">
         <p class="saved-quote">“{t.saved.memory}”</p>
         <p class="saved-meta">
-         <span>{t.saved.id}{#if savedMem} · {agoOf(savedMem)}{/if}</span>
+         <span title={t.saved.id}>Saved locally{#if savedMem} · {agoOf(savedMem)}{/if}</span>
          <button type="button" class="textlink gold" onclick={(ev)=>holdInHeart(i,ev.currentTarget,t.saved?.id)}>{heldLines.includes(i)?'✦ held in heart':'✦ hold in heart'}</button>
          <button type="button" class="textlink" onclick={()=>{if(t.saved){const full=memories.get(t.saved.id)??{id:t.saved.id,content:t.saved.memory,nodeType:'note',tags:t.saved.tags,createdAt:new Date().toISOString(),retentionStrength:1};emit('proofOfCare',full);}}}>✦ proof-of-care</button>
          <button type="button" class="textlink" onclick={()=>emit('goto',{tab:'came',memoryId:t.saved?.id})}>show in universe →</button>
@@ -1078,8 +1077,8 @@
    <button class="textlink" onclick={()=>void choose({health:false})}>No, leave them out</button>
   </div>
  {/if}
- {#if outOfMessages}
-  <p class="offrecord limit" role="status"><span aria-hidden="true">✦</span> You’ve used your {plan?.messagesLimit??50} free messages. Everything you’ve saved stays yours.
+ {#if outOfMoments&&whisper.length>0}
+  <p class="offrecord limit" role="status"><span aria-hidden="true">✦</span> A forgotten boundary just stirred — upgrade to Salience Pro to wake it.
    <button class="textlink gold" onclick={()=>emit('pro',true)}>Unlock Salience Pro</button></p>
  {/if}
  {#if offRecord}
@@ -1118,12 +1117,12 @@
     <button type="button" class="mic-btn" class:live={liveVoice} class:listening aria-pressed={liveVoice}
      aria-label={liveVoice?'Stop Live Voice Mode':'Start Live Voice Mode'}
      title={micSupported?'Live Voice Mode (speak & hear Stara respond)':'Auto-speak replies in Stara’s neural voice'}
-     disabled={outOfMessages||ageAsked}
+     disabled={ageAsked}
      onclick={toggleLiveVoice}>
      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>
     </button>
    {/if}
-   <button type="submit" disabled={busy||!draft.trim()||outOfMessages||ageAsked}>Send <span aria-hidden="true">↵</span></button>
+   <button type="submit" disabled={busy||!draft.trim()||ageAsked}>Send <span aria-hidden="true">↵</span></button>
   </div>
  </form>
  <button class="leave-compose" aria-label="Return to conversation" onclick={()=>input.blur()}>Back to chat</button>

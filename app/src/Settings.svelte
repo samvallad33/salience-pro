@@ -6,7 +6,7 @@
  import {onMount} from 'svelte';
  import {owner,type OwnerStatus,type PlanStatus,type Prefs,type Seal} from './lib/desktop/runtime';
  import {persona,savePersona} from './lib/persona.svelte';
- import {prefs,savePrefs,DEFAULT_PERSONALITY_SUMMARY,type Tone,type Length} from './lib/prefs.svelte';
+ import {prefs,savePrefs,DEFAULT_PERSONALITY_SUMMARY,type Tone,type Length,type Pushback} from './lib/prefs.svelte';
  import {emit,on,mind} from './lib/mind/bus';
  import {motion,saveMotion} from './lib/motion.svelte';
  import * as chats from './lib/chats';
@@ -95,6 +95,7 @@
   {id:'direct',label:'Direct',hint:'to the point'},
  ];
  const LENGTHS:{id:Length;label:string}[]=[{id:'short',label:'Short'},{id:'balanced',label:'Balanced'},{id:'detailed',label:'Detailed'}];
+ const PUSHBACKS:{id:Pushback;label:string}[]=[{id:'gentle',label:'Gentle'},{id:'balanced',label:'Balanced'},{id:'direct',label:'Challenge me'}];
  const where=$derived.by(()=>{
   if(__WEB__){
    if(!status?.provider)return 'Checking your selected AI…';
@@ -137,7 +138,7 @@
  }
  function resetCustomPrompt(){
   customPrompt='';
-  savePrefs({customInstructions:'',askFollowUp:true,tone:'warm',length:'balanced'});
+  savePrefs({customInstructions:'',askFollowUp:true,tone:'warm',length:'balanced',pushback:'balanced'});
   flash('personality');
  }
  async function confirmAdult(){
@@ -215,13 +216,16 @@
    <button class="word" class:on={prefs.askFollowUp} aria-pressed={prefs.askFollowUp} onclick={()=>savePrefs({askFollowUp:true})}>Say something, then ask a question</button>
    <button class="word" class:on={!prefs.askFollowUp} aria-pressed={!prefs.askFollowUp} onclick={()=>savePrefs({askFollowUp:false})}>Just respond</button>
   </p>
+  <p class="row" role="group" aria-label="Pushback">
+   <span class="k">Pushback</span>{#each PUSHBACKS as p (p.id)}<button class="word" class:on={prefs.pushback===p.id} aria-pressed={prefs.pushback===p.id} onclick={()=>savePrefs({pushback:p.id})}>{p.label}</button>{/each}
+  </p>
   <p class="sub">Personality &amp; about {persona.companion}</p>
   <p class="hint">Default: {DEFAULT_PERSONALITY_SUMMARY} Add custom instructions, traits, shared rules, or backstory for {persona.companion}.</p>
   <form class="fields" onsubmit={(e)=>{e.preventDefault();saveCustomPrompt();}}>
    <textarea class="persona-box" bind:value={customPrompt} onblur={()=>saveCustomPrompt()} maxlength="1200" rows="3" placeholder={`Optional custom instructions or facts about ${persona.companion} — e.g. Be my high-energy co-founder buddy, challenge my blind spots, and love stargazing.`} aria-label="Custom personality instructions"></textarea>
    <p class="acts">
     <button class="primary" type="submit">Save personality</button>
-    {#if prefs.customInstructions||!prefs.askFollowUp||prefs.tone!=='warm'||prefs.length!=='balanced'}<button class="textlink" type="button" onclick={resetCustomPrompt}>Reset to default</button>{/if}
+    {#if prefs.customInstructions||!prefs.askFollowUp||prefs.tone!=='warm'||prefs.length!=='balanced'||prefs.pushback!=='balanced'}<button class="textlink" type="button" onclick={resetCustomPrompt}>Reset to default</button>{/if}
     {#if saved==='personality'}<span class="ok">Saved ✓</span>{:else if customPrompt.trim()!==prefs.customInstructions}<span class="hint">Saves automatically when you click away</span>{/if}
    </p>
   </form>
@@ -273,8 +277,15 @@
     <p class="acts"><button class="textlink" onclick={()=>void toggleBiometricVault()}>{vaultEnrolled?'Remove FaceID / TouchID Hardware Vault':'Lock Star Universe with FaceID / TouchID (WebAuthn PRF)'}</button>{#if saved==='vault'}<span class="ok">Saved ✓</span>{/if}</p>
     <p class="hint">Derives an AES-256-GCM key directly inside your device Secure Enclave or TPM (0 bytes added) to encrypt the OPFS Write-Ahead Log and gate WebMCP access.</p>
    {/if}
-   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`Auto-Speak Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable Auto-Speak Neural Voice (${voiceSpec.modelLabel})`}</button> · <button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Warming voice {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
+   <p class="acts"><button class="textlink" onclick={()=>void toggleOfflineVoice()}>{voiceSpeak?`Auto-Speak Neural Voice: On (${voiceSpec.modelLabel}${neuralWarmed?' · cached':''})`:`Enable Auto-Speak Neural Voice (${voiceSpec.modelLabel})`}</button><button class="textlink" onclick={()=>showStudioVoice=!showStudioVoice}>{showStudioVoice?'Hide studio voice endpoint':'Stateless studio endpoint (Orpheus 3B / Chatterbox)'}</button>{#if picoProgress!==null}<span class="ok">Warming voice {picoProgress}%</span>{:else if saved==='voice'}<span class="ok">Saved ✓</span>{/if}</p>
    <p class="hint">100% local studio-grade neural synthesis (Kokoro-82M on desktop · KittenTTS Nano on mobile), zero robotic OS voices. Modulated by Retroactive Salience emotional cadence and piped live into the Cosmic Heart.</p>
+   {#if showStudioVoice}
+    <form class="fields studio-voice-form" onsubmit={(e)=>{e.preventDefault();saveStudioVoice();}}>
+     <label><span>Optional stateless /v1/audio/speech endpoint (Orpheus 3B / Chatterbox / vLLM)</span><input bind:value={studioVoiceUrl} placeholder="https://your-stateless-voice.example/v1/audio/speech"/></label>
+     <label><span>Studio voice model</span><input bind:value={studioVoiceModel} placeholder="orpheus-3b"/></label>
+     <p class="acts"><button class="textlink" type="submit">Save voice endpoint</button>{#if studioVoiceUrl}<button class="textlink warn" type="button" onclick={()=>{studioVoiceUrl='';saveStudioVoice();}}>Use on-device neural voice</button>{/if}{#if saved==='studioVoice'}<span class="ok">Saved ✓</span>{/if}</p>
+    </form>
+   {/if}
    <div class="voice-grid" role="radiogroup" aria-label={`Choose ${persona.companion}’s voice`}>
     {#each STARA_VOICES as v (v.id)}
      <button type="button" class="voice-opt" class:on={selectedVoice===v.id} class:playing={previewingVoice===v.id} role="radio" aria-checked={selectedVoice===v.id} onclick={()=>void pickVoice(v.id)}>
@@ -283,14 +294,7 @@
      </button>
     {/each}
    </div>
-   {#if showStudioVoice}
-    <form class="fields" onsubmit={(e)=>{e.preventDefault();saveStudioVoice();}}>
-     <label><span>Optional stateless `/v1/audio/speech` endpoint (Orpheus 3B / Chatterbox / vLLM)</span><input bind:value={studioVoiceUrl} placeholder="https://your-stateless-voice.example/v1/audio/speech"/></label>
-     <label><span>Studio voice model</span><input bind:value={studioVoiceModel} placeholder="orpheus-3b"/></label>
-     <p class="acts"><button class="textlink" type="submit">Save voice endpoint</button>{#if studioVoiceUrl}<button class="textlink warn" type="button" onclick={()=>{studioVoiceUrl='';saveStudioVoice();}}>Use on-device neural voice</button>{/if}{#if saved==='studioVoice'}<span class="ok">Saved ✓</span>{/if}</p>
-    </form>
-   {/if}
-   <p class="acts"><button class="textlink" disabled={exporting} onclick={()=>void exportCopy()}>{exporting?'Preparing your copy…':'Download my chats and memories'}</button>{#if saved==='export'}<span class="ok" role="status">Download prepared ✓</span>{/if}</p>
+   <p class="acts export-row"><button class="textlink" disabled={exporting} onclick={()=>void exportCopy()}>{exporting?'Preparing your copy…':'Download my chats and memories'}</button>{#if saved==='export'}<span class="ok" role="status">Download prepared ✓</span>{/if}</p>
    <p class="hint">A JSON copy of saved chats, active memories, receipts and customization from this browser; no license key is included. Source archives are separate files: download their originals and review selections from Import your history. A Stara copy can restore its memories through that import; chat restoration is not available yet.</p>
    <p class="acts"><button class="textlink warn" disabled={resetting||mind.busy} onclick={()=>{confirmReset='reset';backedUpBeforeReset=false;}}>Reset chats and memories</button><button class="textlink" disabled={resetting||mind.busy||!hasRecovery} onclick={()=>{confirmReset='restore';}}>Restore previous store</button></p>
    {#if confirmReset==='reset'}
@@ -363,7 +367,7 @@
 
  <div class="group">
   <h3>Your plan</h3>
-  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: lifelong external working memory is active without limits.':plan?`Free: ${Math.max(0,plan.messagesLimit-plan.messagesUsed)} messages left, ${plan.memories} memories saved (unlimited) and ${Math.max(0,plan.momentsLimit-plan.moments)} of ${plan.momentsLimit} RSB moments left.`:'Reading your plan…'}</p>
+  <p class="facts1">{plan?.tier==='pro'?'Salience Pro: unlimited Retroactive Salience wakes active.':plan?`Free: Unlimited chats & ${plan.memories} memories saved on device · ${Math.max(0,plan.momentsLimit-plan.moments)} of ${plan.momentsLimit} free RSB moments left.`:'Reading your plan…'}</p>
   {#if __WEB__}<p class="hint">Hosted Gemma 4 26B has a shared daily allowance on both plans. You can also bring your own API key, local Ollama, or custom GGUF file.</p>{/if}
   <p class="acts"><button class="textlink gold" onclick={()=>emit('pro',true)}>{plan?.tier==='pro'?'Manage Salience Pro':'See Salience Pro'}</button></p>
  </div>
@@ -443,7 +447,9 @@
  .confirm-wipe{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;background:rgba(255,112,96,.22);border:1px solid rgba(255,132,116,.62);color:#ffdcd6;font:600 13px ui-sans-serif,system-ui;transition:background .18s,color .18s}
  .confirm-wipe:hover:not(:disabled){background:rgba(255,98,82,.38);color:#fff}
  .confirm-wipe:disabled{opacity:.45;cursor:default}
- .voice-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin-top:4px}
+ .studio-voice-form{margin:10px 0 6px;padding:10px 12px;border-radius:10px;border:1px solid rgba(180,140,255,.22);background:rgba(16,13,34,.55)}
+ .voice-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin:8px 0 14px}
+ .export-row{margin-top:14px}
  .voice-opt{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:2px;padding:9px 11px;border-radius:12px;border:1px solid #4a3d7866;background:rgba(16,12,32,.62);transition:border-color .18s,background .18s,box-shadow .18s}
  .voice-opt:hover,.voice-opt:focus-visible{border-color:#cbb0ff;background:rgba(28,20,56,.82)}
  .voice-opt.on{border-color:#ffd98a;background:rgba(44,30,18,.52);box-shadow:0 0 18px rgba(255,205,112,.22)}

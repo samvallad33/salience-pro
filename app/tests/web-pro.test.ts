@@ -175,13 +175,10 @@ describe('real web Free and Pro behavior', () => {
     expect((await invoke<any>('memories_field')).total).toBe(1);
   });
 
-  it('stops Free after 50 turns before another model request, and Pro can continue', async () => {
+  it('keeps chat unlimited on Free past 50 turns (only RSB wakes are gated)', async () => {
     answer.memory = '';
     for (let i = 0; i < 50; i++) await call();
-    const before = vi.mocked(fetch).mock.calls.length;
-    await expect(call()).rejects.toMatchObject({ code: 'free_limit_messages' });
-    expect(vi.mocked(fetch).mock.calls.length).toBe(before);
-    await unlock();
     await expect(call()).resolves.toHaveProperty('reply', 'I understand.');
+    expect((await invoke<any>('plan_status')).messagesLimit).toBe(Number.MAX_SAFE_INTEGER);
   });
 });

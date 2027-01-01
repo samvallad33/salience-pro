@@ -5,6 +5,7 @@
 import type { ReflexMatch } from '../web/reflex-preview';
 
 export type GuardianCheckFn = (draft: string) => Promise<ReflexMatch[]>;
+export type GuardianQuota = { tier: 'free' | 'pro'; moments: number; momentsLimit: number; onUpgrade?: () => void };
 
 type DocPiPApi = {
   requestWindow(opts?: { width?: number; height?: number }): Promise<Window>;
@@ -28,7 +29,8 @@ export function closeGuardianOrb() {
 
 export async function openGuardianOrb(
   checkDraft: GuardianCheckFn,
-  onFocusMain?: () => void
+  onFocusMain?: () => void,
+  quota?: GuardianQuota
 ): Promise<boolean> {
   if (!isGuardianOrbSupported()) return false;
   const api = (window as unknown as { documentPictureInPicture: DocPiPApi }).documentPictureInPicture;
@@ -37,15 +39,15 @@ export async function openGuardianOrb(
     return true;
   }
 
-  const pip = await api.requestWindow({ width: 236, height: 288 });
+  const pip = await api.requestWindow({ width: 244, height: 272 });
   activePipWindow = pip;
   const doc = pip.document;
   doc.title = 'Stara · Guardian Orb';
 
   doc.head.innerHTML = `<style>
     *{box-sizing:border-box}
-    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 34%,#1c1038 0%,#080513 58%,#030208 100%);color:#f2ecff;font:13px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif;user-select:none}
-    .wrap{display:flex;flex-direction:column;align-items:center;height:100%;padding:10px 12px 12px;gap:6px;transition:background .3s}
+    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 34%,#1c1038 0%,#080513 58%,#030208 100%);color:#f2ecff;font:13px/1.45 ui-sans-serif,system-ui,-apple-system,'Segoe UI Symbol','Apple Symbols','Noto Sans Symbols 2','DejaVu Sans',sans-serif;user-select:none}
+    .wrap{display:flex;flex-direction:column;justify-content:space-between;align-items:center;height:100%;padding:10px 12px 10px;gap:6px;transition:background .3s}
     .wrap.alert{background:radial-gradient(circle at 50% 34%,rgba(255,176,74,.28) 0%,rgba(28,16,56,.92) 55%,#05030b 100%)}
     .wrap.drag{outline:1.5px dashed rgba(255,213,138,.75);outline-offset:-4px}
     canvas{width:120px;height:112px;display:block;cursor:pointer}
@@ -58,6 +60,7 @@ export async function openGuardianOrb(
     .foot{display:flex;justify-content:space-between;width:100%;font:500 10px ui-monospace,Menlo,monospace;color:#8e88ad}
     .foot button{all:unset;cursor:pointer;color:#cfc4f2}
     .foot button:hover{color:#fff}
+    .upg{all:unset;cursor:pointer;color:#ffe6b3;text-decoration:underline;text-underline-offset:2px;font-weight:600}
   </style>`;
 
   doc.body.innerHTML = `
@@ -67,7 +70,7 @@ export async function openGuardianOrb(
       <p class="status" id="status">Drop or paste a draft here for live RSB boundary check.</p>
       <textarea id="draft" rows="2" placeholder="Paste or drop text before sending…"></textarea>
       <div class="foot">
-        <span id="lat">local · 0ms</span>
+        <span id="lat">${quota?.tier === 'free' ? `Free · ${Math.min(quota.moments, quota.momentsLimit)}/${quota.momentsLimit} RSB` : 'Pro · local · ready'}</span>
         <button id="back">open Stara ↗</button>
       </div>
     </div>
@@ -144,6 +147,8 @@ export async function openGuardianOrb(
   };
   raf = pip.requestAnimationFrame(draw);
 
+  const outOfRsb = quota?.tier === 'free' && quota.moments >= quota.momentsLimit;
+  const quotaTag = () => quota?.tier === 'free' ? `Free · ${Math.min(quota.moments, quota.momentsLimit)}/${quota.momentsLimit} RSB` : 'Pro · local';
   let timer: ReturnType<typeof setTimeout> | undefined;
   const runCheck = async (text: string) => {
     const trimmed = text.trim();
@@ -151,20 +156,30 @@ export async function openGuardianOrb(
       wrap.classList.remove('alert');
       statusEl.className = 'status';
       statusEl.textContent = 'Drop or paste a draft here for live RSB boundary check.';
-      latEl.textContent = 'local · idle';
+      latEl.textContent = `${quotaTag()} · idle`;
       return;
     }
     const start = performance.now();
     try {
       const hits = await checkDraft(trimmed);
       const ms = Math.max(1, Math.round(performance.now() - start));
-      latEl.textContent = `local · ${ms}ms`;
+      latEl.textContent = `${quotaTag()} · ${ms}ms`;
       if (hits.length) {
-        const top = hits[0];
         alertEnergy = 1;
         clearEnergy = 0;
         wrap.classList.add('alert');
         statusEl.className = 'status warn';
+        if (outOfRsb) {
+          statusEl.textContent = '';
+          statusEl.appendChild(doc.createTextNode('✦ A forgotten boundary stirred — '));
+          const upg = doc.createElement('button');
+          upg.className = 'upg';
+          upg.textContent = 'Unlock Salience Pro →';
+          upg.addEventListener('click', () => { window.focus(); quota?.onUpgrade?.(); });
+          statusEl.appendChild(upg);
+          return;
+        }
+        const top = hits[0];
         const entity = top.entity ? top.entity.replace(/^[^:]+:/, '') : 'Memory';
         const snippet = top.content.length > 96 ? `${top.content.slice(0, 95)}…` : top.content;
         statusEl.textContent = `✦ ${entity}: “${snippet}”`;

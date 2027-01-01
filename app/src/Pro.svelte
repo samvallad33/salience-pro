@@ -94,14 +94,13 @@
   <p class="price"><b>$20</b> a month</p>
   <p class="lede">The peace of mind of never walking into a landmine again.</p>
   <ul class="gets">
-   <li><b>Uncapped Retroactive Salience:</b> Unlimited moments wake up from your past before you make a mistake.</li>
-   <li><b>A permanent safety net:</b> Protect every boundary, allergy, and nuance of the people you love across decades.</li>
-   <li><b>Zero organization forever:</b> Never tag, sort, or search again—your past finds you exactly when it matters.</li>
-   <li><b>Instant local Rust engine:</b> Sub-millisecond deterministic reflex with verbatim factual retrieval and zero data leaks.</li>
-   <li><b>Cryptographic receipts & Undo:</b> Immutable proof and instant one-tap undo for total control.</li>
+   <li><b>Uncapped Retroactive Salience (RSB):</b> Unlimited forgotten boundaries, allergies, and past lessons wake up automatically before you make a mistake.</li>
+   <li><b>Live Pre-Send Recall:</b> Sub-millisecond local reflex warns you while you type, before you hit send.</li>
+   <li><b>Floating Guardian Orb:</b> Always-on-top Picture-in-Picture boundary check over any tab or app.</li>
+   <li><b>Causal Time Capsules &amp; Belief Evolution:</b> Seal memories for future triggers and trace how your beliefs shift over time.</li>
    {#if waiting}<li class="gold">{waiting} {waiting===1?'moment is':'moments are'} waiting to come home the moment you unlock.</li>{/if}
   </ul>
-  <p class="soft">Your saved memories stay private on this device with unlimited local Strata storage. Free gives you 5 Retroactive Salience Ignition moments. Salience Pro unlocks unlimited continuous RSB moments forever.</p>
+  <p class="soft">Unlimited chats, unlimited local memories, full JSON export, cryptographic receipts, and 1-click Undo are free forever. Free includes 5 RSB wakes; Salience Pro removes the RSB cap.</p>
   <div class="row">
    {#if plan.proAvailable!==false}
     <button class="primary" data-first disabled={checkingOut} onclick={()=>void checkout()}>{checkingOut?'Opening Polar checkout…':'Unlock Salience Pro · $20/month'}</button>
@@ -117,7 +116,7 @@
    </span>
   </form>
   <p class="links"><button class="link" onclick={()=>void open('portal')}>Where's my key?</button> · <button class="link" onclick={()=>void open('support')}>Help</button></p>
-  {#if plan?.tier==='free'}<p class="fine">Free so far: {plan.messagesUsed} of {plan.messagesLimit} messages, {plan.memories} memories saved (unlimited on device), {Math.min(plan.moments,plan.momentsLimit)} of {plan.momentsLimit} RSB moments. Cancel any time; you keep every memory.</p>{/if}
+  {#if plan?.tier==='free'}<p class="fine">Free so far: Unlimited chats &amp; {plan.memories} memories on this device · {Math.min(plan.moments,plan.momentsLimit)} of {plan.momentsLimit} RSB wakes used. Cancel any time; you keep every memory.</p>{/if}
   {#if compact}<div class="row"><button class="ghost small" onclick={()=>onDone?.(plan)}>Start with Free instead</button></div>{/if}
  {/if}
  {#if error}<p class="err" role="alert">{error}</p>{/if}

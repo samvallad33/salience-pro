@@ -350,7 +350,7 @@
    {/if}
 
    <div class="ver-bar">
-    <span class="ver-code">{activeNode.memory.id} · {activeNode.dateLabel}{#if activeNode.memory.supersededBy} → {activeNode.memory.supersededBy}{/if}</span>
+    <span class="ver-code" title={activeNode.memory.id}>Version v{activeNode.versionIndex} · {activeNode.dateLabel}{#if activeNode.memory.supersededBy} · evolved{/if}</span>
     <button type="button" class="evolve-btn" onclick={()=>{evolving=!evolving;evolveText=currentTree.nodes[currentTree.nodes.length-1].memory.content;}}>
      {evolving?'Cancel':'✦ Evolve this belief (grow new immutable branch)'}
     </button>
@@ -389,7 +389,7 @@
 
  .bottom-panel{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;width:min(860px,calc(100vw - 28px));max-height:42vh;overflow-y:auto;padding:16px 22px;background:linear-gradient(180deg,rgba(8,14,36,.82),rgba(6,10,26,.90));border:1px solid rgba(165,210,255,.28);border-radius:18px;backdrop-filter:blur(18px);box-shadow:0 16px 48px rgba(0,0,0,.6);display:grid;gap:8px}
  .hint{margin:0;color:#d0def8}
- .ver-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+ .ver-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;align-items:center;gap:6px 16px;padding-bottom:2px}
  .ver-tabs button{all:unset;cursor:pointer;font:600 11.5px ui-monospace,Menlo,monospace;color:#9eb6e2;padding-bottom:2px;border-bottom:1.5px solid transparent}
  .ver-tabs button.on{color:#ffe6a8;border-color:#ffd58a}
  .span-tag{margin-left:auto;font:500 11px ui-monospace,Menlo,monospace;color:#8fb4e8}

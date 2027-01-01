@@ -324,7 +324,7 @@
    <span class="atlas-sep" aria-hidden="true">·</span>
    <div class="ways" role="tablist" aria-label="Your universe">
     {#each [['overview','Constellations'],['explore','Explore'],['activity','Activity']] as [id,label] (id)}
-     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>view=id as View}>{label}</button>
+     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>{view=id as View;editing=null;confirmUndo=null;}}>{label}</button>
     {/each}
    </div>
   </div>
@@ -340,7 +340,7 @@
    {/if}
    <div class="ways" role="tablist" aria-label="Your universe">
     {#each [['overview','Constellations'],['explore','Explore'],['activity','Activity']] as [id,label] (id)}
-     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>view=id as View}>{label}</button>
+     <button role="tab" aria-selected={view===id} class:on={view===id} onclick={()=>{view=id as View;editing=null;confirmUndo=null;}}>{label}</button>
     {/each}
    </div>
    <label class="sr" for="memory-search">Search your memories</label>
@@ -395,7 +395,7 @@
    {:else}
     <p class="memtext">{memoryVoice(m,persona.user)}</p>
    {/if}
-   <p class="meta">{who(m)} · {agoOf(m)}{ids.length?` · ${ids.map(name).join(', ')}`:''}{#if resurfaced.has(m.id)}<span class="badge">✦ came back</span>{/if}</p>
+   <p class="meta">{[who(m),agoOf(m),ids.length?ids.map(name).join(', '):''].filter(Boolean).join(' · ')}{#if resurfaced.has(m.id)}<span class="badge">✦ came back</span>{/if}</p>
    <div class="memacts">
     {#if ids.length}<button class="link" onclick={()=>{entity=ids.find(t=>t.startsWith('person:'))??ids[0];picked=m.id;replay=null;}}>See it in your universe</button>{/if}
     <button class="link" onclick={()=>talkMemory(m)}>Talk about it</button>
@@ -608,7 +608,7 @@
  .ways button{all:unset;cursor:pointer;font:600 13px ui-sans-serif,system-ui;color:#a9a3c8;padding:2px 0;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
  .ways button:hover,.ways button:focus-visible{color:#fff}
  .ways button.on{color:#fff;border-color:#b48cff;text-shadow:0 0 12px #b48cff88}
- .seek{box-sizing:border-box;width:min(360px,100%);padding:7px 0;border:0;border-bottom:1px solid #3b2f63;background:transparent;color:#f4f0ff;font:14px ui-sans-serif,system-ui}
+ .seek{box-sizing:border-box;width:min(380px,38vw);min-width:min(310px,calc(100vw - 48px));padding:7px 0;border:0;border-bottom:1px solid #3b2f63;background:transparent;color:#f4f0ff;font:14px ui-sans-serif,system-ui}
  .seek::placeholder{color:#77729a}
  .seek:focus{outline:none;border-color:#b48cff}
 

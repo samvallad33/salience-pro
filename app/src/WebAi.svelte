@@ -229,16 +229,18 @@
    <button type="button" class="preset-pill" class:active={byok.providerPreset==='custom'} onclick={()=>applyByokPreset('custom')}>Custom</button>
   </div>
 
+  {#if byok.providerPreset==='openrouter'}
   <div class="field-row">
    <button type="button" class="hint-pill" onclick={()=>useFreeOpenRouterPreset()}>
     ✦ Use Free OpenRouter Model (meta-llama/llama-3.3-70b-instruct:free)
    </button>
   </div>
+  {/if}
 
   <div class="inputs-grid">
    <label>
     <span>API Key</span>
-    <input type="password" bind:value={byok.key} placeholder="sk-or-v1-... or your provider key" autocomplete="off" />
+    <input type="password" bind:value={byok.key} placeholder={byok.providerPreset==='openrouter'?'sk-or-v1-...':byok.providerPreset==='groq'?'gsk_...':byok.providerPreset==='openai'?'sk-...':'Your API key'} autocomplete="off" />
    </label>
    <label>
     <span>Model ID</span>
@@ -281,10 +283,12 @@
  </section>
 
  <!-- MODE 4: IN-BROWSER WEBGPU -->
+ {#if orderedModels.length>0}
  <div class="intro" style="margin-top:12px">
   <b>In-Browser Models (100% Offline)</b>
   <p>Run full neural weights directly on your device's GPU inside Chrome. Cached locally in browser storage.</p>
  </div>
+ {/if}
 
  {#each orderedModels as model (model.id)}
   <section aria-label={model.label} class="model" class:selected={provider==='browser-webgpu'&&activeId===model.id}>
@@ -311,7 +315,7 @@
  <section aria-label="Your GGUF model" class="model">
   <h4>Bring your own GGUF file</h4>
   <p>Compatible GGUF v2/v3 files under 2 GB. Stored strictly in browser cache.</p>
-  <label class="file-label">Add local GGUF <input type="file" accept=".gguf" disabled={working||disabled} onchange={event=>void addFile(event)}/></label>
+  <label class="file-label file-pill">+ Add local GGUF <input class="sr-file" type="file" accept=".gguf" disabled={working||disabled} onchange={event=>void addFile(event)}/></label>
   {#if copying}<progress value={copying.loaded} max={copying.total} aria-label="Copying your model"></progress><p role="status">Copying {Math.round(copying.loaded/Math.max(copying.total,1)*100)}%</p><button onclick={()=>copyController?.abort()}>Cancel copy</button>{/if}
  </section>
 
@@ -332,6 +336,9 @@
 
 <style>
  .web-ai{display:grid;gap:18px;min-width:0}
+ .file-pill{position:relative;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid rgba(180,140,255,.35);background:rgba(138,92,255,.12);color:#e8deff;font-size:12.5px;cursor:pointer;transition:border-color .18s,background .18s}
+ .file-pill:hover{border-color:rgba(210,185,255,.65);background:rgba(138,92,255,.22);color:#fff}
+ .sr-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
  .model{border-top:1px solid #b48cff33;padding-top:14px;min-width:0}
  .model.selected{border-top-color:#c8a1ff}
  h4{margin:0;color:#ece4ff;font-size:14px}

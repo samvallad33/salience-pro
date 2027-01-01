@@ -295,6 +295,14 @@
  }
  onMount(()=>{
   if(__WEB__){
+   const qs=new URLSearchParams(location.search);
+   const autoKey=qs.get('pro_key')?.trim();
+   if(autoKey&&autoKey.length>=8){
+    qs.delete('pro_key');
+    const cleanUrl=location.pathname+(qs.toString()?`?${qs.toString()}`:'')+location.hash;
+    history.replaceState(null,'',cleanUrl);
+    void owner.proActivate(autoKey).then(()=>{pro=true;bring=false;settings=false;}).catch(()=>{pro=true;});
+   }
    void import('./lib/web/instant').then(m=>m.prepareInstant()).catch(()=>{});
    void import('./lib/web/h2sk').then(m=>m.prepareH2sk()).catch(()=>{});
    void Promise.all([import('./lib/web/model'),import('./lib/web/local-model'),import('./lib/web/qwen')]).then(([model,library,runtime])=>{
@@ -350,7 +358,7 @@
     setTimeout(()=>{if(capsuleReveal?.id===cap.id)capsuleReveal=null;},9500);
    }),
    on('guardianOrb',()=>{
-    void openGuardianOrb(draft=>previewDraft(draft),()=>goto({tab:'talk'}));
+    void owner.plan().then(p=>openGuardianOrb(draft=>previewDraft(draft),()=>goto({tab:'talk'}),{tier:p.tier,moments:p.moments,momentsLimit:p.momentsLimit,onUpgrade:()=>{pro=true;bring=false;settings=false;}})).catch(()=>openGuardianOrb(draft=>previewDraft(draft),()=>goto({tab:'talk'})));
    }),
   ];
   const place=()=>{
@@ -618,7 +626,12 @@
 
 <style>
  :global(html.reduced-motion *){animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
- :global(html),:global(body){margin:0;background:#04040a;color:#e8e6f4;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+ :global(html),:global(body){margin:0;background:#04040a;color:#e8e6f4;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,'Segoe UI Symbol','Apple Symbols','Noto Sans Symbols 2','DejaVu Sans',sans-serif;-webkit-font-smoothing:antialiased;color-scheme:dark}
+ :global(*){scrollbar-width:thin;scrollbar-color:rgba(180,140,255,.35) transparent}
+ :global(*::-webkit-scrollbar){width:6px;height:6px}
+ :global(*::-webkit-scrollbar-track){background:transparent}
+ :global(*::-webkit-scrollbar-thumb){background:rgba(180,140,255,.32);border-radius:999px}
+ :global(*::-webkit-scrollbar-thumb:hover){background:rgba(210,185,255,.55)}
  .sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:0}
  .field{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;background:#04040a;transition:opacity .32s ease}
  .field.off{opacity:0;pointer-events:none}
